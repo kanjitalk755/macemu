@@ -1255,7 +1255,7 @@ void mon(int argc, const char **argv)
 	while (!done) {
 		if (interactive) {
 			char prompt[32];
-			sprintf(prompt, "[%0*lx]-> ", int(2 * sizeof(mon_dot_address)), mon_dot_address);
+			snprintf(prompt, sizeof(prompt), "[%0*lx]-> ", int(2 * sizeof(mon_dot_address)), mon_dot_address);
 			read_line(prompt);
 			if (!input) {
 				done = true;
