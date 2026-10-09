@@ -32,6 +32,7 @@
 #include "prefs.h"
 #include "vm_alloc.h"
 #include <ctype.h>
+#include <limits>
 
 
 #define DEBUG_EXTFS 0
@@ -867,6 +868,26 @@ int my_fstat( int fd, struct my_stat *st )
 {
 	DISABLE_ERRORS;
 	int result = _fstat( fd, (struct _stat *)st );
+	if (result < 0 && errno == EOVERFLOW) {
+		// Recover open-file metadata without overflowing the CRT's 32-bit size field
+		struct _stat64 wide;
+		result = _fstat64(fd, &wide);
+		if (result == 0) {
+			// Preserve the expected stat layout while capping the oversized file length
+			st->st_dev = wide.st_dev;
+			st->st_ino = wide.st_ino;
+			st->st_mode = wide.st_mode;
+			st->st_nlink = wide.st_nlink;
+			st->st_uid = wide.st_uid;
+			st->st_gid = wide.st_gid;
+			st->st_rdev = wide.st_rdev;
+			_off_t maximum = (std::numeric_limits<_off_t>::max)();
+			st->st_size = wide.st_size > maximum ? maximum : (_off_t)wide.st_size;
+			st->st_atime = wide.st_atime;
+			st->st_mtime = wide.st_mtime;
+			st->st_ctime = wide.st_ctime;
+		}
+	}
 	if(result < 0) {
 		my_errno = errno;
 	} else {
