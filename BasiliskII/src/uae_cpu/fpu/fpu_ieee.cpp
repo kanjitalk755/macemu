@@ -725,8 +725,8 @@ PRIVATE inline int FFPU get_fp_value (uae_u32 opcode, uae_u16 extra, fpu_registe
 	return 1;
 }
 
-/* Convert the FP value to integer according to the current m68k rounding mode */
-PRIVATE inline uae_s32 FFPU toint(fpu_register const & src)
+/* Round the FP value to an integer according to the current m68k rounding mode */
+PRIVATE inline fpu_register FFPU round_to_int(fpu_register const & src)
 {
 	fpu_register result;
 	switch (get_fpcr() & 0x30) {
@@ -746,6 +746,27 @@ PRIVATE inline uae_s32 FFPU toint(fpu_register const & src)
 		result = src; /* should never be reached */
 		break;
 	}
+	return result;
+}
+
+/* Note in the FPSR that rounding to an integer changed the value. The Mac's
+   own code reads this: the ROM's x^y converts y to an integer and takes the
+   integer path unless the conversion was inexact. */
+PRIVATE inline void FFPU set_inexact(fpu_register const & src, fpu_register const & result)
+{
+#if defined(FPU_USE_GENERIC_EXCEPTIONS) && defined(FPU_USE_GENERIC_ACCRUED_EXCEPTIONS)
+	if (result != src && !isnan(src)) {
+		FPU fpsr.exception_status |= FPSR_EXCEPTION_INEX2;
+		FPU fpsr.accrued_exception |= FPSR_ACCR_INEX;
+	}
+#endif
+}
+
+/* Convert the FP value to integer according to the current m68k rounding mode */
+PRIVATE inline uae_s32 FFPU toint(fpu_register const & src)
+{
+	fpu_register result = round_to_int(src);
+	set_inexact(src, result);
 	return (uae_s32)result;
 }
 
@@ -1810,7 +1831,8 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			break;
 		case 0x01:		/* FINT */
 			fpu_debug(("FINT %.04f\n",(double)src));
-			FPU registers[reg] = toint(src);
+			FPU registers[reg] = round_to_int(src);
+			set_inexact(src, FPU registers[reg]);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x02:		/* FSINH */
@@ -1821,6 +1843,7 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 		case 0x03:		/* FINTRZ */
 			fpu_debug(("FINTRZ %.04f\n",(double)src));
 			FPU registers[reg] = fp_round_to_zero(src);
+			set_inexact(src, FPU registers[reg]);
 			make_fpsr(FPU registers[reg]);
 			break;
 		case 0x04:		/* FSQRT */

@@ -1125,11 +1125,26 @@ DEFINE_ROUND_FUNC(nearest, 0x000)
 #endif
 
 #ifndef fp_round_to_zero
-#define fp_round_to_zero(x) ((int)(x))
+#define fp_round_to_zero fp_do_round_to_zero
+
+PRIVATE inline fpu_extended fp_do_round_to_zero(fpu_extended x)
+{
+	return x < 0.0 ? fp_ceil(x) : fp_floor(x);
+}
 #endif
 
 #ifndef fp_round_to_nearest
-#define fp_round_to_nearest(x) ((int)((x) + 0.5))
+#define fp_round_to_nearest fp_do_round_to_nearest
+
+// A tie goes to the even integer, as on the 68881
+PRIVATE inline fpu_extended fp_do_round_to_nearest(fpu_extended x)
+{
+	fpu_extended r = fp_floor(x);
+	fpu_extended d = x - r;
+	if (d > 0.5 || (d == 0.5 && fp_floor(r / 2.0) * 2.0 != r))
+		r += 1.0;
+	return r;
+}
 #endif
 
 #endif /* FPU_MATHLIB_H */
