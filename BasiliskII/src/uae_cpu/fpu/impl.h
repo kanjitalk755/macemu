@@ -103,12 +103,19 @@ static inline uae_u32 FFPU get_fpcr(void)
 {
 	uae_u32 rounding_precision	= get_rounding_precision();
 	uae_u32 rounding_mode		= get_rounding_mode();
+#ifdef FPU_MPFR
+	return (FPU fpcr.exception_enable | rounding_precision | rounding_mode);
+#else
 	return (rounding_precision | rounding_mode);
+#endif
 }
 
 /* Set the floating-point control register from an m68k format */
 static inline void FFPU set_fpcr(uae_u32 new_fpcr)
 {
+#ifdef FPU_MPFR
+	FPU fpcr.exception_enable	= new_fpcr & FPCR_EXCEPTION_ENABLE;
+#endif
 	set_rounding_precision		( new_fpcr & FPCR_ROUNDING_PRECISION);
 	set_rounding_mode			( new_fpcr & FPCR_ROUNDING_MODE		);
 	set_host_control_word();
@@ -134,7 +141,7 @@ static inline double FFPU fpu_get_register(int r)
 /* --- Specific to original UAE or new IEEE-based FPU core                --- */
 /* -------------------------------------------------------------------------- */
 
-#if defined(FPU_UAE) || defined(FPU_IEEE)
+#if defined(FPU_UAE) || defined(FPU_IEEE) || defined(FPU_MPFR)
 
 /* Retrieve a floating-point register value and convert it to double precision */
 static inline double FFPU fpu_get_register(int r)

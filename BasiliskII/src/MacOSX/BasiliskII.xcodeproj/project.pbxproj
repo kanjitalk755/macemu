@@ -94,28 +94,14 @@
 			containerPortal = E45769A82643A65B0063BAF1 /* uae_cpu.xcodeproj */;
 			proxyType = 2;
 			remoteGlobalIDString = E4F537C02642A86D008B27DF;
-			remoteInfo = uae_cpu_x86_64;
-		};
-		E45769B92643A6740063BAF1 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = E45769B52643A6740063BAF1 /* uae_cpu_2021.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = E41D7AA12642C004005E8093;
-			remoteInfo = uae_cpu_arm64;
+			remoteInfo = uae_cpu;
 		};
 		E45769BC2643A6870063BAF1 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E45769A82643A65B0063BAF1 /* uae_cpu.xcodeproj */;
 			proxyType = 1;
 			remoteGlobalIDString = E4F537BF2642A86D008B27DF;
-			remoteInfo = uae_cpu_x86_64;
-		};
-		E45769BE2643A68B0063BAF1 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = E45769B52643A6740063BAF1 /* uae_cpu_2021.xcodeproj */;
-			proxyType = 1;
-			remoteGlobalIDString = E41D7AA02642C004005E8093;
-			remoteInfo = uae_cpu_arm64;
+			remoteInfo = uae_cpu;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -318,7 +304,6 @@
 		E416BEEC2410AE0000751E6D /* etherhelpertool */ = {isa = PBXFileReference; lastKnownFileType = text; path = etherhelpertool; sourceTree = BUILT_PRODUCTS_DIR; };
 		E447066C25D8FCB400EA2C14 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		E45769A82643A65B0063BAF1 /* uae_cpu.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = uae_cpu.xcodeproj; sourceTree = "<group>"; };
-		E45769B52643A6740063BAF1 /* uae_cpu_2021.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = uae_cpu_2021.xcodeproj; sourceTree = "<group>"; };
 		E490334D20D3A5890012DD5F /* clip_macosx64.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = clip_macosx64.mm; sourceTree = "<group>"; };
 		E4BF7BD32EAF173A002F2E3A /* serial_unix.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = serial_unix.cpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -415,7 +400,6 @@
 			children = (
 				520A1618300564A5005DCC43 /* BasiliskII.icon */,
 				E45769A82643A65B0063BAF1 /* uae_cpu.xcodeproj */,
-				E45769B52643A6740063BAF1 /* uae_cpu_2021.xcodeproj */,
 				E4150D1320D559800077C51A /* SDL2.framework */,
 				7539E1E41F23B25E006B2DF2 /* src */,
 				753252FF1F535E5D0024025B /* generated src */,
@@ -655,15 +639,7 @@
 		E45769A92643A65B0063BAF1 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				E45769AD2643A65B0063BAF1 /* libuae_cpu_x86_64.a */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		E45769B62643A6740063BAF1 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				E45769BA2643A6740063BAF1 /* libuae_cpu_arm64.a */,
+				E45769AD2643A65B0063BAF1 /* libuae_cpu.a */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -684,7 +660,6 @@
 			buildRules = (
 			);
 			dependencies = (
-				E45769BF2643A68B0063BAF1 /* PBXTargetDependency */,
 				E45769BD2643A6870063BAF1 /* PBXTargetDependency */,
 			);
 			name = BasiliskII;
@@ -723,10 +698,6 @@
 					ProductGroup = E45769A92643A65B0063BAF1 /* Products */;
 					ProjectRef = E45769A82643A65B0063BAF1 /* uae_cpu.xcodeproj */;
 				},
-				{
-					ProductGroup = E45769B62643A6740063BAF1 /* Products */;
-					ProjectRef = E45769B52643A6740063BAF1 /* uae_cpu_2021.xcodeproj */;
-				},
 			);
 			projectRoot = "";
 			targets = (
@@ -736,18 +707,11 @@
 /* End PBXProject section */
 
 /* Begin PBXReferenceProxy section */
-		E45769AD2643A65B0063BAF1 /* libuae_cpu_x86_64.a */ = {
+		E45769AD2643A65B0063BAF1 /* libuae_cpu.a */ = {
 			isa = PBXReferenceProxy;
 			fileType = archive.ar;
-			path = libuae_cpu_x86_64.a;
+			path = libuae_cpu.a;
 			remoteRef = E45769AC2643A65B0063BAF1 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		E45769BA2643A6740063BAF1 /* libuae_cpu_arm64.a */ = {
-			isa = PBXReferenceProxy;
-			fileType = archive.ar;
-			path = libuae_cpu_arm64.a;
-			remoteRef = E45769B92643A6740063BAF1 /* PBXContainerItemProxy */;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 /* End PBXReferenceProxy section */
@@ -864,13 +828,8 @@
 /* Begin PBXTargetDependency section */
 		E45769BD2643A6870063BAF1 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = uae_cpu_x86_64;
+			name = uae_cpu;
 			targetProxy = E45769BC2643A6870063BAF1 /* PBXContainerItemProxy */;
-		};
-		E45769BF2643A68B0063BAF1 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			name = uae_cpu_arm64;
-			targetProxy = E45769BE2643A68B0063BAF1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1037,16 +996,9 @@
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
 				GCC_WARN_CHECK_SWITCH_STATEMENTS = NO;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				HEADER_SEARCH_PATHS = "";
-				"HEADER_SEARCH_PATHS[arch=arm64]" = (
-					/Library/Frameworks/SDL2.framework/Headers,
-					../MacOSX,
-					../include,
-					../uae_cpu_2021,
-					../Unix,
-					../slirp,
-				);
-				"HEADER_SEARCH_PATHS[arch=x86_64]" = (
+				HEADER_SEARCH_PATHS = (
+					/opt/homebrew/include,
+					/usr/local/include,
 					/Library/Frameworks/SDL2.framework/Headers,
 					../MacOSX,
 					../include,
@@ -1063,12 +1015,12 @@
 				OTHER_CFLAGS = "-fwrapv";
 				OTHER_LDFLAGS = "";
 				"OTHER_LDFLAGS[arch=arm64]" = (
-					"-luae_cpu_arm64",
+					"-luae_cpu",
 					"-lgmp",
 					"-lmpfr",
 				);
 				"OTHER_LDFLAGS[arch=x86_64]" = (
-					"-luae_cpu_x86_64",
+					"-luae_cpu",
 					"-Wl,-no_pie",
 					"-pagezero_size",
 					0x1000,
@@ -1123,16 +1075,9 @@
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
 				GCC_WARN_CHECK_SWITCH_STATEMENTS = NO;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				HEADER_SEARCH_PATHS = "";
-				"HEADER_SEARCH_PATHS[arch=arm64]" = (
-					/Library/Frameworks/SDL2.framework/Headers,
-					../MacOSX,
-					../include,
-					../uae_cpu_2021,
-					../Unix,
-					../slirp,
-				);
-				"HEADER_SEARCH_PATHS[arch=x86_64]" = (
+				HEADER_SEARCH_PATHS = (
+					/opt/homebrew/include,
+					/usr/local/include,
 					/Library/Frameworks/SDL2.framework/Headers,
 					../MacOSX,
 					../include,
@@ -1148,12 +1093,12 @@
 				OTHER_CFLAGS = "-fwrapv";
 				OTHER_LDFLAGS = "";
 				"OTHER_LDFLAGS[arch=arm64]" = (
-					"-luae_cpu_arm64",
+					"-luae_cpu",
 					"-lgmp",
 					"-lmpfr",
 				);
 				"OTHER_LDFLAGS[arch=x86_64]" = (
-					"-luae_cpu_x86_64",
+					"-luae_cpu",
 					"-Wl,-no_pie",
 					"-pagezero_size",
 					0x1000,

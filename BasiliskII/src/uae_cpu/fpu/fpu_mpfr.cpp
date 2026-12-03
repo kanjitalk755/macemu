@@ -584,7 +584,7 @@ update_exceptions ()
     aexc |= FPSR_ACCR_INEX;
   set_accrued_exception (aexc);
 
-  if ((fpu.fpcr & exc) != 0)
+  if ((fpu.fpcr.exception_enable & exc) != 0)
     {
       fpu.instruction_address = cur_instruction_address;
       // TODO: raise exceptions
@@ -2020,9 +2020,9 @@ fpuop_dbcc (uae_u32 opcode, uae_u32 extra)
 }
 
 void
-fpuop_trapcc (uae_u32, uaecptr oldpc, uae_u32 extra)
+fpuop_trapcc (uae_u32 opcode, uaecptr oldpc)
 {
-  if (check_fp_cond (extra))
+  if (check_fp_cond (opcode & 0x3f))
     Exception (7, oldpc - 2);
 }
 
@@ -2111,6 +2111,24 @@ void fpu_set_fpcr(uae_u32 new_fpcr)
 uae_u32 fpu_get_fpcr(void)
 {
 	return get_fpcr();
+}
+
+void fpu_dump_registers(void)
+{
+	for (int i = 0; i < 8; i++) {
+		printf ("FP%d: %g ", i, fpu_get_register(i));
+		if ((i & 3) == 3)
+			printf ("\n");
+	}
+}
+
+void fpu_dump_flags(void)
+{
+	printf ("N=%d Z=%d I=%d NAN=%d\n",
+		(get_fpsr() & FPSR_CCB_NEGATIVE) != 0,
+		(get_fpsr() & FPSR_CCB_ZERO) != 0,
+		(get_fpsr() & FPSR_CCB_INFINITY) != 0,
+		(get_fpsr() & FPSR_CCB_NAN) != 0);
 }
 
 #endif

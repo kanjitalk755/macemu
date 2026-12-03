@@ -1688,11 +1688,7 @@ elif [[ "x$WANT_NATIVE_M68K" = "xyes" ]]; then
   CPUSRCS="asm_support.s"
 fi
 
-if [[ "$target_cpu" = "arm" -o "$target_cpu" = "aarch64" ]]; then
-  UAE_PATH="../uae_cpu_2021"
-else
-  UAE_PATH="../uae_cpu"
-fi
+UAE_PATH="../uae_cpu"
 
 dnl Enable JIT compiler, if possible.
 if [[ "x$WANT_JIT" = "xyes" -a "x$CAN_JIT" = "xyes" ]]; then
@@ -1932,10 +1928,6 @@ dnl UAE CPU sources for all non-m68k-native architectures.
 if [[ "x$WANT_NATIVE_M68K" = "xno" ]]; then
   CPUINCLUDES="-I$UAE_PATH"
   CPUSRCS="$UAE_PATH/basilisk_glue.cpp $UAE_PATH/memory.cpp $UAE_PATH/newcpu.cpp $UAE_PATH/readcpu.cpp $FPUSRCS cpustbl.cpp cpudefs.cpp $CPUSRCS $JITSRCS"
-  if [[ "$target_cpu" = "arm" -o "$target_cpu" = "aarch64" ]]; then
-    CPUSRCS="$CPUSRCS cpufunctbl.cpp"
-	DEFINES="$DEFINES -DUPDATE_UAE"
-  fi
 fi
 
 dnl Or if we have -IPA (MIPSPro compilers)

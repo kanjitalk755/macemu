@@ -154,6 +154,18 @@ typedef fpu_register	fpu_extended;
 typedef uae_f64			fpu_double;
 typedef uae_f32			fpu_single;
 
+#elif defined(FPU_MPFR)
+
+#include <mpfr.h>
+
+struct fpu_register {
+	mpfr_t f;
+	uae_u64 nan_bits;
+	int nan_sign;
+	operator long double ();
+	fpu_register &operator=(long double);
+};
+
 #endif
 
 #endif /* FPU_TYPES_H */

@@ -40,6 +40,7 @@
 		E4F5380D2642A904008B27DF /* flags.h in Headers */ = {isa = PBXBuildFile; fileRef = E4F537FA2642A904008B27DF /* flags.h */; };
 		E4F5380E2642A904008B27DF /* fpu_ieee.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E4F537FB2642A904008B27DF /* fpu_ieee.cpp */; };
 		E4F5380F2642A904008B27DF /* fpu_ieee.h in Headers */ = {isa = PBXBuildFile; fileRef = E4F537FC2642A904008B27DF /* fpu_ieee.h */; };
+		E41D7ADF2642C0A4005E8093 /* fpu_mpfr.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E41D7ACB2642C0A4005E8093 /* fpu_mpfr.cpp */; };
 		E4F538152642A904008B27DF /* fpu.h in Headers */ = {isa = PBXBuildFile; fileRef = E4F538022642A904008B27DF /* fpu.h */; };
 		E4F538162642A904008B27DF /* impl.h in Headers */ = {isa = PBXBuildFile; fileRef = E4F538032642A904008B27DF /* impl.h */; };
 		E4F538172642A904008B27DF /* mathlib.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E4F538042642A904008B27DF /* mathlib.cpp */; };
@@ -59,7 +60,7 @@
 		E4C1B4A02642B05A00EB55A0 /* cpustbl.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = cpustbl.cpp; path = gencpu_output/cpustbl.cpp; sourceTree = BUILT_PRODUCTS_DIR; };
 		E4C1B4A12642B05A00EB55A0 /* cputbl.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = cputbl.h; path = gencpu_output/cputbl.h; sourceTree = BUILT_PRODUCTS_DIR; };
 		E4C1B4A22642B05A00EB55A0 /* defs68k.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = defs68k.c; path = gencpu_output/defs68k.c; sourceTree = BUILT_PRODUCTS_DIR; };
-		E4F537C02642A86D008B27DF /* libuae_cpu_x86_64.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libuae_cpu_x86_64.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		E4F537C02642A86D008B27DF /* libuae_cpu.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libuae_cpu.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E4F537C72642A8BA008B27DF /* basilisk_glue.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = basilisk_glue.cpp; path = ../uae_cpu/basilisk_glue.cpp; sourceTree = "<group>"; };
 		E4F537CB2642A8C2008B27DF /* cpu_emulation.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = cpu_emulation.h; path = ../uae_cpu/cpu_emulation.h; sourceTree = "<group>"; };
 		E4F537D02642A8CC008B27DF /* m68k.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = m68k.h; path = ../uae_cpu/m68k.h; sourceTree = "<group>"; };
@@ -85,6 +86,7 @@
 		E4F537FA2642A904008B27DF /* flags.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = flags.h; path = ../uae_cpu/fpu/flags.h; sourceTree = "<group>"; };
 		E4F537FB2642A904008B27DF /* fpu_ieee.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = fpu_ieee.cpp; path = ../uae_cpu/fpu/fpu_ieee.cpp; sourceTree = "<group>"; };
 		E4F537FC2642A904008B27DF /* fpu_ieee.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = fpu_ieee.h; path = ../uae_cpu/fpu/fpu_ieee.h; sourceTree = "<group>"; };
+		E41D7ACB2642C0A4005E8093 /* fpu_mpfr.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = fpu_mpfr.cpp; path = ../uae_cpu/fpu/fpu_mpfr.cpp; sourceTree = "<group>"; };
 		E4F538022642A904008B27DF /* fpu.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = fpu.h; path = ../uae_cpu/fpu/fpu.h; sourceTree = "<group>"; };
 		E4F538032642A904008B27DF /* impl.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = impl.h; path = ../uae_cpu/fpu/impl.h; sourceTree = "<group>"; };
 		E4F538042642A904008B27DF /* mathlib.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = mathlib.cpp; path = ../uae_cpu/fpu/mathlib.cpp; sourceTree = "<group>"; };
@@ -146,7 +148,7 @@
 		E4F537C12642A86D008B27DF /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				E4F537C02642A86D008B27DF /* libuae_cpu_x86_64.a */,
+				E4F537C02642A86D008B27DF /* libuae_cpu.a */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -174,6 +176,7 @@
 				E4F537FA2642A904008B27DF /* flags.h */,
 				E4F537FB2642A904008B27DF /* fpu_ieee.cpp */,
 				E4F537FC2642A904008B27DF /* fpu_ieee.h */,
+				E41D7ACB2642C0A4005E8093 /* fpu_mpfr.cpp */,
 				E4F538022642A904008B27DF /* fpu.h */,
 				E4F538032642A904008B27DF /* impl.h */,
 				E4F538042642A904008B27DF /* mathlib.cpp */,
@@ -219,9 +222,9 @@
 /* End PBXHeadersBuildPhase section */
 
 /* Begin PBXNativeTarget section */
-		E4F537BF2642A86D008B27DF /* uae_cpu_x86_64 */ = {
+		E4F537BF2642A86D008B27DF /* uae_cpu */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = E4F537C42642A86D008B27DF /* Build configuration list for PBXNativeTarget "uae_cpu_x86_64" */;
+			buildConfigurationList = E4F537C42642A86D008B27DF /* Build configuration list for PBXNativeTarget "uae_cpu" */;
 			buildPhases = (
 				E4C1B4992642AF5100EB55A0 /* ShellScript */,
 				E4F537BC2642A86D008B27DF /* Sources */,
@@ -232,9 +235,9 @@
 			);
 			dependencies = (
 			);
-			name = uae_cpu_x86_64;
+			name = uae_cpu;
 			productName = uae_cpu;
-			productReference = E4F537C02642A86D008B27DF /* libuae_cpu_x86_64.a */;
+			productReference = E4F537C02642A86D008B27DF /* libuae_cpu.a */;
 			productType = "com.apple.product-type.library.static";
 		};
 /* End PBXNativeTarget section */
@@ -264,7 +267,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				E4F537BF2642A86D008B27DF /* uae_cpu_x86_64 */,
+				E4F537BF2642A86D008B27DF /* uae_cpu */,
 			);
 		};
 /* End PBXProject section */
@@ -312,6 +315,7 @@
 				E4F537C92642A8BA008B27DF /* basilisk_glue.cpp in Sources */,
 				E4F537F32642A8E8008B27DF /* gencomp.c in Sources */,
 				E4F5380E2642A904008B27DF /* fpu_ieee.cpp in Sources */,
+				E41D7ADF2642C0A4005E8093 /* fpu_mpfr.cpp in Sources */,
 				E4C1B4A72642B05A00EB55A0 /* cpuemu.cpp in Sources */,
 				E4C1B4A82642B05A00EB55A0 /* cpustbl_nf.cpp in Sources */,
 				E4F537DE2642A8CC008B27DF /* newcpu.cpp in Sources */,
@@ -412,9 +416,15 @@
 		E4F537C52642A86D008B27DF /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ARCHS = x86_64;
+				ARCHS = "$(ARCHS_STANDARD)";
+				"EXCLUDED_SOURCE_FILE_NAMES[arch=arm64]" = "compemu.cpp compstbl.cpp compemu_fpp.cpp compemu_support.cpp cpuemu_nf.cpp cpustbl_nf.cpp fpu_ieee.cpp gencomp.c";
+				"EXCLUDED_SOURCE_FILE_NAMES[arch=x86_64]" = "fpu_mpfr.cpp";
 				EXECUTABLE_PREFIX = lib;
 				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"USE_XCODE=1",
+				);
+				"GCC_PREPROCESSOR_DEFINITIONS[arch=x86_64]" = (
 					"$(inherited)",
 					"USE_XCODE=1",
 					CPU_x86_64,
@@ -424,6 +434,8 @@
 				GCC_WARN_64_TO_32_BIT_CONVERSION = NO;
 				GCC_WARN_UNUSED_VARIABLE = NO;
 				HEADER_SEARCH_PATHS = (
+					/opt/homebrew/include,
+					/usr/local/include,
 					../CrossPlatform,
 					../include,
 					../MacOSX,
@@ -431,17 +443,22 @@
 					../Unix,
 				);
 				MACOSX_DEPLOYMENT_TARGET = 10.13;
+				ONLY_ACTIVE_ARCH = NO;
 				OTHER_CFLAGS = "-fwrapv";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				VALID_ARCHS = "x86_64 arm64";
 			};
 			name = Debug;
 		};
 		E4F537C62642A86D008B27DF /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ARCHS = x86_64;
+				ARCHS = "$(ARCHS_STANDARD)";
+				"EXCLUDED_SOURCE_FILE_NAMES[arch=arm64]" = "compemu.cpp compstbl.cpp compemu_fpp.cpp compemu_support.cpp cpuemu_nf.cpp cpustbl_nf.cpp fpu_ieee.cpp gencomp.c";
+				"EXCLUDED_SOURCE_FILE_NAMES[arch=x86_64]" = "fpu_mpfr.cpp";
 				EXECUTABLE_PREFIX = lib;
-				GCC_PREPROCESSOR_DEFINITIONS = (
+				GCC_PREPROCESSOR_DEFINITIONS = "USE_XCODE=1";
+				"GCC_PREPROCESSOR_DEFINITIONS[arch=x86_64]" = (
 					"USE_XCODE=1",
 					CPU_x86_64,
 					JIT,
@@ -450,6 +467,8 @@
 				GCC_WARN_64_TO_32_BIT_CONVERSION = NO;
 				GCC_WARN_UNUSED_VARIABLE = NO;
 				HEADER_SEARCH_PATHS = (
+					/opt/homebrew/include,
+					/usr/local/include,
 					../CrossPlatform,
 					../include,
 					../MacOSX,
@@ -459,6 +478,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 10.13;
 				OTHER_CFLAGS = "-fwrapv";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				VALID_ARCHS = "x86_64 arm64";
 			};
 			name = Release;
 		};
@@ -474,7 +494,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		E4F537C42642A86D008B27DF /* Build configuration list for PBXNativeTarget "uae_cpu_x86_64" */ = {
+		E4F537C42642A86D008B27DF /* Build configuration list for PBXNativeTarget "uae_cpu" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E4F537C52642A86D008B27DF /* Debug */,
