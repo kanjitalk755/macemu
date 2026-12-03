@@ -819,26 +819,15 @@
    <inttypes.h> don't define. */
 /* #undef uintmax_t */
 
-#ifndef CPU_x86_64
-#define UPDATE_UAE
-#endif
-
-#ifdef UPDATE_UAE
 #define DIRECT_ADDRESSING	1
-#define CPU_64_BIT
-#define USE_INLINING
+
 #ifdef CPU_x86_64
 #define FPU_IEEE
-#define WINUAE_ARANYM
 #else
 #define FPU_MPFR
 #endif
-#else
-#define FPU_IEEE
-#endif
 
 #if USE_JIT
-#define DIRECT_ADDRESSING	1
 #define USE_JIT_FPU
 #define X86_64_ASSEMBLY
 #define OPTIMIZED_FLAGS
