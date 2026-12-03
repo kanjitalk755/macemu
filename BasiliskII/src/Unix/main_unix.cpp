@@ -200,6 +200,8 @@ static timer_t timer;				// 60Hz timer
 #ifdef ENABLE_MON
 static struct sigaction sigint_sa;	// sigaction for SIGINT handler
 static void sigint_handler(...);
+static struct sigaction sigstpsa;	// sigaction for SIGTSTP (Ctrl+Z) handler
+static void sigstp_handler(int sig);
 #endif
 
 #if REAL_ADDRESSING
@@ -871,6 +873,12 @@ int main(int argc, char **argv)
 	sigint_sa.sa_handler = (void (*)(int))sigint_handler;
 	sigint_sa.sa_flags = 0;
 	sigaction(SIGINT, &sigint_sa, NULL);
+
+	// Setup SIGTSTP handler (Ctrl+Z) to enter mon and resume afterwards
+	sigemptyset(&sigstpsa.sa_mask);
+	sigstpsa.sa_handler = (void (*)(int))sigstp_handler;
+	sigstpsa.sa_flags = 0;
+	sigaction(SIGTSTP, &sigstpsa, NULL);
 #endif
 
 #ifndef USE_CPU_EMUL_SERVICES
@@ -1087,6 +1095,23 @@ static void sigint_handler(...)
 	mon(3, arg);
 	QuitEmulator();
 }
+
+
+/*
+ *  SIGTSTP handler (Ctrl+Z), enters mon and returns to emulation
+ */
+
+#ifdef ENABLE_MON
+static void sigstp_handler(int sig)
+{
+	// The emulated 68K is simply paused wherever it was. Enter cxmon in
+	// real-memory mode so memory/inspection commands see the actual emulated
+	// RAM. When the user types "x" to exit cxmon, control returns here and
+	// emulation continues from the exact point it was interrupted.
+	const char *arg[4] = {"mon", "-m", "-r", NULL};
+	mon(3, arg);
+}
+#endif
 #endif
 
 

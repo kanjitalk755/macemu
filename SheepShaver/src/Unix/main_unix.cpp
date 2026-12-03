@@ -245,6 +245,10 @@ static int use_gui = -1;   					// Override prefs and show gui
 
 static bool ready_for_signals = false;		// Handler installed, signals can be sent
 
+#ifdef ENABLE_MON
+static struct sigaction sigstp_action;		// SIGTSTP (Ctrl+Z) handler, enters cxmon
+#endif
+
 #if EMULATED_PPC
 static uintptr sig_stack = 0;				// Stack for PowerPC interrupt routine
 #else
@@ -287,6 +291,10 @@ extern "C" void sigusr2_handler_init(int sig, siginfo_t *sip, void *scp);
 extern "C" void sigusr2_handler(int sig, siginfo_t *sip, void *scp);
 static void sigsegv_handler(int sig, siginfo_t *sip, void *scp);
 static void sigill_handler(int sig, siginfo_t *sip, void *scp);
+#endif
+
+#ifdef ENABLE_MON
+static void sigstp_handler(int sig);
 #endif
 
 
@@ -689,6 +697,18 @@ static bool install_signal_handlers(void)
 	// Install SIGSEGV handler for CPU emulator
 	if (!sigsegv_install_handler(sigsegv_handler)) {
 		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGSEGV", strerror(errno));
+		ErrorAlert(str);
+		return false;
+	}
+#endif
+
+#ifdef ENABLE_MON
+	// Install SIGTSTP handler (Ctrl+Z) to enter cxmon and resume afterwards
+	sigemptyset(&sigstp_action.sa_mask);
+	sigstp_action.sa_handler = (void (*)(int))sigstp_handler;
+	sigstp_action.sa_flags = 0;
+	if (sigaction(SIGTSTP, &sigstp_action, NULL) < 0) {
+		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGTSTP", strerror(errno));
 		ErrorAlert(str);
 		return false;
 	}
@@ -1211,6 +1231,23 @@ quit:
 	Quit();
 	return 0;
 }
+
+
+#ifdef ENABLE_MON
+/*
+ *  SIGTSTP handler (Ctrl+Z), enters cxmon and returns to emulation
+ */
+
+static void sigstp_handler(int sig)
+{
+	// The emulated CPU is simply paused wherever it was. Enter cxmon in
+	// real-memory mode so memory/inspection commands see the actual emulated
+	// RAM. When the user types "x" to exit cxmon, control returns here and
+	// emulation continues from the exact point it was interrupted.
+	const char *arg[4] = {"mon", "-m", "-r", NULL};
+	mon(3, arg);
+}
+#endif
 
 
 /*
