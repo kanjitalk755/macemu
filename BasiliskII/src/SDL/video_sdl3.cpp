@@ -762,6 +762,8 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 			m * window_height,
 			window_flags);
 		if (!sdl_window) {
+			fprintf(stderr, "ERROR: SDL_CreateWindow(%dx%d) failed: %s\n",
+			        (int)(m * window_width), (int)(m * window_height), SDL_GetError());
 			shutdown_sdl_video();
 			return NULL;
 		}
@@ -779,7 +781,8 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 
 	if (!sdl_renderer) {
 		const char *render_driver = PrefsFindString("sdlrender");
-		if (render_driver) {
+		bool custom_driver = (render_driver && *render_driver && strcmp(render_driver, "auto") != 0);
+		if (custom_driver) {
 			SDL_SetHint(SDL_HINT_RENDER_DRIVER, render_driver);
 		}
 		else {
@@ -798,8 +801,15 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 		}
 
 		sdl_renderer = SDL_CreateRenderer(sdl_window, NULL);
+		if (!sdl_renderer && custom_driver) {
+			fprintf(stderr, "WARNING: SDL_CreateRenderer failed for '%s' (%s), falling back to default driver.\n",
+			        render_driver, SDL_GetError());
+			SDL_ResetHint(SDL_HINT_RENDER_DRIVER);
+			sdl_renderer = SDL_CreateRenderer(sdl_window, NULL);
+		}
 
 		if (!sdl_renderer) {
+			fprintf(stderr, "ERROR: SDL_CreateRenderer failed: %s\n", SDL_GetError());
 			shutdown_sdl_video();
 			return NULL;
 		}

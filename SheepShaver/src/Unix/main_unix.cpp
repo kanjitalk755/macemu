@@ -745,7 +745,7 @@ static bool init_sdl()
 	setenv("SDL_HAS3BUTTONMOUSE", "1", true);
 #endif
 
-	if (SDL_Init(sdl_flags) == -1) {
+	if (!sdl_init_subsystems(sdl_flags)) {
 		char str[256];
 		snprintf(str, sizeof(str), "Could not initialize SDL: %s.\n", SDL_GetError());
 		ErrorAlert(str);
