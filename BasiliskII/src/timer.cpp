@@ -31,7 +31,7 @@
 #endif
 
 #if PRECISE_TIMING_MACH
-#include <mach/mach.h>
+#include <pthread.h>
 #endif
 
 #define DEBUG 0
@@ -78,8 +78,8 @@ static pthread_mutex_t wakeup_time_lock = PTHREAD_MUTEX_INITIALIZER;
 static void *timer_func(void *arg);
 #endif
 #if PRECISE_TIMING_MACH
-static clock_serv_t system_clock;
-static thread_act_t timer_thread;
+static pthread_t timer_pthread;
+static bool timer_thread_created = false;
 static bool timer_thread_active = false;
 static tm_time_t wakeup_time_max = { 0x7fffffff, 999999999 };
 static tm_time_t wakeup_time = wakeup_time_max;
@@ -289,11 +289,16 @@ void TimerInit(void)
 	timer_thread = spawn_thread(timer_func, "Time Manager", B_REAL_TIME_PRIORITY, NULL);
 	resume_thread(timer_thread);
 #elif PRECISE_TIMING_MACH
-	pthread_t pthread;
-
-	host_get_clock_service(mach_host_self(), REALTIME_CLOCK, &system_clock);
-
-	pthread_create(&pthread, NULL, &timer_func, NULL);
+	pthread_mutex_lock(&wakeup_time_mutex);
+	timer_thread_active = true;
+	wakeup_time = wakeup_time_max;
+	pthread_mutex_unlock(&wakeup_time_mutex);
+	timer_thread_created = (pthread_create(&timer_pthread, NULL, &timer_func, NULL) == 0);
+	if (!timer_thread_created) {
+		pthread_mutex_lock(&wakeup_time_mutex);
+		timer_thread_active = false;
+		pthread_mutex_unlock(&wakeup_time_mutex);
+	}
 #endif
 #if PRECISE_TIMING_POSIX
 	timer_thread_active = timer_thread_init();
@@ -328,11 +333,13 @@ void TimerExit(void)
 	}
 #endif
 #if PRECISE_TIMING_MACH
-	if (timer_thread > 0) {
+	if (timer_thread_created) {
 		pthread_mutex_lock(&wakeup_time_mutex);
 		timer_thread_active = false;
 		pthread_cond_signal(&wakeup_time_cond);
 		pthread_mutex_unlock(&wakeup_time_mutex);
+		pthread_join(timer_pthread, NULL);
+		timer_thread_created = false;
 	}
 #endif
 #if PRECISE_TIMING_POSIX
@@ -610,9 +617,6 @@ static int32 timer_func(void *arg)
 #if PRECISE_TIMING_MACH
 static void *timer_func(void *arg)
 {
-	timer_thread = mach_thread_self();
-	timer_thread_active = true;
-
 	// wakeup_time is read and the wait begun with wakeup_time_mutex held, so a PrimeTime() that
 	// moves it earlier, and signals wakeup_time_cond, cannot slip in between
 	pthread_mutex_lock(&wakeup_time_mutex);
@@ -621,8 +625,10 @@ static void *timer_func(void *arg)
 		timer_current_time(system_time);
 		if (timer_cmp_time(wakeup_time, system_time) <= 0) {
 			wakeup_time = wakeup_time_max;
+			pthread_mutex_unlock(&wakeup_time_mutex);
 			SetInterruptFlag(INTFLAG_TIMER);
 			TriggerInterrupt();
+			pthread_mutex_lock(&wakeup_time_mutex);
 			continue;
 		}
 		if (timer_cmp_time(wakeup_time, wakeup_time_max) == 0) {
