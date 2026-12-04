@@ -406,16 +406,20 @@ void init_posix_emu(void)
 					memset(custom_icon_hfile, 0, hfile_size);
 					uint8 * host_finfo = custom_icon_hfile + ioFlFndrInfo;
 					uint32 finfo = Host2MacAddr(host_finfo);
-					get_finfo(custom_icon_name, finfo, 0, false);
-					WriteMacInt16(finfo + fdFlags, kIsInvisible);
-					if (stat_result == 0) {
-						WriteMacInt32(finfo - ioFlFndrInfo + ioFlCrDat, TimeToMacTime(custom_icon_stat.st_ctime));
-						WriteMacInt32(finfo - ioFlFndrInfo + ioFlMdDat, TimeToMacTime(custom_icon_stat.st_mtime));
+					// Under 64-bit DIRECT_ADDRESSING, VirtualAlloc may land outside the
+					// 32-bit Mac address window relative to MEMBaseDiff.
+					if (Mac2HostAddr(finfo) == host_finfo && Mac2HostAddr(finfo - ioFlFndrInfo) == custom_icon_hfile) {
+						get_finfo(custom_icon_name, finfo, 0, false);
+						WriteMacInt16(finfo + fdFlags, kIsInvisible);
+						if (stat_result == 0) {
+							WriteMacInt32(finfo - ioFlFndrInfo + ioFlCrDat, TimeToMacTime(custom_icon_stat.st_ctime));
+							WriteMacInt32(finfo - ioFlFndrInfo + ioFlMdDat, TimeToMacTime(custom_icon_stat.st_mtime));
+						}
+						set_finfo(custom_icon_name, finfo, 0, false);
+						get_finfo(my_computer, finfo, 0, true);
+						WriteMacInt16(finfo + fdFlags, ReadMacInt16(finfo + fdFlags) | kHasCustomIcon);
+						set_finfo(my_computer, finfo, 0, true);
 					}
-					set_finfo(custom_icon_name, finfo, 0, false);
-					get_finfo(my_computer, finfo, 0, true);
-					WriteMacInt16(finfo + fdFlags, ReadMacInt16(finfo + fdFlags) | kHasCustomIcon);
-					set_finfo(my_computer, finfo, 0, true);
 					vm_release(custom_icon_hfile, hfile_size);
 				}
 			} else {

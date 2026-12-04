@@ -372,7 +372,7 @@ int main(int argc, char **argv)
 	}
 	dr_cache_area_mapped = true;
 	DRCacheAddr = DR_CACHE_BASE;
-	D(bug("DR Cache at %p (%08x)\n", DRCacheAddr, DR_CACHE_BASE));
+	D(bug("DR Cache at %08x (%08x)\n", DRCacheAddr, DR_CACHE_BASE));
 #endif
 	// Create area for SheepShaver data
 	if (!SheepMem::Init()) {
