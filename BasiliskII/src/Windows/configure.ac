@@ -4,7 +4,7 @@ dnl Written in 2002 by Christian Bauer et al.
 AC_INIT([Basilisk II],[1.0],[Christian.Bauer@uni-mainz.de],[BasiliskII])
 AC_CONFIG_SRCDIR(main_windows.cpp)
 AC_CONFIG_AUX_DIR(../Unix)
-AC_PREREQ([2.73])
+AC_PREREQ([2.52])
 AC_CONFIG_HEADERS([config.h])
 
 dnl Aliases for PACKAGE and VERSION macros.
@@ -101,14 +101,7 @@ AS_IF([test  "x$have_bincue" = "xyes" ], [
 ], [AC_SUBST(USE_BINCUE, no)])
 
 dnl Checks for header files.
-m4_warn([obsolete],
-[The preprocessor macro 'STDC_HEADERS' is obsolete.
-  Except in unusual embedded environments, you can safely include all
-  C89 headers unconditionally.])dnl
-# Autoupdate added the next two lines to ensure that your configure
-# script's behavior did not change.  They are probably safe to remove.
-AC_CHECK_INCLUDES_DEFAULT
-AC_PROG_EGREP
+AC_HEADER_STDC
 
 
 dnl Checks for typedefs, structures, and compiler characteristics.
@@ -155,14 +148,14 @@ AC_CACHE_CHECK([whether VirtualProtect works],
       #define CONFIGURE_TEST_VM_MAP
       #define TEST_VM_PROT_$test_def
       #include "../CrossPlatform/vm_alloc.cpp"
-    ]])],[ac_cv_VirtualProtect_works=no],[rm -f core],[dnl When cross-compiling])
+    ]])],[ac_cv_VirtualProtect_works=no],[rm -f core],[ac_cv_VirtualProtect_works="yes"])
   done
   AC_RUN_IFELSE([AC_LANG_SOURCE([[
     #define HAVE_WIN32_VM 1
     #define CONFIGURE_TEST_VM_MAP
     #define TEST_VM_PROT_RDWR_WRITE
     #include "../CrossPlatform/vm_alloc.cpp"
-  ]])],[],[ac_cv_VirtualProtect_works=no],[dnl When cross-compiling])
+  ]])],[],[ac_cv_VirtualProtect_works=no],[ac_cv_VirtualProtect_works="yes"])
   AC_LANG_RESTORE
   ]
 )
@@ -182,7 +175,7 @@ AC_CACHE_CHECK([whether your system supports Windows exceptions],
     #define CONFIGURE_TEST_SIGSEGV_RECOVERY
     #include "../CrossPlatform/vm_alloc.cpp"
     #include "../CrossPlatform/sigsegv.cpp"
-  ]])],[ac_cv_have_win32_exceptions=yes],[ac_cv_have_win32_exceptions=no],[dnl When cross-compiling])
+  ]])],[ac_cv_have_win32_exceptions=yes],[ac_cv_have_win32_exceptions=no],[ac_cv_have_win32_exceptions="yes"])
   AC_LANG_RESTORE
   ]
 )
@@ -202,15 +195,10 @@ AC_CACHE_CHECK([whether we can skip instruction in SIGSEGV handler],
     #define CONFIGURE_TEST_SIGSEGV_RECOVERY
     #include "../CrossPlatform/vm_alloc.cpp"
     #include "../CrossPlatform/sigsegv.cpp"
-  ]])],[ac_cv_have_skip_instruction=yes],[ac_cv_have_skip_instruction=no],[dnl When cross-compiling])
+  ]])],[ac_cv_have_skip_instruction=yes],[ac_cv_have_skip_instruction=no],[ac_cv_have_skip_instruction=no])
   AC_LANG_RESTORE
   ]
 )
-case "$target_cpu" in
-  arm* | aarch64* )
-    ac_cv_have_skip_instruction=yes
-    ;;
-esac
 
 AC_TRANSLATE_DEFINE(HAVE_SIGSEGV_SKIP_INSTRUCTION, "$ac_cv_have_skip_instruction",
   [Define if we can ignore the fault (instruction skipping in SIGSEGV handler).])
