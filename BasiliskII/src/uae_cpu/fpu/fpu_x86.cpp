@@ -248,7 +248,7 @@ PRIVATE void FFPU dump_first_bytes_buf(char *b, uae_u8* buf, uae_s32 actual)
 
 	*b = 0;
 	for (i=0; i<bytes; i++) {
-		sprintf( bb, "%02x ", (uint32)buf[i] );
+		snprintf( bb, sizeof(bb), "%02x ", (uint32)buf[i] );
 		strcat( b, bb );
 	}
 	strcat((char*)b,"\r\n");
@@ -282,7 +282,7 @@ PRIVATE char * FFPU etos(fpu_register const & e)
 	
 	if(++_ix >= 10) _ix = 0;
 
-	sprintf( _s[_ix], "%.04f", (float)f );
+	snprintf( _s[_ix], sizeof(_s[_ix]), "%.04f", (float)f );
 	return( _s[_ix] );
 }
 
@@ -290,8 +290,9 @@ PUBLIC void FFPU dump_registers(const char *s)
 {
 	char b[512];
 
-	sprintf(
+	snprintf(
 		b,
+		sizeof(b),
 		"%s: %s, %s, %s, %s, %s, %s, %s, %s\r\n",
 		s,
 		etos(FPU registers[0]),
@@ -2167,7 +2168,7 @@ PRIVATE void FFPU from_pack (fpu_double src, uae_u32 * wrd1, uae_u32 * wrd2, uae
   char str[100];
   int exponent_digit_count = 0;
 
-  sprintf(str, "%.16e", src);
+  snprintf(str, sizeof(str), "%.16e", src);
 
 	D(bug("from_pack(%.04f,%s)\r\n",(float)src,str));
 

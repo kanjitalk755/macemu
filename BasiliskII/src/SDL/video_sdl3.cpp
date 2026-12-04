@@ -606,7 +606,7 @@ static void migrate_screen_prefs(void)
 	}
 	if (width && height) {
 		char str[32];
-		sprintf(str, "%s/%d/%d", screen_modes ? "dga" : "win", width, height);
+		snprintf(str, sizeof(str), "%s/%d/%d", screen_modes ? "dga" : "win", width, height);
 		PrefsReplaceString("screen", str);
 	}
 #endif

@@ -583,7 +583,7 @@ int main(int argc, char **argv)
 	x_display = XOpenDisplay(x_display_name);
 	if (x_display == NULL) {
 		char str[256];
-		sprintf(str, GetString(STR_NO_XSERVER_ERR), XDisplayName(x_display_name));
+		snprintf(str, sizeof(str), GetString(STR_NO_XSERVER_ERR), XDisplayName(x_display_name));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -606,7 +606,7 @@ int main(int argc, char **argv)
 	assert(sdl_flags != 0);
 	if (SDL_Init(sdl_flags) == -1) {
 		char str[256];
-		sprintf(str, "Could not initialize SDL: %s.\n", SDL_GetError());
+		snprintf(str, sizeof(str), "Could not initialize SDL: %s.\n", SDL_GetError());
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -648,7 +648,7 @@ int main(int argc, char **argv)
 
 	// Install the handler for SIGSEGV
 	if (!sigsegv_install_handler(sigsegv_handler)) {
-		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGSEGV", strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), "SIGSEGV", strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -704,7 +704,7 @@ int main(int argc, char **argv)
 	
 	// Exit on failure
 	else {
-		sprintf(str, GetString(STR_LOW_MEM_MMAP_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_LOW_MEM_MMAP_ERR), strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -837,7 +837,7 @@ int main(int argc, char **argv)
 	new_stack.ss_flags = 0;
 	new_stack.ss_size = SIG_STACK_SIZE;
 	if (sigaltstack(&new_stack, NULL) < 0) {
-		sprintf(str, GetString(STR_SIGALTSTACK_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIGALTSTACK_ERR), strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -850,7 +850,7 @@ int main(int argc, char **argv)
 	sigill_sa.sa_handler = (void (*)(int))sigill_handler;
 	sigill_sa.sa_flags = SA_ONSTACK;
 	if (sigaction(SIGILL, &sigill_sa, NULL) < 0) {
-		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGILL", strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), "SIGILL", strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -861,7 +861,7 @@ int main(int argc, char **argv)
 	sigirq_sa.sa_handler = (void (*)(int))sigirq_handler;
 	sigirq_sa.sa_flags = SA_ONSTACK | SA_RESTART;
 	if (sigaction(SIG_IRQ, &sigirq_sa, NULL) < 0) {
-		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIG_IRQ", strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), "SIG_IRQ", strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -888,7 +888,7 @@ int main(int argc, char **argv)
 	Set_pthread_attr(&tick_thread_attr, 0);
 	tick_thread_active = (pthread_create(&tick_thread, &tick_thread_attr, tick_func, NULL) == 0);
 	if (!tick_thread_active) {
-		sprintf(str, GetString(STR_TICK_THREAD_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_TICK_THREAD_ERR), strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -901,7 +901,7 @@ int main(int argc, char **argv)
 	timer_sa.sa_sigaction = (void (*)(int, siginfo_t *, void *))one_tick;
 	timer_sa.sa_flags = SA_SIGINFO | SA_RESTART;
 	if (sigaction(SIG_TIMER, &timer_sa, NULL) < 0) {
-		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIG_TIMER", strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), "SIG_TIMER", strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -909,7 +909,7 @@ int main(int argc, char **argv)
 	timer_event.sigev_notify = SIGEV_SIGNAL;
 	timer_event.sigev_signo = SIG_TIMER;
 	if (timer_create(CLOCK_REALTIME, &timer_event, &timer) < 0) {
-		sprintf(str, GetString(STR_TIMER_CREATE_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_TIMER_CREATE_ERR), strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -919,7 +919,7 @@ int main(int argc, char **argv)
 	req.it_interval.tv_sec = 0;
 	req.it_interval.tv_nsec = 16625000;
 	if (timer_settime(timer, 0, &req, NULL) < 0) {
-		sprintf(str, GetString(STR_TIMER_SETTIME_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_TIMER_SETTIME_ERR), strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}
@@ -935,7 +935,7 @@ int main(int argc, char **argv)
 	timer_sa.sa_handler = one_tick;
 	timer_sa.sa_flags = SA_ONSTACK | SA_RESTART;
 	if (sigaction(SIGALRM, &timer_sa, NULL) < 0) {
-		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGALRM", strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), "SIGALRM", strerror(errno));
 		ErrorAlert(str);
 		QuitEmulator();
 	}

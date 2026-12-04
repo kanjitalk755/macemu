@@ -91,7 +91,7 @@ void paranoia_check(void)
 	new_stack.ss_flags = 0;
 	new_stack.ss_size = SIG_STACK_SIZE;
 	if (sigaltstack(&new_stack, &old_stack) < 0) {
-		sprintf(str, GetString(STR_SIGALTSTACK_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIGALTSTACK_ERR), strerror(errno));
 		ErrorAlert(str);
 		exit(1);
 	}
@@ -103,7 +103,7 @@ void paranoia_check(void)
 	sigusr2_action.sa_sigaction = sigusr2_handler;
 	sigusr2_action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
 	if (sigaction(SIGUSR2, &sigusr2_action, &old_action) < 0) {
-		sprintf(str, GetString(STR_SIG_INSTALL_ERR), "SIGUSR2", strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), "SIGUSR2", strerror(errno));
 		ErrorAlert(str);
 		exit(1);
 	}

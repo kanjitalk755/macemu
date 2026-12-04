@@ -81,8 +81,9 @@ void ftp_modify_port_command(
 		return;
 	}
 
-	sprintf( 
+	snprintf( 
 		buf, 
+		max_size,
 		(is_pasv ? "227 Entering Passive Mode (%d,%d,%d,%d,%d,%d).%c%c" : "PORT %d,%d,%d,%d,%d,%d%c%c"),
 		ip >> 24,
 		(ip >> 16) & 0xFF,

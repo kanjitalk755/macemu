@@ -164,9 +164,9 @@ static const char *gen_nextilong (void)
     insn_n_cycles += 4;
 
     if (using_prefetch)
-	sprintf (buffer, "get_ilong_prefetch(%d)", r);
+	snprintf (buffer, sizeof(buffer), "get_ilong_prefetch(%d)", r);
     else
-	sprintf (buffer, "get_ilong(%d)", r);
+	snprintf (buffer, sizeof(buffer), "get_ilong(%d)", r);
     return buffer;
 }
 
@@ -179,9 +179,9 @@ static const char *gen_nextiword (void)
     insn_n_cycles += 2;
 
     if (using_prefetch)
-	sprintf (buffer, "get_iword_prefetch(%d)", r);
+	snprintf (buffer, sizeof(buffer), "get_iword_prefetch(%d)", r);
     else
-	sprintf (buffer, "get_iword(%d)", r);
+	snprintf (buffer, sizeof(buffer), "get_iword(%d)", r);
     return buffer;
 }
 
@@ -194,9 +194,9 @@ static const char *gen_nextibyte (void)
     insn_n_cycles += 2;
 
     if (using_prefetch)
-	sprintf (buffer, "get_ibyte_prefetch(%d)", r);
+	snprintf (buffer, sizeof(buffer), "get_ibyte_prefetch(%d)", r);
     else
-	sprintf (buffer, "get_ibyte(%d)", r);
+	snprintf (buffer, sizeof(buffer), "get_ibyte(%d)", r);
     return buffer;
 }
 
@@ -2366,12 +2366,12 @@ static void generate_one_opcode (int rp)
 	    printf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
 
 	    if (pos < 8 && (smsk >> (8 - pos)) != 0)
-		sprintf (source, "(((opcode >> %d) | (opcode << %d)) & %d)",
+		snprintf (source, sizeof(source), "(((opcode >> %d) | (opcode << %d)) & %d)",
 			pos ^ 8, 8 - pos, dmsk);
 	    else if (pos != 8)
-		sprintf (source, "((opcode >> %d) & %d)", pos ^ 8, smsk);
+		snprintf (source, sizeof(source), "((opcode >> %d) & %d)", pos ^ 8, smsk);
 	    else
-		sprintf (source, "(opcode & %d)", smsk);
+		snprintf (source, sizeof(source), "(opcode & %d)", smsk);
 
 	    if (table68k[opcode].stype == 3)
 		printf ("\tuae_u32 srcreg = imm8_table[%s];\n", source);
@@ -2383,9 +2383,9 @@ static void generate_one_opcode (int rp)
 	    printf ("#else\n");
 
 	    if (pos)
-		sprintf (source, "((opcode >> %d) & %d)", pos, smsk);
+		snprintf (source, sizeof(source), "((opcode >> %d) & %d)", pos, smsk);
 	    else
-		sprintf (source, "(opcode & %d)", smsk);
+		snprintf (source, sizeof(source), "(opcode & %d)", smsk);
 
 	    if (table68k[opcode].stype == 3)
 		printf ("\tuae_u32 srcreg = imm8_table[%s];\n", source);
@@ -2439,7 +2439,7 @@ static void generate_one_opcode (int rp)
     }
     need_endlabel = 0;
     endlabelno++;
-    sprintf (endlabelstr, "endlabel%d", endlabelno);
+    snprintf (endlabelstr, sizeof(endlabelstr), "endlabel%d", endlabelno);
     gen_opcode (opcode);
     if (need_endlabel)
 	printf ("%s: ;\n", endlabelstr);

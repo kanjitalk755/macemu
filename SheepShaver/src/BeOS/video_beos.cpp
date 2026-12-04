@@ -348,7 +348,7 @@ bool VideoInit(void)
 	open_display();
 	if (display_type == DIS_SCREEN && the_screen == NULL) {
 		char str[256];
-		sprintf(str, GetString(STR_FULL_SCREEN_ERR), strerror(screen_error), screen_error);
+		snprintf(str, sizeof(str), GetString(STR_FULL_SCREEN_ERR), strerror(screen_error), screen_error);
 		ErrorAlert(str);
 		return false;
 	}

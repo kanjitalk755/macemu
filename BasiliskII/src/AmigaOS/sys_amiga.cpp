@@ -117,7 +117,7 @@ void SysAddFloppyPrefs(void)
 		ULONG id = GetUnitID(i);
 		if (id == DRT_150RPM) {	// We need an HD drive
 			char str[256];
-			sprintf(str, "/dev/mfm.device/%d/0/0/2880/512", i);
+			snprintf(str, sizeof(str), "/dev/mfm.device/%d/0/0/2880/512", i);
 			PrefsAddString("floppy", str);
 		}
 	}

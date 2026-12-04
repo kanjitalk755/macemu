@@ -164,7 +164,7 @@ PUBLIC void FFPU dump_registers(const char * str)
 {
 	char temp_str[512];
 
-	sprintf(temp_str, "%s: %.04f, %.04f, %.04f, %.04f, %.04f, %.04f, %.04f, %.04f\n",
+	snprintf(temp_str, sizeof(temp_str), "%s: %.04f, %.04f, %.04f, %.04f, %.04f, %.04f, %.04f, %.04f\n",
 		str,
 		get_register(0), get_register(1), get_register(2), get_register(3),
 		get_register(4), get_register(5), get_register(6), get_register(7) );
@@ -181,7 +181,7 @@ PUBLIC void FFPU dump_first_bytes(uae_u8 * buffer, uae_s32 actual)
 	
 	temp_buf1[0] = 0;
 	for (int  i = 0; i < bytes; i++) {
-		sprintf(temp_buf2, "%02x ", (uae_u32)buffer[i]);
+		snprintf(temp_buf2, sizeof(temp_buf2), "%02x ", (uae_u32)buffer[i]);
 		strcat(temp_buf1, temp_buf2);
 	}
 	
@@ -801,7 +801,7 @@ PRIVATE inline void FFPU extract_packed(fpu_register const & src, uae_u32 * wrd1
 	char *cp;
 	char str[100];
 
-	sprintf(str, "%.16e", src);
+	snprintf(str, sizeof(str), "%.16e", src);
 
 	fpu_debug(("extract_packed(%.04f,%s)\n",(double)src,str));
 

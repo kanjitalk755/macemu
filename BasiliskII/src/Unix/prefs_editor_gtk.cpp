@@ -381,7 +381,7 @@ static GtkWidget *make_combobox(GtkWidget *top, int label_id, const char *prefs_
 		options++;
 	}
 
-	sprintf(str, "%d", PrefsFindInt32(prefs_item));
+	snprintf(str, sizeof(str), "%d", PrefsFindInt32(prefs_item));
 	gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN (combo))), str);
 	gtk_box_pack_start(GTK_BOX(box), combo, TRUE, TRUE, 0);
 
@@ -456,7 +456,7 @@ static void mn_about(...)
 		NULL
 	};
 	char version[64];
-	sprintf(version, "%d.%d", VERSION_MAJOR, VERSION_MINOR);
+	snprintf(version, sizeof(version), "%d.%d", VERSION_MAJOR, VERSION_MINOR);
 	gtk_show_about_dialog(GTK_WINDOW(win), "version", version,
 	                     "copyright", GetString(STR_ABOUT_COPYRIGHT),
 	                     "authors", authors,
@@ -1127,7 +1127,7 @@ static void read_scsi_settings(void)
 {
 	for (int id=0; id<7; id++) {
 		char prefs_name[32];
-		sprintf(prefs_name, "scsi%d", id);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", id);
 		const char *str = get_file_entry_path(w_scsi[id]);
 		if (str && strlen(str))
 			PrefsReplaceString(prefs_name, str);
@@ -1145,7 +1145,7 @@ static void create_scsi_pane(GtkWidget *top)
 
 	for (int id=0; id<7; id++) {
 		char prefs_name[32];
-		sprintf(prefs_name, "scsi%d", id);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", id);
 		w_scsi[id] = make_file_entry(box, STR_SCSI_ID_0 + id, prefs_name);
 	}
 }
@@ -1289,14 +1289,14 @@ static void read_graphics_settings(void)
 	char pref[256];
 	switch (display_type) {
 		case DISPLAY_WINDOW:
-			sprintf(pref, "win/%d/%d", dis_width, dis_height);
+			snprintf(pref, sizeof(pref), "win/%d/%d", dis_width, dis_height);
 			break;
 		case DISPLAY_SCREEN:
 #ifdef ENABLE_FBDEV_DGA
 			str = gtk_entry_get_text(GTK_ENTRY(w_fbdev_name));
-			sprintf(pref, "dga/%s", str);
+			snprintf(pref, sizeof(pref), "dga/%s", str);
 #else
-			sprintf(pref, "dga/%d/%d", dis_width, dis_height);
+			snprintf(pref, sizeof(pref), "dga/%d/%d", dis_width, dis_height);
 #endif
 			break;
 		default:
@@ -1390,7 +1390,7 @@ static void create_graphics_pane(GtkWidget *top)
 	gtk_combo_box_append_text(GTK_COMBO_BOX(w_display_x), GetString(STR_SIZE_1024_LAB));
 	gtk_combo_box_append_text(GTK_COMBO_BOX(w_display_x), GetString(STR_SIZE_MAX_LAB));
 	if (dis_width)
-		sprintf(str, "%d", dis_width);
+		snprintf(str, sizeof(str), "%d", dis_width);
 	else
 		strcpy(str, GetString(STR_SIZE_MAX_LAB));
 	gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(w_display_x))), str);
@@ -1408,7 +1408,7 @@ static void create_graphics_pane(GtkWidget *top)
 	gtk_combo_box_append_text(GTK_COMBO_BOX(w_display_y), GetString(STR_SIZE_768_LAB));
 	gtk_combo_box_append_text(GTK_COMBO_BOX(w_display_y), GetString(STR_SIZE_MAX_LAB));
 	if (dis_height)
-		sprintf(str, "%d", dis_height);
+		snprintf(str, sizeof(str), "%d", dis_height);
 	else
 		strcpy(str, GetString(STR_SIZE_MAX_LAB));
 	gtk_entry_set_text(GTK_ENTRY(gtk_bin_get_child(GTK_BIN(w_display_y))), str);
@@ -1648,7 +1648,7 @@ static GList *add_serial_names(void)
 			if (false) {
 #endif
 				char *str = new char[64];
-				sprintf(str, "/dev/%s", de->d_name);
+				snprintf(str, 64, "/dev/%s", de->d_name);
 				glist = g_list_append(glist, str);
 			}
 		}
@@ -1863,7 +1863,7 @@ static void create_memory_pane(GtkWidget *top)
 		0
 	};
 	char default_ramsize[10];
-	sprintf(default_ramsize, "%d", PrefsFindInt32("ramsize") >> 20);
+	snprintf(default_ramsize, sizeof(default_ramsize), "%d", PrefsFindInt32("ramsize") >> 20);
 	w_ramsize = table_make_combobox(table, 0, STR_RAMSIZE_CTRL, default_ramsize, options);
 
 	static const combo_desc model_options[] = {
@@ -2061,7 +2061,7 @@ static void sigchld_handler(int sig, siginfo_t *sip, void *)
 
 	if (status < 0) {	// negative -> execlp/-errno
 		char str[256];
-		sprintf(str, GetString(STR_NO_B2_EXE_FOUND), g_app_path, strerror(-status));
+		snprintf(str, sizeof(str), GetString(STR_NO_B2_EXE_FOUND), g_app_path, strerror(-status));
 		ErrorAlert(str);
 		status = 1;
 	}
@@ -2097,7 +2097,7 @@ int main(int argc, char *argv[])
 	// Transfer control to the executable
 	if (start) {
 		char gui_connection_path[64];
-		sprintf(gui_connection_path, "/org/BasiliskII/GUI/%d", getpid());
+		snprintf(gui_connection_path, sizeof(gui_connection_path), "/org/BasiliskII/GUI/%d", getpid());
 
 		// Catch exits from the child process
 		struct sigaction sigchld_sa, old_sigchld_sa;
@@ -2106,7 +2106,7 @@ int main(int argc, char *argv[])
 		sigchld_sa.sa_flags = SA_NOCLDSTOP | SA_SIGINFO;
 		if (sigaction(SIGCHLD, &sigchld_sa, &old_sigchld_sa) < 0) {
 			char str[256];
-			sprintf(str, GetString(STR_SIG_INSTALL_ERR), SIGCHLD, strerror(errno));
+			snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), SIGCHLD, strerror(errno));
 			ErrorAlert(str);
 			return 1;
 		}
@@ -2118,7 +2118,7 @@ int main(int argc, char *argv[])
 		    strcpy(p, "BasiliskII.app/Contents/MacOS/BasiliskII");
 			if (access(g_app_path, X_OK) < 0) {
 				char str[256];
-				sprintf(str, GetString(STR_NO_B2_EXE_FOUND), g_app_path, strerror(errno));
+				snprintf(str, sizeof(str), GetString(STR_NO_B2_EXE_FOUND), g_app_path, strerror(errno));
 				WarningAlert(str);
 				strcpy(g_app_path, "/Applications/BasiliskII.app/Contents/MacOS/BasiliskII");
 			}

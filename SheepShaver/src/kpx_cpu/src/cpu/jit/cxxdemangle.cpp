@@ -1456,7 +1456,7 @@ demangle_integral_value (
       if (value != -1)
 	{
 	  char buf[INTBUF_SIZE];
-	  sprintf (buf, "%d", value);
+	  snprintf (buf, sizeof(buf), "%d", value);
 	  string_append (s, buf);
 
 	  /* Numbers not otherwise delimited, might have an underscore
@@ -2655,7 +2655,7 @@ gnu_special (
 	  if (method)
 	    {
 	      char buf[50];
-	      sprintf (buf, "virtual function thunk (delta:%d) for ", -delta);
+	      snprintf (buf, sizeof(buf), "virtual function thunk (delta:%d) for ", -delta);
 	      string_append (declp, buf);
 	      string_append (declp, method);
 	      free (method);
@@ -3562,8 +3562,8 @@ demangle_fund_type (work_stuff *work, const char **mangled, string *result)
 	  *mangled += min (strlen (*mangled), 2);
 	}
       /*sscanf (buf, "%x", &dec);
-      sprintf (buf, "int%u_t", dec);*/
-      sprintf (buf, "i_xx_t");
+      snprintf (buf, sizeof(buf), "int%u_t", dec);*/
+      snprintf (buf, sizeof(buf), "i_xx_t");
       APPEND_BLANK (result);
       string_append (result, buf);
       break;
@@ -4470,7 +4470,7 @@ static void
 string_append_template_idx (string *s, int idx)
 {
   char buf[INTBUF_SIZE + 1 /* 'T' */];
-  sprintf(buf, "T%d", idx);
+  snprintf(buf, sizeof(buf), "T%d", idx);
   string_append (s, buf);
 }
 #endif

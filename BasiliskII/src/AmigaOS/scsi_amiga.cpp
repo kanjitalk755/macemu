@@ -92,7 +92,7 @@ void SCSIInit(void)
 		for (lun=0; lun<8; lun++)
 			ios[id*8+lun] = NULL;
 		char prefs_name[16];
-		sprintf(prefs_name, "scsi%d", id);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", id);
 		const char *str = PrefsFindString(prefs_name);
 		if (str) {
 			char dev_name[256];
@@ -223,7 +223,7 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 		// Check if buffer is large enough, allocate new buffer if needed
 		if (!try_buffer(data_length)) {
 			char str[256];
-			sprintf(str, GetString(STR_SCSI_BUFFER_ERR), data_length);
+			snprintf(str, sizeof(str), GetString(STR_SCSI_BUFFER_ERR), data_length);
 			ErrorAlert(str);
 			return false;
 		}

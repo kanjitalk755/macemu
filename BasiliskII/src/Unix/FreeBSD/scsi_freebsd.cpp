@@ -628,7 +628,7 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 #endif /* CAM */
 	if(!try_buffer(data_length)) {
 		char str[256];
-		sprintf(str, GetString(STR_SCSI_BUFFER_ERR), data_length);
+		snprintf(str, sizeof(str), GetString(STR_SCSI_BUFFER_ERR), data_length);
 		ErrorAlert(str);
 		return false;
 	}

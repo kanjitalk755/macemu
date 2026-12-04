@@ -453,7 +453,7 @@ static void cb_about(...)
 	GtkWidget *label, *button;
 
 	char str[512];
-	sprintf(str,
+	snprintf(str, sizeof(str),
 		PROGRAM_NAME "\nVersion %d.%d\n\n"
 		"Copyright (C) 1997-2008 Christian Bauer et al.\n"
 		"E-mail: cb@cebix.net\n"
@@ -731,7 +731,7 @@ static void cb_create_volume(...)
 	GtkWidget *entry = gtk_entry_new();
 	gtk_widget_show(entry);
 	char str[32];
-	sprintf(str, "%d", 40);
+	snprintf(str, sizeof(str), "%d", 40);
 	gtk_entry_set_text(GTK_ENTRY(entry), str);
 	gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(box), entry, FALSE, FALSE, 0);
@@ -1185,7 +1185,7 @@ static void create_jit_pane(GtkWidget *top)
 		STR_JIT_CACHE_SIZE_16MB_LAB,
 		0
 	};
-	sprintf(str, "%d", PrefsFindInt32("jitcachesize"));
+	snprintf(str, sizeof(str), "%d", PrefsFindInt32("jitcachesize"));
 	w_jit_cache_size = make_combobox(box, STR_JIT_CACHE_SIZE_CTRL, str, options);
 	
 	// Lazy translation cache invalidation
@@ -1216,7 +1216,7 @@ static void read_scsi_settings(void)
 #ifndef DISABLE_SCSI
 	for (int id=0; id<7; id++) {
 		char prefs_name[32];
-		sprintf(prefs_name, "scsi%d", id);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", id);
 		const char *str = get_file_entry_path(w_scsi[id]);
 		if (str && strlen(str))
 			PrefsReplaceString(prefs_name, str);
@@ -1236,7 +1236,7 @@ static void create_scsi_pane(GtkWidget *top)
 
 	for (int id=0; id<7; id++) {
 		char prefs_name[32];
-		sprintf(prefs_name, "scsi%d", id);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", id);
 		w_scsi[id] = make_file_entry(box, STR_SCSI_ID_0 + id, prefs_name);
 	}
 #endif
@@ -1396,10 +1396,10 @@ static void read_graphics_settings(void)
 	char pref[256];
 	switch (display_type) {
 		case DISPLAY_WINDOW:
-			sprintf(pref, "win/%d/%d", dis_width, dis_height);
+			snprintf(pref, sizeof(pref), "win/%d/%d", dis_width, dis_height);
 			break;
 		case DISPLAY_SCREEN:
-			sprintf(pref, "dga/%d/%d", dis_width, dis_height);
+			snprintf(pref, sizeof(pref), "dga/%d/%d", dis_width, dis_height);
 			break;
 		default:
 			PrefsRemoveItem("screen");
@@ -1487,7 +1487,7 @@ static void create_graphics_pane(GtkWidget *top)
 	glist1 = g_list_append(glist1, (void *)GetString(STR_SIZE_MAX_LAB));
 	gtk_combo_set_popdown_strings(GTK_COMBO(combo), glist1);
 	if (dis_width)
-		sprintf(str, "%d", dis_width);
+		snprintf(str, sizeof(str), "%d", dis_width);
 	else
 		strcpy(str, GetString(STR_SIZE_MAX_LAB));
 	gtk_entry_set_text(GTK_ENTRY(GTK_COMBO(combo)->entry), str); 
@@ -1508,7 +1508,7 @@ static void create_graphics_pane(GtkWidget *top)
 	glist2 = g_list_append(glist2, (void *)GetString(STR_SIZE_MAX_LAB));
 	gtk_combo_set_popdown_strings(GTK_COMBO(combo), glist2);
 	if (dis_height)
-		sprintf(str, "%d", dis_height);
+		snprintf(str, sizeof(str), "%d", dis_height);
 	else
 		strcpy(str, GetString(STR_SIZE_MAX_LAB));
 	gtk_entry_set_text(GTK_ENTRY(GTK_COMBO(combo)->entry), str); 
@@ -2046,7 +2046,7 @@ static void create_memory_pane(GtkWidget *top)
 		0
 	};
 	char default_ramsize[16];
-	sprintf(default_ramsize, "%d", PrefsFindInt32("ramsize") >> 20);
+	snprintf(default_ramsize, sizeof(default_ramsize), "%d", PrefsFindInt32("ramsize") >> 20);
 	w_ramsize = table_make_combobox(table, 0, STR_RAMSIZE_CTRL, default_ramsize, options);
 
 #ifndef SHEEPSHAVER

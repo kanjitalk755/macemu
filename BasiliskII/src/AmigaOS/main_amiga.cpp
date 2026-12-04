@@ -262,7 +262,7 @@ int main(int argc, char **argv)
 		uint32 newRAMSize = AvailMem(MEMF_LARGEST) - 0x100000;
 		char xText[120];
 
-		sprintf(xText, GetString(STR_NOT_ENOUGH_MEM_WARN), RAMSize, newRAMSize);
+		snprintf(xText, sizeof(xText), GetString(STR_NOT_ENOUGH_MEM_WARN), RAMSize, newRAMSize);
 
 		if (ChoiceAlert(xText, "Use", "Quit") != 1)
 			QuitEmulator();
@@ -674,7 +674,7 @@ void WarningAlert(const char *text)
 bool ChoiceAlert(const char *text, const char *pos, const char *neg)
 {
 	char str[256];
-	sprintf(str, "%s|%s", pos, neg);
+	snprintf(str, sizeof(str), "%s|%s", pos, neg);
 	EasyStruct req;
 	req.es_StructSize = sizeof(EasyStruct);
 	req.es_Flags = 0;

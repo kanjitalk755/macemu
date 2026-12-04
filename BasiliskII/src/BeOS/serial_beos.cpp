@@ -168,7 +168,7 @@ int16 BeSERDPort::open(uint16 config)
 	while (acquire_sem(device_sem) == B_INTERRUPTED) ;
 	if (is_parallel) {
 		char name[256];
-		sprintf(name, "/dev/parallel/%s", device_name);
+		snprintf(name, sizeof(name), "/dev/parallel/%s", device_name);
 		fd = ::open(name, O_WRONLY);
 		if (fd < 0) {
 			release_sem(device_sem);

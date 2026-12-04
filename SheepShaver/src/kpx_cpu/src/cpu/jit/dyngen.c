@@ -2287,7 +2287,7 @@ void patch_relocations(FILE *outfile, const char *name, host_ulong size, host_ul
 			if ( literal16_sec_hdr 
 				&& sslide >= literal16_sec_hdr->addr 
 				&& sslide + 16 <= literal16_sec_hdr->addr + literal16_sec_hdr->size ) {
-				sprintf(final_sym_name, "literal16_%d", ++local16);
+				snprintf(final_sym_name, sizeof(final_sym_name), "literal16_%d", ++local16);
 				print_data(outfile, final_sym_name, literal16 + sslide - literal16_sec_hdr->addr, 16);
 				fprintf(outfile, "    static uint8 *data_p_%d = NULL;\n", local16);
 				fprintf(outfile, "    if (data_p_%d == NULL)\n", local16);

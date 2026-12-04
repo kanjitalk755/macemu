@@ -329,10 +329,10 @@ void *Sys_open(const char *name, bool read_only)
 	char mount_name[B_FILE_NAME_LENGTH];
 	if (!is_file && !read_only && is_drive_mounted(name, mount_name)) {
 		char str[256 + B_FILE_NAME_LENGTH];
-		sprintf(str, GetString(STR_VOLUME_IS_MOUNTED_WARN), mount_name);
+		snprintf(str, sizeof(str), GetString(STR_VOLUME_IS_MOUNTED_WARN), mount_name);
 		WarningAlert(str);
 		if (unmount(mount_name) != 0) {
-			sprintf(str, GetString(STR_CANNOT_UNMOUNT_WARN), mount_name);
+			snprintf(str, sizeof(str), GetString(STR_CANNOT_UNMOUNT_WARN), mount_name);
 			WarningAlert(str);
 			return NULL;
 		}

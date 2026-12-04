@@ -32,7 +32,7 @@
 void ShowAboutWindow(void)
 {
 	char str[512];
-	sprintf(str,
+	snprintf(str, sizeof(str),
 		"Basilisk II\nVersion %d.%d\n\n"
 		"Copyright " B_UTF8_COPYRIGHT " 1997-2008 Christian Bauer et al.\n"
 		"E-mail: Christian.Bauer@uni-mainz.de\n"
