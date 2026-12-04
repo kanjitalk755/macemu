@@ -835,6 +835,22 @@ static void dump_stat( const struct my_stat *st )
 
 
 
+static void copy_stat64( struct my_stat *st, const struct _stat64 &wide )
+{
+	st->st_dev = wide.st_dev;
+	st->st_ino = wide.st_ino;
+	st->st_mode = wide.st_mode;
+	st->st_nlink = wide.st_nlink;
+	st->st_uid = wide.st_uid;
+	st->st_gid = wide.st_gid;
+	st->st_rdev = wide.st_rdev;
+	_off_t maximum = (std::numeric_limits<_off_t>::max)();
+	st->st_size = wide.st_size < 0 ? 0 : (wide.st_size > maximum ? maximum : (_off_t)wide.st_size);
+	st->st_atime = wide.st_atime;
+	st->st_mtime = wide.st_mtime;
+	st->st_ctime = wide.st_ctime;
+}
+
 // Exported hook functions
 int my_stat( const char *path, struct my_stat *st )
 {
@@ -850,7 +866,14 @@ int my_stat( const char *path, struct my_stat *st )
 		result = 0;
 		my_errno = 0;
 	} else {
-		result = _tstat( MRP(tpath.get()), (struct _stat *)st );
+		LPCTSTR host_path = MRP(tpath.get());
+		result = _tstat( host_path, (struct _stat *)st );
+		if (result < 0 && errno == EOVERFLOW) {
+			struct _stat64 wide;
+			result = _tstat64(host_path, &wide);
+			if (result == 0)
+				copy_stat64(st, wide);
+		}
 		if(result < 0) {
 			my_errno = errno;
 		} else {
@@ -872,21 +895,8 @@ int my_fstat( int fd, struct my_stat *st )
 		// Recover open-file metadata without overflowing the CRT's 32-bit size field
 		struct _stat64 wide;
 		result = _fstat64(fd, &wide);
-		if (result == 0) {
-			// Preserve the expected stat layout while capping the oversized file length
-			st->st_dev = wide.st_dev;
-			st->st_ino = wide.st_ino;
-			st->st_mode = wide.st_mode;
-			st->st_nlink = wide.st_nlink;
-			st->st_uid = wide.st_uid;
-			st->st_gid = wide.st_gid;
-			st->st_rdev = wide.st_rdev;
-			_off_t maximum = (std::numeric_limits<_off_t>::max)();
-			st->st_size = wide.st_size > maximum ? maximum : (_off_t)wide.st_size;
-			st->st_atime = wide.st_atime;
-			st->st_mtime = wide.st_mtime;
-			st->st_ctime = wide.st_ctime;
-		}
+		if (result == 0)
+			copy_stat64(st, wide);
 	}
 	if(result < 0) {
 		my_errno = errno;

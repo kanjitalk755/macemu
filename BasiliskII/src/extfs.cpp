@@ -126,11 +126,13 @@ const int STACK_SIZE = 0x10000;
 const int AL_BLK_SIZE = 0x4000;
 const int CLUMP_SIZE = 0x4000;
 
-static uint32 extfs_file_size(uint64 size)
+static uint32 extfs_file_size(int64 size)
 {
+	if (size <= 0)
+		return 0;
 	// Leave room for allocation-block rounding within the signed Mac file-size range
 	const uint32 maximum = 0x7fffffffU - AL_BLK_SIZE;
-	return size > maximum ? maximum : (uint32)size;
+	return (uint64)size > maximum ? maximum : (uint32)size;
 }
 
 // Drive number of our pseudo-drive
