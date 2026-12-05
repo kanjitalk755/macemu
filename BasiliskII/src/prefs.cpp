@@ -364,7 +364,7 @@ void PrefsRemoveItem(const char *name, int index)
 		free(p->data);
 		prefs_node *q = the_prefs;
 		if (q == p) {
-			the_prefs = NULL;
+			the_prefs = p->next;
 			delete p;
 			return;
 		}

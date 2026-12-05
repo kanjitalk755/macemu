@@ -7,3 +7,12 @@
 #else
 #include <SDL.h>
 #endif
+
+static inline bool sdl_init_subsystems(Uint32 flags)
+{
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+	return SDL_Init(flags);
+#else
+	return SDL_Init(flags) == 0;
+#endif
+}
