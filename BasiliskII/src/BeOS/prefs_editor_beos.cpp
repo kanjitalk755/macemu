@@ -114,7 +114,7 @@ public:
 	virtual char *UpdateText(void) const
 	{
 		if (update_text) {
-			sprintf(update_text, GetString(STR_RAMSIZE_FMT), Value());
+			snprintf(update_text, 256, GetString(STR_RAMSIZE_FMT), Value());
 		} 
 		return update_text;
 	}
@@ -163,7 +163,7 @@ public:
 	void SetValue(long value)
 	{
 		char str[32];
-		sprintf(str, "%ld", value);
+		snprintf(str, sizeof(str), "%ld", value);
 		SetText(str);
 	}
 
@@ -507,9 +507,9 @@ void PrefsWindow::read_graphics_prefs(void)
 {
 	char str[64];
 	if (display_type == DISPLAY_WINDOW) {
-		sprintf(str, "win/%d/%d", display_x_ctrl->Value(), display_y_ctrl->Value());
+		snprintf(str, sizeof(str), "win/%d/%d", display_x_ctrl->Value(), display_y_ctrl->Value());
 	} else {
-		sprintf(str, "scr/%d", scr_mode_bit);
+		snprintf(str, sizeof(str), "scr/%d", scr_mode_bit);
 	}
 	PrefsReplaceString("screen", str);
 }
@@ -718,8 +718,8 @@ BView *PrefsWindow::create_memory_pane(void)
 	ramsize_slider = new RAMSlider(BRect(10, 5, right, 55), "ramsize", GetString(STR_RAMSIZE_SLIDER), new BMessage(MSG_RAMSIZE), 1, max_ramsize, B_TRIANGLE_THUMB);
 	ramsize_slider->SetValue(value);
 	ramsize_slider->UseFillColor(true, &slider_fill_color);
-	sprintf(str, GetString(STR_RAMSIZE_FMT), 1);
-	sprintf(str2, GetString(STR_RAMSIZE_FMT), max_ramsize);
+	snprintf(str, sizeof(str), GetString(STR_RAMSIZE_FMT), 1);
+	snprintf(str2, sizeof(str2), GetString(STR_RAMSIZE_FMT), max_ramsize);
 	ramsize_slider->SetLimitLabels(str, str2);
 	pane->AddChild(ramsize_slider);
 
@@ -872,13 +872,13 @@ void PrefsWindow::MessageReceived(BMessage *msg)
 				int size = v->Value();
 
 				char cmd[1024];
-				sprintf(cmd, "dd if=/dev/zero \"of=%s\" bs=1024k count=%d", path.Path(), size);
+				snprintf(cmd, sizeof(cmd), "dd if=/dev/zero \"of=%s\" bs=1024k count=%d", path.Path(), size);
 				int ret = system(cmd);
 				if (ret == 0) {
 					PrefsAddString("disk", path.Path());
 					volume_list->AddItem(new BStringItem(path.Path()));
 				} else {
-					sprintf(cmd, GetString(STR_CREATE_VOLUME_WARN), strerror(ret));
+					snprintf(cmd, sizeof(cmd), GetString(STR_CREATE_VOLUME_WARN), strerror(ret));
 					WarningAlert(cmd);
 				}
 			}

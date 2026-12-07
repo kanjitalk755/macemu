@@ -326,24 +326,24 @@ uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf)
 
 	switch (mode){
 	case Dreg:
-		sprintf (buffer,"D%d", reg);
+		snprintf (buffer, sizeof(buffer),"D%d", reg);
 		break;
 	case Areg:
-		sprintf (buffer,"A%d", reg);
+		snprintf (buffer, sizeof(buffer),"A%d", reg);
 		break;
 	case Aind:
-		sprintf (buffer,"(A%d)", reg);
+		snprintf (buffer, sizeof(buffer),"(A%d)", reg);
 		break;
 	case Aipi:
-		sprintf (buffer,"(A%d)+", reg);
+		snprintf (buffer, sizeof(buffer),"(A%d)+", reg);
 		break;
 	case Apdi:
-		sprintf (buffer,"-(A%d)", reg);
+		snprintf (buffer, sizeof(buffer),"-(A%d)", reg);
 		break;
 	case Ad16:
 		disp16 = get_iword_1 (m68kpc_offset); m68kpc_offset += 2;
 		addr = m68k_areg(regs,reg) + (uae_s16)disp16;
-		sprintf (buffer,"(A%d,$%04x) == $%08lx", reg, disp16 & 0xffff,
+		snprintf (buffer, sizeof(buffer),"(A%d,$%04x) == $%08lx", reg, disp16 & 0xffff,
 				 (unsigned long)addr);
 		break;
 	case Ad8r:
@@ -358,7 +358,7 @@ uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf)
 			uae_s32 outer = 0, disp = 0;
 			uae_s32 base = m68k_areg(regs,reg);
 			char name[10];
-			sprintf (name,"A%d, ",reg);
+			snprintf (name, sizeof(name),"A%d, ",reg);
 			if (dp & 0x80) { base = 0; name[0] = 0; }
 			if (dp & 0x40) dispreg = 0;
 			if ((dp & 0x30) == 0x20) { disp = (uae_s32)(uae_s16)get_iword_1 (m68kpc_offset); m68kpc_offset += 2; }
@@ -373,14 +373,14 @@ uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf)
 			if (dp & 4) base += dispreg;
 
 			addr = base + outer;
-			sprintf (buffer,"(%s%c%d.%c*%d+%d)+%d == $%08lx", name,
+			snprintf (buffer, sizeof(buffer),"(%s%c%d.%c*%d+%d)+%d == $%08lx", name,
 					 dp & 0x8000 ? 'A' : 'D', (int)r, dp & 0x800 ? 'L' : 'W',
 					 1 << ((dp >> 9) & 3),
 					 disp,outer,
 					 (unsigned long)addr);
 		} else {
 			addr = m68k_areg(regs,reg) + (uae_s32)((uae_s8)disp8) + dispreg;
-			sprintf (buffer,"(A%d, %c%d.%c*%d, $%02x) == $%08lx", reg,
+			snprintf (buffer, sizeof(buffer),"(A%d, %c%d.%c*%d, $%02x) == $%08lx", reg,
 					 dp & 0x8000 ? 'A' : 'D', (int)r, dp & 0x800 ? 'L' : 'W',
 					 1 << ((dp >> 9) & 3), disp8,
 					 (unsigned long)addr);
@@ -390,7 +390,7 @@ uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf)
 		addr = m68k_getpc () + m68kpc_offset;
 		disp16 = get_iword_1 (m68kpc_offset); m68kpc_offset += 2;
 		addr += (uae_s16)disp16;
-		sprintf (buffer,"(PC,$%04x) == $%08lx", disp16 & 0xffff,(unsigned long)addr);
+		snprintf (buffer, sizeof(buffer),"(PC,$%04x) == $%08lx", disp16 & 0xffff,(unsigned long)addr);
 		break;
 	case PC8r:
 		addr = m68k_getpc () + m68kpc_offset;
@@ -405,7 +405,7 @@ uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf)
 			uae_s32 outer = 0,disp = 0;
 			uae_s32 base = addr;
 			char name[10];
-			sprintf (name,"PC, ");
+			snprintf (name, sizeof(name),"PC, ");
 			if (dp & 0x80) { base = 0; name[0] = 0; }
 			if (dp & 0x40) dispreg = 0;
 			if ((dp & 0x30) == 0x20) { disp = (uae_s32)(uae_s16)get_iword_1 (m68kpc_offset); m68kpc_offset += 2; }
@@ -420,38 +420,38 @@ uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf)
 			if (dp & 4) base += dispreg;
 
 			addr = base + outer;
-			sprintf (buffer,"(%s%c%d.%c*%d+%d)+%d == $%08lx", name,
+			snprintf (buffer, sizeof(buffer),"(%s%c%d.%c*%d+%d)+%d == $%08lx", name,
 					 dp & 0x8000 ? 'A' : 'D', (int)r, dp & 0x800 ? 'L' : 'W',
 					 1 << ((dp >> 9) & 3),
 					 disp,outer,
 					 (unsigned long)addr);
 		} else {
 			addr += (uae_s32)((uae_s8)disp8) + dispreg;
-			sprintf (buffer,"(PC, %c%d.%c*%d, $%02x) == $%08lx", dp & 0x8000 ? 'A' : 'D',
+			snprintf (buffer, sizeof(buffer),"(PC, %c%d.%c*%d, $%02x) == $%08lx", dp & 0x8000 ? 'A' : 'D',
 					 (int)r, dp & 0x800 ? 'L' : 'W',  1 << ((dp >> 9) & 3),
 					 disp8, (unsigned long)addr);
 		}
 		break;
 	case absw:
-		sprintf (buffer,"$%08lx", (unsigned long)(uae_s32)(uae_s16)get_iword_1 (m68kpc_offset));
+		snprintf (buffer, sizeof(buffer),"$%08lx", (unsigned long)(uae_s32)(uae_s16)get_iword_1 (m68kpc_offset));
 		m68kpc_offset += 2;
 		break;
 	case absl:
-		sprintf (buffer,"$%08lx", (unsigned long)get_ilong_1 (m68kpc_offset));
+		snprintf (buffer, sizeof(buffer),"$%08lx", (unsigned long)get_ilong_1 (m68kpc_offset));
 		m68kpc_offset += 4;
 		break;
 	case imm:
 		switch (size){
 		case sz_byte:
-			sprintf (buffer,"#$%02x", (unsigned int)(get_iword_1 (m68kpc_offset) & 0xff));
+			snprintf (buffer, sizeof(buffer),"#$%02x", (unsigned int)(get_iword_1 (m68kpc_offset) & 0xff));
 			m68kpc_offset += 2;
 			break;
 		case sz_word:
-			sprintf (buffer,"#$%04x", (unsigned int)(get_iword_1 (m68kpc_offset) & 0xffff));
+			snprintf (buffer, sizeof(buffer),"#$%04x", (unsigned int)(get_iword_1 (m68kpc_offset) & 0xffff));
 			m68kpc_offset += 2;
 			break;
 		case sz_long:
-			sprintf (buffer,"#$%08lx", (unsigned long)(get_ilong_1 (m68kpc_offset)));
+			snprintf (buffer, sizeof(buffer),"#$%08lx", (unsigned long)(get_ilong_1 (m68kpc_offset)));
 			m68kpc_offset += 4;
 			break;
 		default:
@@ -461,21 +461,21 @@ uae_s32 ShowEA (int reg, amodes mode, wordsizes size, char *buf)
 	case imm0:
 		offset = (uae_s32)(uae_s8)get_iword_1 (m68kpc_offset);
 		m68kpc_offset += 2;
-		sprintf (buffer,"#$%02x", (unsigned int)(offset & 0xff));
+		snprintf (buffer, sizeof(buffer),"#$%02x", (unsigned int)(offset & 0xff));
 		break;
 	case imm1:
 		offset = (uae_s32)(uae_s16)get_iword_1 (m68kpc_offset);
 		m68kpc_offset += 2;
-		sprintf (buffer,"#$%04x", (unsigned int)(offset & 0xffff));
+		snprintf (buffer, sizeof(buffer),"#$%04x", (unsigned int)(offset & 0xffff));
 		break;
 	case imm2:
 		offset = (uae_s32)get_ilong_1 (m68kpc_offset);
 		m68kpc_offset += 4;
-		sprintf (buffer,"#$%08lx", (unsigned long)offset);
+		snprintf (buffer, sizeof(buffer),"#$%08lx", (unsigned long)offset);
 		break;
 	case immi:
 		offset = (uae_s32)(uae_s8)(reg & 0xff);
-		sprintf (buffer,"#$%08lx", (unsigned long)offset);
+		snprintf (buffer, sizeof(buffer),"#$%08lx", (unsigned long)offset);
 		break;
 	default:
 		break;

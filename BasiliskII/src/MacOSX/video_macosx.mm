@@ -750,7 +750,7 @@ bool VideoInit(bool classic)
 	}
 
 	char str[150];
-	sprintf(str, "Cannot open selected video mode\r(%hd x %hd, %s).\r%s",
+	snprintf(str, sizeof(str), "Cannot open selected video mode\r(%hd x %hd, %s).\r%s",
 			init_width, init_height,
 			colours_from_depth(init_depth), "Using lowest resolution");
 	WarningAlert(str);

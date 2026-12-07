@@ -91,7 +91,7 @@ static void disasm_block(int target, uint8 *start, uint32 length)
 {
 #if ENABLE_MON
 	char disasm_str[200];
-	sprintf(disasm_str, "%s $%x $%x",
+	snprintf(disasm_str, sizeof(disasm_str), "%s $%x $%x",
 			target == TARGET_M68K ? "d68" :
 			target == TARGET_X86 ? "d86" :
 			target == TARGET_AMD64 ? "d8664" :

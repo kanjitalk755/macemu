@@ -68,13 +68,13 @@ void SCSIInit(void)
 		for (lun=0; lun<8; lun++)
 			fds[id*8+lun] = -1;
 		char prefs_name[16];
-		sprintf(prefs_name, "scsi%d", id);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", id);
 		const char *str = PrefsFindString(prefs_name);
 		if (str) {
 			int bus, unit;
 			if (sscanf(str, "%d/%d", &bus, &unit) == 2) {
 				for (lun=0; lun<8; lun++) {
-					sprintf(dev_name, "/dev/bus/scsi/%d/%d/%d/raw", bus, unit, lun);
+					snprintf(dev_name, sizeof(dev_name), "/dev/bus/scsi/%d/%d/%d/raw", bus, unit, lun);
 					D(bug("SCSI %d: Opening %s\n", id, dev_name));
 					fds[id*8+lun] = open(dev_name, O_RDWR);
 				}
@@ -180,7 +180,7 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 	// Check if buffer is large enough, allocate new buffer if needed
 	if (!try_buffer(data_length)) {
 		char str[256];
-		sprintf(str, GetString(STR_SCSI_BUFFER_ERR), data_length);
+		snprintf(str, sizeof(str), GetString(STR_SCSI_BUFFER_ERR), data_length);
 		ErrorAlert(str);
 		return false;
 	}

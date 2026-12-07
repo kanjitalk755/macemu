@@ -245,7 +245,7 @@ int main(int argc, char **argv)
 	}
 	RAMBase = 0;
 	if (vm_mac_acquire(RAMBase, RAMSize) < 0) {
-		sprintf(str, GetString(STR_RAM_MMAP_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_RAM_MMAP_ERR), strerror(errno));
 		ErrorAlert(str);
 		goto quit;
 	}
@@ -255,7 +255,7 @@ int main(int argc, char **argv)
 
 	// Create area for Mac ROM
 	if (vm_mac_acquire(ROM_BASE, ROM_AREA_SIZE) < 0) {
-		sprintf(str, GetString(STR_ROM_MMAP_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_ROM_MMAP_ERR), strerror(errno));
 		ErrorAlert(str);
 		goto quit;
 	}
@@ -307,9 +307,9 @@ int main(int argc, char **argv)
 	sdl_flags |= SDL_INIT_AUDIO;
 #endif
 	assert(sdl_flags != 0);
-	if (SDL_Init(sdl_flags) == -1) {
+	if (!sdl_init_subsystems(sdl_flags)) {
 		char str[256];
-		sprintf(str, "Could not initialize SDL: %s.\n", SDL_GetError());
+		snprintf(str, sizeof(str), "Could not initialize SDL: %s.\n", SDL_GetError());
 		ErrorAlert(str);
 		goto quit;
 	}
@@ -322,7 +322,7 @@ int main(int argc, char **argv)
 
 	// Install SIGSEGV handler for CPU emulator
 	if (!sigsegv_install_handler(sigsegv_handler)) {
-		sprintf(str, GetString(STR_SIGSEGV_INSTALL_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SIGSEGV_INSTALL_ERR), strerror(errno));
 		ErrorAlert(str);
 		goto quit;
 	}
@@ -360,23 +360,23 @@ int main(int argc, char **argv)
 #if 0
 	// Create area for DR Cache
 	if (vm_mac_acquire(DR_EMULATOR_BASE, DR_EMULATOR_SIZE) < 0) {
-		sprintf(str, GetString(STR_DR_EMULATOR_MMAP_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_DR_EMULATOR_MMAP_ERR), strerror(errno));
 		ErrorAlert(str);
 		goto quit;
 	}
 	dr_emulator_area_mapped = true;
 	if (vm_mac_acquire(DR_CACHE_BASE, DR_CACHE_SIZE) < 0) {
-		sprintf(str, GetString(STR_DR_CACHE_MMAP_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_DR_CACHE_MMAP_ERR), strerror(errno));
 		ErrorAlert(str);
 		goto quit;
 	}
 	dr_cache_area_mapped = true;
-	DRCacheAddr = (uint32)Mac2HostAddr(DR_CACHE_BASE);
-	D(bug("DR Cache at %p (%08x)\n", DRCacheAddr, DR_CACHE_BASE));
+	DRCacheAddr = DR_CACHE_BASE;
+	D(bug("DR Cache at %08x (%08x)\n", DRCacheAddr, DR_CACHE_BASE));
 #endif
 	// Create area for SheepShaver data
 	if (!SheepMem::Init()) {
-		sprintf(str, GetString(STR_SHEEP_MEM_MMAP_ERR), strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_SHEEP_MEM_MMAP_ERR), strerror(errno));
 		ErrorAlert(str);
 		goto quit;
 	}
@@ -533,22 +533,22 @@ static bool kernel_data_init(void)
 	LPVOID kernel_addr;
 	kernel_handle = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, kernel_area_size, NULL);
 	if (kernel_handle == NULL) {
-		sprintf(rcs, "%d", GetLastError());
-		sprintf(str, GetString(STR_KD_SHMGET_ERR), rcs);
+		snprintf(rcs, sizeof(rcs), "%d", GetLastError());
+		snprintf(str, sizeof(str), GetString(STR_KD_SHMGET_ERR), rcs);
 		ErrorAlert(str);
 		return false;
 	}
 	kernel_addr = (LPVOID)Mac2HostAddr(KERNEL_DATA_BASE & -allocation_granule);
 	if (MapViewOfFileEx(kernel_handle, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, kernel_area_size, kernel_addr) != kernel_addr) {
-		sprintf(rcs, "%d", GetLastError());
-		sprintf(str, GetString(STR_KD_SHMAT_ERR), rcs);
+		snprintf(rcs, sizeof(rcs), "%d", GetLastError());
+		snprintf(str, sizeof(str), GetString(STR_KD_SHMAT_ERR), rcs);
 		ErrorAlert(str);
 		return false;
 	}
 	kernel_addr = (LPVOID)Mac2HostAddr(KERNEL_DATA2_BASE & -allocation_granule);
 	if (MapViewOfFileEx(kernel_handle, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, kernel_area_size, kernel_addr) != kernel_addr) {
-		sprintf(rcs, "%d", GetLastError());
-		sprintf(str, GetString(STR_KD2_SHMAT_ERR), rcs);
+		snprintf(rcs, sizeof(rcs), "%d", GetLastError());
+		snprintf(str, sizeof(str), GetString(STR_KD2_SHMAT_ERR), rcs);
 		ErrorAlert(str);
 		return false;
 	}

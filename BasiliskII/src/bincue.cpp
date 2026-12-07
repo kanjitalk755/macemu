@@ -330,8 +330,9 @@ static bool ParseCueSheet(FILE *fh, CueSheet *cs, const char *cuefile)
 						cs->big_endian_audio = true;
 					char *tmp = strdup(cuefile);
 					char *b = dirname(tmp);
-					cs->binfile = (char *) malloc(strlen(b) + strlen(filename) + 2);
-					sprintf(cs->binfile, "%s/%s", b, filename);
+					size_t binfile_len = strlen(b) + strlen(filename) + 2;
+					cs->binfile = (char *) malloc(binfile_len);
+					snprintf(cs->binfile, binfile_len, "%s/%s", b, filename);
 					free(tmp);
 				}
 			} else if (!strcmp("TRACK", keyword)) {

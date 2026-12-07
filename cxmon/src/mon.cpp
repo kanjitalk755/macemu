@@ -282,7 +282,7 @@ static void read_line(char *prompt)
 	static const unsigned INPUT_LENGTH = 256;
 	if (!input)
 		input = (char *)malloc(INPUT_LENGTH);
-	fprintf(monout, prompt);
+	fputs(prompt, monout);
 	fflush(monout);
 	fgets(in_ptr = input, INPUT_LENGTH, monin);
 	char *s = strchr(input, '\n');
@@ -1255,7 +1255,7 @@ void mon(int argc, const char **argv)
 	while (!done) {
 		if (interactive) {
 			char prompt[32];
-			sprintf(prompt, "[%0*lx]-> ", int(2 * sizeof(mon_dot_address)), mon_dot_address);
+			snprintf(prompt, sizeof(prompt), "[%0*lx]-> ", int(2 * sizeof(mon_dot_address)), mon_dot_address);
 			read_line(prompt);
 			if (!input) {
 				done = true;

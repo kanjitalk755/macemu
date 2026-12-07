@@ -41,7 +41,7 @@ void dump_bytes( uint8 *packet, int length )
 	if(length > 256) length = 256;
 
   for (int i=0; i<length; i++) {
-    sprintf(sm,"%02x", (int)packet[i]);
+    snprintf(sm, sizeof(sm), "%02x", (int)packet[i]);
 		strcat( buf, sm );
   }
 	strcat( buf, "\r\n" );

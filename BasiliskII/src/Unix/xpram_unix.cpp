@@ -90,6 +90,16 @@ const char XPRAM_FILE_NAME[] = ".basilisk_ii_xpram";
 #endif
 static char xpram_path[1024];
 
+static void build_default_xpram_path(void)
+{
+	const char *home = getenv("HOME");
+	if (home != NULL && strlen(home) < sizeof(xpram_path) - sizeof(XPRAM_FILE_NAME) - 1) {
+		snprintf(xpram_path, sizeof(xpram_path), "%s/%s", home, XPRAM_FILE_NAME);
+	} else {
+		snprintf(xpram_path, sizeof(xpram_path), "%s", XPRAM_FILE_NAME);
+	}
+}
+
 
 /*
  *  Load XPRAM from settings file
@@ -104,14 +114,7 @@ void LoadXPRAM(const char *vmdir)
 		snprintf(xpram_path, sizeof(xpram_path), "%s/xpram", vmdir);
 #endif
 	} else {
-		// Construct XPRAM path
-		xpram_path[0] = 0;
-		char *home = getenv("HOME");
-		if (home != NULL && strlen(home) < 1000) {
-			strncpy(xpram_path, home, 1000);
-			strcat(xpram_path, "/");
-		}
-		strcat(xpram_path, XPRAM_FILE_NAME);
+		build_default_xpram_path();
 	}
 
 	// Load XPRAM from settings file
@@ -143,14 +146,10 @@ void SaveXPRAM(void)
 
 void ZapPRAM(void)
 {
-	// Construct PRAM path
-	xpram_path[0] = 0;
-	char *home = getenv("HOME");
-	if (home != NULL && strlen(home) < 1000) {
-		strncpy(xpram_path, home, 1000);
-		strcat(xpram_path, "/");
+	// Construct default PRAM path only if LoadXPRAM() has not already set one (e.g. from vmdir)
+	if (xpram_path[0] == 0) {
+		build_default_xpram_path();
 	}
-	strcat(xpram_path, XPRAM_FILE_NAME);
 
 	// Delete file
 	unlink(xpram_path);

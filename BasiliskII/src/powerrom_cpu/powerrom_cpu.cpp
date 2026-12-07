@@ -797,7 +797,7 @@ bool Init680x0(void)
 	kernel_data = (KernelData *)0x68ffe000;
 	kernel_area = create_area(KERNEL_AREA_NAME, &kernel_data, B_EXACT_ADDRESS, 0x2000, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	if (kernel_area < 0) {
-		sprintf(str, GetString(STR_NO_KERNEL_DATA_ERR), strerror(kernel_area), kernel_area);
+		snprintf(str, sizeof(str), GetString(STR_NO_KERNEL_DATA_ERR), strerror(kernel_area), kernel_area);
 		ErrorAlert(str);
 		return false;
 	}
@@ -829,7 +829,7 @@ bool Init680x0(void)
 	DRCacheAddr = DR_CACHE_BASE;
 	dr_cache_area = create_area(DR_CACHE_AREA_NAME, (void **)&DRCacheAddr, B_EXACT_ADDRESS, DR_CACHE_SIZE, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	if (dr_cache_area < 0) {
-		sprintf(str, GetString(STR_NO_KERNEL_DATA_ERR), strerror(dr_cache_area), dr_cache_area);
+		snprintf(str, sizeof(str), GetString(STR_NO_KERNEL_DATA_ERR), strerror(dr_cache_area), dr_cache_area);
 		ErrorAlert(str);
 		return false;
 	}

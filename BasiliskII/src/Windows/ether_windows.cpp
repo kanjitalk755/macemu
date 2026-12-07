@@ -890,7 +890,7 @@ static void dump_packet( uint8 *packet, int length )
 	if(length > 256) length = 256;
 
 	for (int i=0; i<length; i++) {
-		sprintf(sm," %02x", (int)packet[i]);
+		snprintf(sm, sizeof(sm), " %02x", (int)packet[i]);
 		strcat( buf, sm );
 	}
 	strcat( buf, "\n" );
@@ -1724,14 +1724,14 @@ static int slirp_add_redir(const char *redir_str)
 	}
 
 	if (slirp_redir(is_udp, host_port, guest_addr, guest_port) < 0) {
-		sprintf(str, "could not set up host forwarding rule '%s'", redir_str);
+		snprintf(str, sizeof(str), "could not set up host forwarding rule '%s'", redir_str);
 		WarningAlert(str);
 		return -1;
 	}
 	return 0;
 
  fail_syntax:
-	sprintf(str, "invalid host forwarding rule '%s'", redir_str);
+	snprintf(str, sizeof(str), "invalid host forwarding rule '%s'", redir_str);
 	WarningAlert(str);
 	return -1;
 }

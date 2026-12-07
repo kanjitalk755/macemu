@@ -221,14 +221,14 @@ void BasiliskII::StartEmulator(void)
 	// Open sheep driver and remap low memory
 	sheep_fd = open("/dev/sheep", 0);
 	if (sheep_fd < 0) {
-		sprintf(str, GetString(STR_NO_SHEEP_DRIVER_ERR), strerror(sheep_fd), sheep_fd);
+		snprintf(str, sizeof(str), GetString(STR_NO_SHEEP_DRIVER_ERR), strerror(sheep_fd), sheep_fd);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
 	}
 	status_t res = ioctl(sheep_fd, SHEEP_UP);
 	if (res < 0) {
-		sprintf(str, GetString(STR_SHEEP_UP_ERR), strerror(res), res);
+		snprintf(str, sizeof(str), GetString(STR_SHEEP_UP_ERR), strerror(res), res);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
@@ -578,7 +578,7 @@ void ErrorAlert(const char *text)
 	}
 	VideoQuitFullScreen();
 	char str[256];
-	sprintf(str, GetString(STR_GUI_ERROR_PREFIX), text);
+	snprintf(str, sizeof(str), GetString(STR_GUI_ERROR_PREFIX), text);
 	BAlert *alert = new BAlert(GetString(STR_ERROR_ALERT_TITLE), str, GetString(STR_QUIT_BUTTON), NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
 	alert->Go();
 }
@@ -595,7 +595,7 @@ void WarningAlert(const char *text)
 		return;
 	}
 	char str[256];
-	sprintf(str, GetString(STR_GUI_WARNING_PREFIX), text);
+	snprintf(str, sizeof(str), GetString(STR_GUI_WARNING_PREFIX), text);
 	BAlert *alert = new BAlert(GetString(STR_WARNING_ALERT_TITLE), str, GetString(STR_OK_BUTTON), NULL, NULL, B_WIDTH_AS_USUAL, B_INFO_ALERT);
 	alert->Go();
 }
@@ -608,7 +608,7 @@ void WarningAlert(const char *text)
 bool ChoiceAlert(const char *text, const char *pos, const char *neg)
 {
 	char str[256];
-	sprintf(str, GetString(STR_GUI_WARNING_PREFIX), text);
+	snprintf(str, sizeof(str), GetString(STR_GUI_WARNING_PREFIX), text);
 	BAlert *alert = new BAlert(GetString(STR_WARNING_ALERT_TITLE), str, pos, neg, NULL, B_WIDTH_AS_USUAL, B_INFO_ALERT);
 	return alert->Go() == 0;
 }
@@ -781,7 +781,7 @@ static void sigsegv_handler(vregs *r)
 
 	// For all other errors, jump into debugger
 	char str[256];
-	sprintf(str, "SIGSEGV\n"
+	snprintf(str, sizeof(str), "SIGSEGV\n"
 		"   pc %08lx     lr %08lx    ctr %08lx    msr %08lx\n"
 		"  xer %08lx     cr %08lx  fpscr %08lx\n"
 		"   r0 %08lx     r1 %08lx     r2 %08lx     r3 %08lx\n"

@@ -519,7 +519,7 @@ bool PrefsEditor(void)
 
 							case MSG_ABOUT: {
 								char str[256];
-								sprintf(str, GetString(STR_ABOUT_TEXT1), VERSION_MAJOR, VERSION_MINOR);
+								snprintf(str, sizeof(str), GetString(STR_ABOUT_TEXT1), VERSION_MAJOR, VERSION_MINOR);
 								strncat(str, "\n", 255);
 								strncat(str, GetString(STR_ABOUT_TEXT2), 255);
 
@@ -920,9 +920,9 @@ do_req:						if (req) {
 		LT_UpdateStrings(h);
 
 		if (is_device)
-			sprintf(str, "%s/dev/%s/%ld/%ld/%ld/%ld/%ld", read_only ? "*" : "", dev_name, dev_unit, dev_flags, dev_start, dev_size, dev_bsize);
+			snprintf(str, sizeof(str), "%s/dev/%s/%ld/%ld/%ld/%ld/%ld", read_only ? "*" : "", dev_name, dev_unit, dev_flags, dev_start, dev_size, dev_bsize);
 		else
-			sprintf(str, "%s%s", read_only ? "*" : "", file_name);
+			snprintf(str, sizeof(str), "%s%s", read_only ? "*" : "", file_name);
 		LT_SetAttributes(h2, GAD_DISK_LIST, GTLV_Labels, ~0, TAG_END);
 
 		if (adding) {
@@ -993,7 +993,7 @@ static void read_volumes_settings(void)
 
 	if (strlen(cdrom_name)) {
 		char str[256];
-		sprintf(str, "/dev/%s/%ld/%ld/%ld/%ld/%ld", cdrom_name, cdrom_unit, cdrom_flags, cdrom_start, cdrom_size, cdrom_bsize);
+		snprintf(str, sizeof(str), "/dev/%s/%ld/%ld/%ld/%ld/%ld", cdrom_name, cdrom_unit, cdrom_flags, cdrom_start, cdrom_size, cdrom_bsize);
 		PrefsReplaceString("cdrom", str);
 	} else
 		PrefsRemoveItem("cdrom");
@@ -1115,7 +1115,7 @@ static void parse_scsi_prefs(void)
 		scsi_unit[i] = 0;
 
 		char prefs_name[16];
-		sprintf(prefs_name, "scsi%d", i);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", i);
 		const char *str = PrefsFindString(prefs_name);
 		if (str)
 			sscanf(str, "%[^/]/%ld", scsi_dev[i], &scsi_unit[i]);
@@ -1129,11 +1129,11 @@ static void read_scsi_settings(void)
 {
 	for (int i=0; i<7; i++) {
 		char prefs_name[16];
-		sprintf(prefs_name, "scsi%d", i);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", i);
 
 		if (strlen(scsi_dev[i])) {
 			char str[256];
-			sprintf(str, "%s/%ld", scsi_dev[i], scsi_unit[i]);
+			snprintf(str, sizeof(str), "%s/%ld", scsi_dev[i], scsi_unit[i]);
 			PrefsReplaceString(prefs_name, str);
 		} else
 			PrefsRemoveItem(prefs_name);
@@ -1369,13 +1369,13 @@ static void read_graphics_settings(void)
 	char str[256];
 	switch (display_type) {
 		case DISPLAY_WINDOW:
-			sprintf(str, "win/%ld/%ld", dis_width, dis_height);
+			snprintf(str, sizeof(str), "win/%ld/%ld", dis_width, dis_height);
 			break;
 		case DISPLAY_PIP:
-			sprintf(str, "pip/%ld/%ld", dis_width, dis_height);
+			snprintf(str, sizeof(str), "pip/%ld/%ld", dis_width, dis_height);
 			break;
 		case DISPLAY_SCREEN:
-			sprintf(str, "scr/%08lx", mode_id);
+			snprintf(str, sizeof(str), "scr/%08lx", mode_id);
 			break;
 		default:
 			PrefsRemoveItem("screen");
@@ -1383,7 +1383,7 @@ static void read_graphics_settings(void)
 	}
 	PrefsReplaceString("screen", str);
 
-	sprintf(str, "ahi/%08lx", ahi_id);
+	snprintf(str, sizeof(str), "ahi/%08lx", ahi_id);
 	PrefsReplaceString("sound", str);
 
 	PrefsReplaceBool("nosound", nosound);
@@ -1529,7 +1529,7 @@ static void make_serial_prefs(const char *prefs, const char *dev, LONG unit, BYT
 {
 	if (strlen(dev)) {
 		char str[256];
-		sprintf(str, "%s%s/%ld", ispar ? "*" : "", dev, unit);
+		snprintf(str, sizeof(str), "%s%s/%ld", ispar ? "*" : "", dev, unit);
 		PrefsReplaceString(prefs, str);
 	} else
 		PrefsRemoveItem(prefs);
@@ -1544,7 +1544,7 @@ static void read_serial_settings(void)
 	if (strlen(ether_dev)) {
 		char str[256];
 
-		sprintf(str, "%s/%ld", ether_dev, ether_unit);
+		snprintf(str, sizeof(str), "%s/%ld", ether_dev, ether_unit);
 		PrefsReplaceString("ether", str);
 	} else
 		PrefsRemoveItem("ether");

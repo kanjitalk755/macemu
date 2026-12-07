@@ -179,7 +179,7 @@ static void print_options(const prefs_desc *list)
 					break;
 				case TYPE_INT32:
 					typestr = "NUMBER";
-					sprintf(numstr, "%d", PrefsFindInt32(list->name));
+					snprintf(numstr, sizeof(numstr), "%d", PrefsFindInt32(list->name));
 					defstr = numstr;
 					break;
 				default:
@@ -364,7 +364,7 @@ void PrefsRemoveItem(const char *name, int index)
 		free(p->data);
 		prefs_node *q = the_prefs;
 		if (q == p) {
-			the_prefs = NULL;
+			the_prefs = p->next;
 			delete p;
 			return;
 		}

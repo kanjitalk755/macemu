@@ -205,7 +205,7 @@ gen_nextilong (void)
 {
     static char buffer[80];
 
-    sprintf (buffer, "comp_get_ilong((m68k_pc_offset+=4)-4)");
+    snprintf (buffer, sizeof(buffer), "comp_get_ilong((m68k_pc_offset+=4)-4)");
     insn_n_cycles += 4;
   
     long_opcode=1;
@@ -217,7 +217,7 @@ gen_nextiword (void)
 {
     static char buffer[80];
 
-    sprintf (buffer, "comp_get_iword((m68k_pc_offset+=2)-2)");
+    snprintf (buffer, sizeof(buffer), "comp_get_iword((m68k_pc_offset+=2)-2)");
     insn_n_cycles+=2;
 
     long_opcode=1;
@@ -229,7 +229,7 @@ gen_nextibyte (void)
 {
     static char buffer[80];
 
-    sprintf (buffer, "comp_get_ibyte((m68k_pc_offset+=2)-2)");
+    snprintf (buffer, sizeof(buffer), "comp_get_ibyte((m68k_pc_offset+=2)-2)");
     insn_n_cycles += 2;
 
     long_opcode=1;
@@ -431,7 +431,7 @@ genamode (amodes mode, char *reg, wordsizes size, char *name, int getv, int move
     if (getv == 1)
     {
 	char astring[80];
-	sprintf(astring,"%sa",name);
+	snprintf(astring, sizeof(astring),"%sa",name);
 	switch (size)
 	{
 	 case sz_byte:
@@ -544,7 +544,7 @@ genastore (char *from, amodes mode, char *reg, wordsizes size, char *to)
      case absl:
      {
 	 char astring[80];
-	 sprintf(astring,"%sa",to);
+	 snprintf(astring, sizeof(astring),"%sa",to);
 	
 	 switch (size)
 	 {
@@ -2754,12 +2754,12 @@ generate_one_opcode (int rp, int noflags)
 	    comprintf ("#ifdef HAVE_GET_WORD_UNSWAPPED\n");
 		
 	    if (pos < 8 && (smsk >> (8 - pos)) != 0)
-		sprintf (source, "(((opcode >> %d) | (opcode << %d)) & %d)",
+		snprintf (source, sizeof(source), "(((opcode >> %d) | (opcode << %d)) & %d)",
 			pos ^ 8, 8 - pos, dmsk);
 	    else if (pos != 8)
-		sprintf (source, "((opcode >> %d) & %d)", pos ^ 8, smsk);
+		snprintf (source, sizeof(source), "((opcode >> %d) & %d)", pos ^ 8, smsk);
 	    else
-		sprintf (source, "(opcode & %d)", smsk);
+		snprintf (source, sizeof(source), "(opcode & %d)", smsk);
 		
 	    if (table68k[opcode].stype == 3)
 		comprintf ("\tuae_u32 srcreg = imm8_table[%s];\n", source);
@@ -2771,9 +2771,9 @@ generate_one_opcode (int rp, int noflags)
 	    comprintf ("#else\n");
 		
 	    if (pos)
-		sprintf (source, "((opcode >> %d) & %d)", pos, smsk);
+		snprintf (source, sizeof(source), "((opcode >> %d) & %d)", pos, smsk);
 	    else
-		sprintf (source, "(opcode & %d)", smsk);
+		snprintf (source, sizeof(source), "(opcode & %d)", smsk);
 
 	    if (table68k[opcode].stype == 3)
 		comprintf ("\tuae_s32 srcreg = imm8_table[%s];\n", source);

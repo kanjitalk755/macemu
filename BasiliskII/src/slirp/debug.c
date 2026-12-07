@@ -25,9 +25,7 @@ extern int slirp_tty_restore;
 
 
 void
-debug_init(file, dbg)
-	char *file;
-	int dbg;
+debug_init(char *file, int dbg)
 {
 	/* Close the old debugging file */
 	if (dfd)
@@ -52,9 +50,7 @@ debug_init(file, dbg)
  */
 #ifdef DEBUG
 void
-dump_packet(dat, n)
-	void *dat;
-	int n;
+dump_packet(void *dat, int n)
 {
 	u_char *pptr = (u_char *)dat;
 	int j,k;
@@ -81,8 +77,7 @@ dump_packet(dat, n)
  */
 
 void
-ttystats(ttyp)
-	struct ttys *ttyp;
+ttystats(struct ttys *ttyp)
 {
 	struct slirp_ifstats *is = &ttyp->ifstats;
 	char buff[512];
@@ -305,7 +300,7 @@ sockstats()
 			
 	for (so = tcb.so_next; so != &tcb; so = so->so_next) {
 		
-		n = sprintf(buff, "tcp[%s]", so->so_tcpcb?tcpstates[so->so_tcpcb->t_state]:"NONE");
+		n = snprintf(buff, sizeof(buff), "tcp[%s]", so->so_tcpcb?tcpstates[so->so_tcpcb->t_state]:"NONE");
 		while (n < 17)
 		   buff[n++] = ' ';
 		buff[17] = 0;
@@ -319,7 +314,7 @@ sockstats()
 		   
 	for (so = udb.so_next; so != &udb; so = so->so_next) {
 		
-		n = sprintf(buff, "udp[%d sec]", (so->so_expire - curtime) / 1000);
+		n = snprintf(buff, sizeof(buff), "udp[%d sec]", (so->so_expire - curtime) / 1000);
 		while (n < 17)
 		   buff[n++] = ' ';
 		buff[17] = 0;
@@ -334,8 +329,7 @@ sockstats()
 
 #if 0
 void
-slirp_exit(exit_status)
-	int exit_status;
+slirp_exit(int exit_status)
 {
 	struct ttys *ttyp;
 	

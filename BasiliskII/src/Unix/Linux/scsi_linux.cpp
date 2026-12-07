@@ -62,7 +62,7 @@ void SCSIInit(void)
 	// Open generic SCSI driver for all 8 units
     for (id=0; id<8; id++) {
 		char prefs_name[16];
-		sprintf(prefs_name, "scsi%d", id);
+		snprintf(prefs_name, sizeof(prefs_name), "scsi%d", id);
 		const char *str = PrefsFindString(prefs_name);
 		if (str) {
 			int fd = fds[id] = open(str, O_RDWR | O_EXCL);
@@ -72,7 +72,7 @@ void SCSIInit(void)
 				if (timeout < 0) {
 					// Error with SG_GET_TIMEOUT, doesn't seem to be a Generic SCSI device
 					char msg[256];
-					sprintf(msg, GetString(STR_SCSI_DEVICE_NOT_SCSI_WARN), str);
+					snprintf(msg, sizeof(msg), GetString(STR_SCSI_DEVICE_NOT_SCSI_WARN), str);
 					WarningAlert(msg);
 					close(fd);
 					fds[id] = -1;
@@ -86,7 +86,7 @@ void SCSIInit(void)
 				}
 			} else {
 				char msg[256];
-				sprintf(msg, GetString(STR_SCSI_DEVICE_OPEN_WARN), str, strerror(errno));
+				snprintf(msg, sizeof(msg), GetString(STR_SCSI_DEVICE_OPEN_WARN), str, strerror(errno));
 				WarningAlert(msg);
 			}
 		}
@@ -189,7 +189,7 @@ bool scsi_send_cmd(size_t data_length, bool reading, int sg_size, uint8 **sg_ptr
 	// Check if buffer is large enough, allocate new buffer if needed
 	if (!try_buffer(data_length)) {
 		char str[256];
-		sprintf(str, GetString(STR_SCSI_BUFFER_ERR), data_length);
+		snprintf(str, sizeof(str), GetString(STR_SCSI_BUFFER_ERR), data_length);
 		ErrorAlert(str);
 		return false;
 	}

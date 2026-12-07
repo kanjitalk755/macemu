@@ -48,6 +48,7 @@
 #include <SDL_thread.h>
 #include <errno.h>
 #include <vector>
+#include <new>
 #include <string>
 #include <math.h>
 
@@ -613,7 +614,7 @@ static void migrate_screen_prefs(void)
 	}
 	if (width && height) {
 		char str[32];
-		sprintf(str, "%s/%d/%d", screen_modes ? "dga" : "win", width, height);
+		snprintf(str, sizeof(str), "%s/%d/%d", screen_modes ? "dga" : "win", width, height);
 		PrefsReplaceString("screen", str);
 	}
 #endif

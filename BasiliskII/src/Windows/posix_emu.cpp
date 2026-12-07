@@ -30,7 +30,9 @@
 #include "main.h"
 #include "extfs_defs.h"
 #include "prefs.h"
+#include "vm_alloc.h"
 #include <ctype.h>
+#include <limits>
 
 
 #define DEBUG_EXTFS 0
@@ -399,20 +401,28 @@ void init_posix_emu(void)
 				my_write( fd, my_comp_icon, sizeof(my_comp_icon) );
 				my_close(fd);
 				// need room for the things from around the finfo that set_finfo reads
-				static uint8 custom_icon_hfile[ioFlXFndrInfo + SIZEOF_FXInfo];
-				memset(custom_icon_hfile, 0, ioFlXFndrInfo + SIZEOF_FXInfo);
-				static uint8 * host_finfo = custom_icon_hfile + ioFlFndrInfo;
-				uint32 finfo = Host2MacAddr(host_finfo);
-				get_finfo(custom_icon_name, finfo, 0, false);
-				WriteMacInt16(finfo + fdFlags, kIsInvisible);
-				if (stat_result == 0) {
-					WriteMacInt32(finfo - ioFlFndrInfo + ioFlCrDat, TimeToMacTime(custom_icon_stat.st_ctime));
-					WriteMacInt32(finfo - ioFlFndrInfo + ioFlMdDat, TimeToMacTime(custom_icon_stat.st_mtime));
+				const size_t hfile_size = ioFlXFndrInfo + SIZEOF_FXInfo;
+				uint8 *custom_icon_hfile = (uint8 *)vm_acquire(hfile_size, VM_MAP_DEFAULT | VM_MAP_32BIT);
+				if (custom_icon_hfile != (uint8 *)VM_MAP_FAILED) {
+					memset(custom_icon_hfile, 0, hfile_size);
+					uint8 * host_finfo = custom_icon_hfile + ioFlFndrInfo;
+					uint32 finfo = Host2MacAddr(host_finfo);
+					// Under 64-bit DIRECT_ADDRESSING, VirtualAlloc may land outside the
+					// 32-bit Mac address window relative to MEMBaseDiff.
+					if (Mac2HostAddr(finfo) == host_finfo && Mac2HostAddr(finfo - ioFlFndrInfo) == custom_icon_hfile) {
+						get_finfo(custom_icon_name, finfo, 0, false);
+						WriteMacInt16(finfo + fdFlags, kIsInvisible);
+						if (stat_result == 0) {
+							WriteMacInt32(finfo - ioFlFndrInfo + ioFlCrDat, TimeToMacTime(custom_icon_stat.st_ctime));
+							WriteMacInt32(finfo - ioFlFndrInfo + ioFlMdDat, TimeToMacTime(custom_icon_stat.st_mtime));
+						}
+						set_finfo(custom_icon_name, finfo, 0, false);
+						get_finfo(my_computer, finfo, 0, true);
+						WriteMacInt16(finfo + fdFlags, ReadMacInt16(finfo + fdFlags) | kHasCustomIcon);
+						set_finfo(my_computer, finfo, 0, true);
+					}
+					vm_release(custom_icon_hfile, hfile_size);
 				}
-				set_finfo(custom_icon_name, finfo, 0, false);
-				get_finfo(my_computer, finfo, 0, true);
-				WriteMacInt16(finfo + fdFlags, ReadMacInt16(finfo + fdFlags) | kHasCustomIcon);
-				set_finfo(my_computer, finfo, 0, true);
 			} else {
 				my_remove(custom_icon_name);
 			}
@@ -825,6 +835,22 @@ static void dump_stat( const struct my_stat *st )
 
 
 
+static void copy_stat64( struct my_stat *st, const struct _stat64 &wide )
+{
+	st->st_dev = wide.st_dev;
+	st->st_ino = wide.st_ino;
+	st->st_mode = wide.st_mode;
+	st->st_nlink = wide.st_nlink;
+	st->st_uid = wide.st_uid;
+	st->st_gid = wide.st_gid;
+	st->st_rdev = wide.st_rdev;
+	_off_t maximum = (std::numeric_limits<_off_t>::max)();
+	st->st_size = wide.st_size < 0 ? 0 : (wide.st_size > maximum ? maximum : (_off_t)wide.st_size);
+	st->st_atime = wide.st_atime;
+	st->st_mtime = wide.st_mtime;
+	st->st_ctime = wide.st_ctime;
+}
+
 // Exported hook functions
 int my_stat( const char *path, struct my_stat *st )
 {
@@ -840,7 +866,14 @@ int my_stat( const char *path, struct my_stat *st )
 		result = 0;
 		my_errno = 0;
 	} else {
-		result = _tstat( MRP(tpath.get()), (struct _stat *)st );
+		LPCTSTR host_path = MRP(tpath.get());
+		result = _tstat( host_path, (struct _stat *)st );
+		if (result < 0 && errno == EOVERFLOW) {
+			struct _stat64 wide;
+			result = _tstat64(host_path, &wide);
+			if (result == 0)
+				copy_stat64(st, wide);
+		}
 		if(result < 0) {
 			my_errno = errno;
 		} else {
@@ -858,6 +891,13 @@ int my_fstat( int fd, struct my_stat *st )
 {
 	DISABLE_ERRORS;
 	int result = _fstat( fd, (struct _stat *)st );
+	if (result < 0 && errno == EOVERFLOW) {
+		// Recover open-file metadata without overflowing the CRT's 32-bit size field
+		struct _stat64 wide;
+		result = _fstat64(fd, &wide);
+		if (result == 0)
+			copy_stat64(st, wide);
+	}
 	if(result < 0) {
 		my_errno = errno;
 	} else {

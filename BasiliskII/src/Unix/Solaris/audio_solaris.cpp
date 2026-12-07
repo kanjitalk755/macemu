@@ -88,7 +88,7 @@ void AudioInit(void)
 	// Open /dev/audio
 	fd = open("/dev/audio", O_WRONLY | O_NDELAY);
 	if (fd < 0) {
-		sprintf(str, GetString(STR_NO_AUDIO_DEV_WARN), "/dev/audio", strerror(errno));
+		snprintf(str, sizeof(str), GetString(STR_NO_AUDIO_DEV_WARN), "/dev/audio", strerror(errno));
 		WarningAlert(str);
 		sem_destroy(&audio_irq_done_sem);
 		return;

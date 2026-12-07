@@ -368,14 +368,14 @@ void SheepShaver::StartEmulator(void)
 	// Open sheep driver and remap low memory
 	sheep_fd = open("/dev/sheep", 0);
 	if (sheep_fd < 0) {
-		sprintf(str, GetString(STR_NO_SHEEP_DRIVER_ERR), strerror(sheep_fd), sheep_fd);
+		snprintf(str, sizeof(str), GetString(STR_NO_SHEEP_DRIVER_ERR), strerror(sheep_fd), sheep_fd);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
 	}
 	status_t res = ioctl(sheep_fd, SHEEP_UP);
 	if (res < 0) {
-		sprintf(str, GetString(STR_SHEEP_UP_ERR), strerror(res), res);
+		snprintf(str, sizeof(str), GetString(STR_SHEEP_UP_ERR), strerror(res), res);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
@@ -385,7 +385,7 @@ void SheepShaver::StartEmulator(void)
 	kernel_data = (KernelData *)KERNEL_DATA_BASE;
 	kernel_area = create_area(KERNEL_AREA_NAME, &kernel_data, B_EXACT_ADDRESS, KERNEL_AREA_SIZE, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	if (kernel_area < 0) {
-		sprintf(str, GetString(STR_NO_KERNEL_DATA_ERR), strerror(kernel_area), kernel_area);
+		snprintf(str, sizeof(str), GetString(STR_NO_KERNEL_DATA_ERR), strerror(kernel_area), kernel_area);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
@@ -397,7 +397,7 @@ void SheepShaver::StartEmulator(void)
 	void *kernel_data2 = (void *)KERNEL_DATA2_BASE;
 	kernel_area2 = clone_area(KERNEL_AREA2_NAME, &kernel_data2, B_EXACT_ADDRESS, B_READ_AREA | B_WRITE_AREA, kernel_area);
 	if (kernel_area2 < 0) {
-		sprintf(str, GetString(STR_NO_KERNEL_DATA_ERR), strerror(kernel_area2), kernel_area2);
+		snprintf(str, sizeof(str), GetString(STR_NO_KERNEL_DATA_ERR), strerror(kernel_area2), kernel_area2);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
@@ -406,7 +406,7 @@ void SheepShaver::StartEmulator(void)
 
 	// Create area for SheepShaver data
 	if (!SheepMem::Init()) {
-		sprintf(str, GetString(STR_NO_SHEEP_MEM_AREA_ERR), strerror(SheepMemArea), SheepMemArea);
+		snprintf(str, sizeof(str), GetString(STR_NO_SHEEP_MEM_AREA_ERR), strerror(SheepMemArea), SheepMemArea);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
@@ -422,7 +422,7 @@ void SheepShaver::StartEmulator(void)
 	RAMBase = 0x10000000;
 	ram_area = create_area(RAM_AREA_NAME, (void **)&RAMBase, B_BASE_ADDRESS, RAMSize, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	if (ram_area < 0) {
-		sprintf(str, GetString(STR_NO_RAM_AREA_ERR), strerror(ram_area), ram_area);
+		snprintf(str, sizeof(str), GetString(STR_NO_RAM_AREA_ERR), strerror(ram_area), ram_area);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
@@ -455,7 +455,7 @@ void SheepShaver::StartEmulator(void)
 	DRCacheAddr = DR_CACHE_BASE;
 	dr_cache_area = create_area(DR_CACHE_AREA_NAME, (void **)&DRCacheAddr, B_EXACT_ADDRESS, DR_CACHE_SIZE, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	if (dr_cache_area < 0) {
-		sprintf(str, GetString(STR_NO_KERNEL_DATA_ERR), strerror(dr_cache_area), dr_cache_area);
+		snprintf(str, sizeof(str), GetString(STR_NO_KERNEL_DATA_ERR), strerror(dr_cache_area), dr_cache_area);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
@@ -466,7 +466,7 @@ void SheepShaver::StartEmulator(void)
 	DREmulatorAddr = DR_EMULATOR_BASE;
 	dr_emulator_area = create_area(DR_EMULATOR_AREA_NAME, (void **)&DREmulatorAddr, B_EXACT_ADDRESS, DR_EMULATOR_SIZE, B_NO_LOCK, B_READ_AREA | B_WRITE_AREA);
 	if (dr_emulator_area < 0) {
-		sprintf(str, GetString(STR_NO_KERNEL_DATA_ERR), strerror(dr_emulator_area), dr_emulator_area);
+		snprintf(str, sizeof(str), GetString(STR_NO_KERNEL_DATA_ERR), strerror(dr_emulator_area), dr_emulator_area);
 		ErrorAlert(str);
 		PostMessage(B_QUIT_REQUESTED);
 		return;
@@ -1670,9 +1670,9 @@ static void sigsegv_handler(vregs *r)
 		// In GUI mode, show error alert
 		if (!PrefsFindBool("nogui")) {
 			if (transfer_type == TYPE_LOAD || transfer_type == TYPE_STORE)
-				sprintf(str, GetString(STR_MEM_ACCESS_ERR), transfer_size == SIZE_BYTE ? "byte" : transfer_size == SIZE_HALFWORD ? "halfword" : "word", transfer_type == TYPE_LOAD ? GetString(STR_MEM_ACCESS_READ) : GetString(STR_MEM_ACCESS_WRITE), addr, r->pc, segv_r[24], segv_r[1]);
+				snprintf(str, sizeof(str), GetString(STR_MEM_ACCESS_ERR), transfer_size == SIZE_BYTE ? "byte" : transfer_size == SIZE_HALFWORD ? "halfword" : "word", transfer_type == TYPE_LOAD ? GetString(STR_MEM_ACCESS_READ) : GetString(STR_MEM_ACCESS_WRITE), addr, r->pc, segv_r[24], segv_r[1]);
 			else
-				sprintf(str, GetString(STR_UNKNOWN_SEGV_ERR), r->pc, segv_r[24], segv_r[1], opcode);
+				snprintf(str, sizeof(str), GetString(STR_UNKNOWN_SEGV_ERR), r->pc, segv_r[24], segv_r[1], opcode);
 			ErrorAlert(str);
 			QuitEmulator();
 			return;
@@ -1680,7 +1680,7 @@ static void sigsegv_handler(vregs *r)
 	}
 
 	// For all other errors, jump into debugger
-	sprintf(str, "SIGSEGV\n"
+	snprintf(str, sizeof(str), "SIGSEGV\n"
 		"   pc %08lx     lr %08lx    ctr %08lx    msr %08lx\n"
 		"  xer %08lx     cr %08lx  fpscr %08lx\n"
 		"   r0 %08lx     r1 %08lx     r2 %08lx     r3 %08lx\n"
@@ -1787,7 +1787,7 @@ static void sigill_handler(vregs *r)
 		switch (primop) {
 			case 9:		// POWER instructions
 			case 22:
-power_inst:		sprintf(str, GetString(STR_POWER_INSTRUCTION_ERR), r->pc, segv_r[1], opcode);
+power_inst:		snprintf(str, sizeof(str), GetString(STR_POWER_INSTRUCTION_ERR), r->pc, segv_r[1], opcode);
 				ErrorAlert(str);
 				QuitEmulator();
 				return;
@@ -1881,7 +1881,7 @@ power_inst:		sprintf(str, GetString(STR_POWER_INSTRUCTION_ERR), r->pc, segv_r[1]
 
 		// In GUI mode, show error alert
 		if (!PrefsFindBool("nogui")) {
-			sprintf(str, GetString(STR_UNKNOWN_SEGV_ERR), r->pc, segv_r[24], segv_r[1], opcode);
+			snprintf(str, sizeof(str), GetString(STR_UNKNOWN_SEGV_ERR), r->pc, segv_r[24], segv_r[1], opcode);
 			ErrorAlert(str);
 			QuitEmulator();
 			return;
@@ -1889,7 +1889,7 @@ power_inst:		sprintf(str, GetString(STR_POWER_INSTRUCTION_ERR), r->pc, segv_r[1]
 	}
 
 	// For all other errors, jump into debugger
-	sprintf(str, "SIGILL\n"
+	snprintf(str, sizeof(str), "SIGILL\n"
 		"   pc %08lx     lr %08lx    ctr %08lx    msr %08lx\n"
 		"  xer %08lx     cr %08lx  fpscr %08lx\n"
 		"   r0 %08lx     r1 %08lx     r2 %08lx     r3 %08lx\n"
@@ -1978,7 +1978,7 @@ void ErrorAlert(const char *text)
 		return;
 	}
 	char str[256];
-	sprintf(str, GetString(STR_GUI_ERROR_PREFIX), text);
+	snprintf(str, sizeof(str), GetString(STR_GUI_ERROR_PREFIX), text);
 	VideoQuitFullScreen();
 	BAlert *alert = new BAlert(GetString(STR_ERROR_ALERT_TITLE), str, GetString(STR_QUIT_BUTTON), NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
 	alert->Go();
@@ -1996,7 +1996,7 @@ void WarningAlert(const char *text)
 		return;
 	}
 	char str[256];
-	sprintf(str, GetString(STR_GUI_WARNING_PREFIX), text);
+	snprintf(str, sizeof(str), GetString(STR_GUI_WARNING_PREFIX), text);
 	BAlert *alert = new BAlert(GetString(STR_WARNING_ALERT_TITLE), str, GetString(STR_OK_BUTTON), NULL, NULL, B_WIDTH_AS_USUAL, B_INFO_ALERT);
 	alert->Go();
 }
@@ -2009,7 +2009,7 @@ void WarningAlert(const char *text)
 bool ChoiceAlert(const char *text, const char *pos, const char *neg)
 {
 	char str[256];
-	sprintf(str, GetString(STR_GUI_WARNING_PREFIX), text);
+	snprintf(str, sizeof(str), GetString(STR_GUI_WARNING_PREFIX), text);
 	BAlert *alert = new BAlert(GetString(STR_WARNING_ALERT_TITLE), str, pos, neg, NULL, B_WIDTH_AS_USUAL, B_INFO_ALERT);
 	return alert->Go() == 0;
 }

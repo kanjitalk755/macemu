@@ -411,15 +411,15 @@ extern string UserPrefsPath;	// from prefs_unix.cpp
 	{
 		case DISPLAY_WINDOW:
 			if ( newbpp )
-				sprintf(str, "win/%hd/%hd/%hd",  newx, newy, newbpp);
+				snprintf(str, sizeof(str), "win/%hd/%hd/%hd",  newx, newy, newbpp);
 			else
-				sprintf(str, "win/%hd/%hd",  newx, newy);
+				snprintf(str, sizeof(str), "win/%hd/%hd",  newx, newy);
 			break;
 		case DISPLAY_SCREEN:
 			if ( newbpp )
-				sprintf(str, "full/%hd/%hd/%hd", newx, newy, newbpp);
+				snprintf(str, sizeof(str), "full/%hd/%hd/%hd", newx, newy, newbpp);
 			else
-				sprintf(str, "full/%hd/%hd", newx, newy);
+				snprintf(str, sizeof(str), "full/%hd/%hd", newx, newy);
 			break;
 	};
 	PrefsReplaceString("screen", str);
@@ -451,7 +451,7 @@ extern string UserPrefsPath;	// from prefs_unix.cpp
 		int			retVal,
 					size = [newVolumeSize intValue];
 
-		sprintf(cmd, "dd if=/dev/zero \"of=%s\" bs=1024k count=%d", filename, size);
+		snprintf(cmd, sizeof(cmd), "dd if=/dev/zero \"of=%s\" bs=1024k count=%d", filename, size);
 
 		retVal = system(cmd);
 		if (retVal != 0)
@@ -594,7 +594,7 @@ shouldProceedAfterError: (NSDictionary *) errorDict
 	if ( ! [SCSIds deleteRow: row] )
 		NSLog (@"%s - [SCSIds deleteRow: %d] failed", __PRETTY_FUNCTION__, row);
 	[SCSIdisks reloadData];
-	sprintf(pref, "scsi%d", SCSIid);
+	snprintf(pref, sizeof(pref), "scsi%d", SCSIid);
 	//PrefsRemoveItem(pref,0);
 	PrefsRemoveItem(pref, 1);
 }
@@ -811,7 +811,7 @@ shouldProceedAfterError: (NSDictionary *) errorDict
 
 		pref[0] = '\0';
 
-		sprintf (pref, "scsi%d", tmp);
+		snprintf (pref, sizeof(pref), "scsi%d", tmp);
 		if ( (str = PrefsFindString(pref, 0) ) )
 			[SCSIds addInt: tmp
 				  withPath: [NSString stringWithCString: str] ];

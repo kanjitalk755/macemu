@@ -6472,7 +6472,7 @@ void disasm_block(int target, uint8 * start, size_t length)
 	
 #if defined(JIT_DEBUG) && defined(ENABLE_MON)
 	char disasm_str[200];
-	sprintf(disasm_str, "%s $%x $%x",
+	snprintf(disasm_str, sizeof(disasm_str), "%s $%x $%x",
 			target == TARGET_M68K ? "d68" :
 			target == TARGET_X86 ? "d86" :
 			target == TARGET_X86_64 ? "d8664" :
