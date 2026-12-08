@@ -180,7 +180,7 @@ if [[ "x$HAVE_GCC30" = "xyes" ]]; then
   ])
   CFLAGS="$SAVED_CFLAGS"
   if test "x$ac_cv_gcc_no_strict_aliasing" = xyes; then
-       AC_SUBST(SLIRP_CFLAGS, "-fno-strict-aliasing -std=gnu89")
+       AC_SUBST(SLIRP_CFLAGS, "-fno-strict-aliasing -std=gnu99")
   fi
 fi
 
