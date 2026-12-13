@@ -22,6 +22,9 @@
 #include "thunks.h"
 #include "emul_op.h"
 #include "cpu_emulation.h"
+#ifdef ENABLE_GFXACCEL
+#include "rave_engine.h"
+#endif
 #include "xlowmem.h"
 
 // Native function declarations
@@ -64,6 +67,7 @@ uint32 NativeOpcode(int selector)
 	case NATIVE_NQD_BITBLT:
 	case NATIVE_NQD_INVRECT:
 	case NATIVE_NQD_FILLRECT:
+	case NATIVE_RAVE_DISPATCH:
 		opcode = POWERPC_NATIVE_OP(0, selector);
 		break;
   	case NATIVE_PATCH_NAME_REGISTRY:
@@ -270,6 +274,9 @@ bool ThunksInit(void)
 		native_op[i].tvect = base;
 		native_op[i].func  = base + 8;
 	}
+#ifdef ENABLE_GFXACCEL
+	RaveThunksInit();
+#endif
 #if POWERPC_GET_RESOURCE_THUNKS
 	generate_powerpc_thunks();
 	native_op[NATIVE_GET_RESOURCE].func = get_resource_func;

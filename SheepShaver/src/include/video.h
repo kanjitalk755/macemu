@@ -66,6 +66,12 @@ inline int DepthModeForPixelDepth(int depth)
 	}
 }
 
+inline int PixelDepthForDepthMode(int depth_mode, int fallback = 32)
+{
+	return (depth_mode >= APPLE_1_BIT && depth_mode <= APPLE_32_BIT)
+		? (1 << (depth_mode - APPLE_1_BIT)) : fallback;
+}
+
 // Return a bytes-per-row value (assuming enough bytes to fit the bits but no further padding) for the specified depth and pixel width
 inline uint32 TrivialBytesPerRow(uint32 width, int mode)
 {
@@ -81,6 +87,7 @@ inline uint32 TrivialBytesPerRow(uint32 width, int mode)
 }
 
 enum {	// viAppleID
+	APPLE_512x384 = 0x80,
 	APPLE_640x480 = 0x81,
 	APPLE_W_640x480,
 	APPLE_800x600,
@@ -91,7 +98,7 @@ enum {	// viAppleID
 	APPLE_1280x1024,
 	APPLE_1600x1200,
 	APPLE_CUSTOM,
-	APPLE_ID_MIN = APPLE_640x480,
+	APPLE_ID_MIN = APPLE_512x384,
 	APPLE_ID_MAX = APPLE_CUSTOM
 };
 
@@ -139,6 +146,12 @@ extern bool VideoInit(void);
 extern void VideoExit(void);
 extern void VideoVBL(void);
 extern void VideoInstallAccel(void);
+#ifdef ENABLE_GFXACCEL
+extern void GfxAccelRequestInstallSweep(void);
+// Unwind guest-facing gfxaccel registration on a guest soft reboot so the
+// accRun/VideoInstallAccel retry path reinstalls into the fresh guest.
+extern void GfxAccelResetForReboot(void);
+#endif
 extern void VideoQuitFullScreen(void);
 
 extern void video_set_palette(void);
@@ -147,6 +160,13 @@ extern void video_set_cursor(void);
 extern bool video_can_change_cursor(void);
 extern int16 video_mode_change(VidLocals *csSave, uint32 ParamPtr);
 extern void video_set_dirty_area(int x, int y, int w, int h);
+
+// DepthMode translation at the driver ABI (kDepthMode1 = 0x80 = lowest
+// supported depth). video_abs_depth_from_rel() returns 0 for out-of-range
+// inputs; video_mode_change() falls back to absolute APPLE_*_BIT values.
+extern uint32 video_abs_depth_from_rel(uint16 rel);
+extern uint16 video_rel_depth_from_abs(uint32 abs);
+
 
 extern int16 VSLDoInterruptService(uint32 arg1);
 extern void NQDMisc(uint32 arg1, uintptr arg2);

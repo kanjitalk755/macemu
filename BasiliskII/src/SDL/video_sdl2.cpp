@@ -74,6 +74,7 @@
 
 #define DEBUG 0
 #include "debug.h"
+#include "video_sdl2_gfxaccel.h"
 
 #define CODE_INVALID -1
 #define CODE_HOTKEY  -2
@@ -237,6 +238,10 @@ static void *vm_acquire_framebuffer(uint32 size)
 #if defined(HAVE_MACH_VM) || defined(HAVE_MMAP_VM) && defined(__aarch64__)
 	return vm_acquire_reserved(size);
 #else
+	void *accel_fb = gfxaccel_sdl_acquire_fb(size);
+	if (accel_fb != VM_MAP_FAILED) {
+		return accel_fb;
+	}
 	// always try to reallocate framebuffer at the same address
 	static void *fb = VM_MAP_FAILED;
 	if (fb != VM_MAP_FAILED) {
@@ -256,6 +261,9 @@ static void *vm_acquire_framebuffer(uint32 size)
 static inline void vm_release_framebuffer(void *fb, uint32 size)
 {
 #if !(defined(HAVE_MACH_VM) || defined(HAVE_MMAP_VM) && defined(__aarch64__))
+	if (gfxaccel_sdl_owns_fb(fb)) {
+		return;
+	}
 	vm_release(fb, size);
 #endif
 }
@@ -708,6 +716,7 @@ static void delete_sdl_video_window()
 static void shutdown_sdl_video()
 {
 	delete_sdl_video_surfaces();
+	gfxaccel_sdl_shutdown();
 	delete_sdl_video_window();
 }
 
@@ -750,15 +759,17 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 			old_window_height != m * window_height ||
 			(old_window_flags & window_flags_to_monitor) != (window_flags & window_flags_to_monitor))
 		{
-			delete_sdl_video_window();
+			if (!gfxaccel_sdl_resize_window(sdl_window, old_window_flags, window_flags,
+			                                window_flags_to_monitor,
+			                                (int)(m * window_width), (int)(m * window_height))) {
+				delete_sdl_video_window();
+			}
 		}
 	}
 	
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, PrefsFindBool("scale_nearest") ? "nearest" : "linear");
 	
-#if defined(__MACOSX__) && SDL_VERSION_ATLEAST(2,0,14)
-	if (MetalIsAvailable()) window_flags |= SDL_WINDOW_METAL;
-#endif
+	window_flags |= gfxaccel_sdl_window_flags();
 	
 	if (!sdl_window) {
 		float m = get_mag_rate();
@@ -785,7 +796,7 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 		did_add_event_watch = true;
 	}
 
-	if (!sdl_renderer) {
+	if (!gfxaccel_sdl_uses_compositor() && !sdl_renderer) {
 		const char *render_driver = PrefsFindString("sdlrender");
 		if (render_driver) {
 			SDL_SetHint(SDL_HINT_RENDER_DRIVER, render_driver);
@@ -823,16 +834,18 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
         sdl_update_video_mutex = SDL_CreateMutex();
     }
 
-	SDL_assert(sdl_texture == NULL);
+	if (!gfxaccel_sdl_uses_compositor()) {
+		SDL_assert(sdl_texture == NULL);
 #ifdef ENABLE_VOSF
-	sdl_texture = SDL_CreateTexture(sdl_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height);
+		sdl_texture = SDL_CreateTexture(sdl_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height);
 #else
-	sdl_texture = SDL_CreateTexture(sdl_renderer, SDL_PIXELFORMAT_BGRA8888, SDL_TEXTUREACCESS_STREAMING, width, height);
+		sdl_texture = SDL_CreateTexture(sdl_renderer, SDL_PIXELFORMAT_BGRA8888, SDL_TEXTUREACCESS_STREAMING, width, height);
 #endif
-    if (!sdl_texture) {
-        shutdown_sdl_video();
-        return NULL;
-    }
+		if (!sdl_texture) {
+			shutdown_sdl_video();
+			return NULL;
+		}
+	}
     sdl_update_video_rect.x = 0;
     sdl_update_video_rect.y = 0;
     sdl_update_video_rect.w = 0;
@@ -873,7 +886,7 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
         return NULL;
     }
 
-    if (!host_surface) {
+    if (!host_surface && !gfxaccel_sdl_uses_compositor()) {
     	Uint32 texture_format;
     	if (SDL_QueryTexture(sdl_texture, &texture_format, NULL, NULL, NULL) != 0) {
     		printf("ERROR: Unable to get the SDL texture's pixel format: %s\n", SDL_GetError());
@@ -897,14 +910,15 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
         }
     }
 
-	if (SDL_RenderSetLogicalSize(sdl_renderer, width, height) != 0) {
-		printf("ERROR: Unable to set SDL rendeer's logical size (to %dx%d): %s\n",
-			   width, height, SDL_GetError());
-		shutdown_sdl_video();
-		return NULL;
+	if (!gfxaccel_sdl_uses_compositor()) {
+		if (SDL_RenderSetLogicalSize(sdl_renderer, width, height) != 0) {
+			printf("ERROR: Unable to set SDL rendeer's logical size (to %dx%d): %s\n",
+				   width, height, SDL_GetError());
+			shutdown_sdl_video();
+			return NULL;
+		}
+		SDL_RenderSetIntegerScale(sdl_renderer, PrefsFindBool("scale_integer") ? SDL_TRUE : SDL_FALSE);
 	}
-
-	SDL_RenderSetIntegerScale(sdl_renderer, PrefsFindBool("scale_integer") ? SDL_TRUE : SDL_FALSE);
 
     return guest_surface;
 }
@@ -1057,27 +1071,28 @@ void driver_base::init()
 	int aligned_height = (VIDEO_MODE_Y + 15) & ~15;
 
 #ifdef ENABLE_VOSF
-	use_vosf = true;
-	// Allocate memory for frame buffer (SIZE is extended to page-boundary)
-	the_buffer_size = page_extend((aligned_height + 2) * pitch);
-	the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
-	the_buffer_copy = (uint8 *)malloc(the_buffer_size);
-	D(bug("the_buffer = %p, the_buffer_copy = %p, the_host_buffer = %p\n", the_buffer, the_buffer_copy, the_host_buffer));
+	use_vosf = !gfxaccel_sdl_uses_compositor();
+	if (use_vosf) {
+		// Allocate memory for frame buffer (SIZE is extended to page-boundary)
+		the_buffer_size = page_extend((aligned_height + 2) * pitch);
+		the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
+		the_buffer_copy = (uint8 *)malloc(the_buffer_size);
+		D(bug("the_buffer = %p, the_buffer_copy = %p, the_host_buffer = %p\n", the_buffer, the_buffer_copy, the_host_buffer));
 
-	// Check whether we can initialize the VOSF subsystem and it's profitable
-	if (!video_vosf_init(monitor)) {
-		WarningAlert(GetString(STR_VOSF_INIT_ERR));
-		use_vosf = false;
-	}
-	else if (!video_vosf_profitable()) {
-		video_vosf_exit();
-		printf("VOSF acceleration is not profitable on this platform, disabling it\n");
-		use_vosf = false;
-	}
-    if (!use_vosf) {
-		free(the_buffer_copy);
-		vm_release(the_buffer, the_buffer_size);
-		the_host_buffer = NULL;
+		// Check whether we can initialize the VOSF subsystem and it's profitable
+		if (!video_vosf_init(monitor)) {
+			WarningAlert(GetString(STR_VOSF_INIT_ERR));
+			use_vosf = false;
+		} else if (!video_vosf_profitable()) {
+			video_vosf_exit();
+			printf("VOSF acceleration is not profitable on this platform, disabling it\n");
+			use_vosf = false;
+		}
+		if (!use_vosf) {
+			free(the_buffer_copy);
+			vm_release_framebuffer(the_buffer, the_buffer_size);
+			the_host_buffer = NULL;
+		}
 	}
 #endif
 	if (!use_vosf) {
@@ -1093,6 +1108,12 @@ void driver_base::init()
 
 	// Set frame buffer base
 	set_mac_frame_buffer(monitor, VIDEO_MODE_DEPTH, true);
+
+	if (s) {
+		gfxaccel_sdl_on_mode_init(VIDEO_MODE_X, VIDEO_MODE_Y,
+		                          VIDEO_MODE_DEPTH, VIDEO_MODE_ROW_BYTES,
+		                          pitch, the_buffer);
+	}
 
 	adapt_to_video_mode();
 	
@@ -1524,8 +1545,9 @@ bool VideoInit(bool classic)
 			for (int i = 0; video_modes[i].w != 0; i++) {
 				const int w = video_modes[i].w;
 				const int h = video_modes[i].h;
-				if (i > 0 && (w >= default_width || h >= default_height))
+				if (i > 0 && gfxaccel_sdl_skip_mode(w, h, default_width, default_height)) {
 					continue;
+				}
 				for (int d = VIDEO_DEPTH_1BIT; d <= default_depth; d++)
 					add_mode(display_type, w, h, video_modes[i].resolution_id, TrivialBytesPerRow(w, (video_depth)d), d);
 			}
@@ -1534,8 +1556,9 @@ bool VideoInit(bool classic)
 		for (int i = 0; video_modes[i].w != 0; i++) {
 			const int w = video_modes[i].w;
 			const int h = video_modes[i].h;
-			if (i > 0 && (w >= default_width || h >= default_height))
+			if (i > 0 && gfxaccel_sdl_skip_mode(w, h, default_width, default_height)) {
 				continue;
+			}
 			for (int d = VIDEO_DEPTH_1BIT; d <= default_depth; d++)
 				add_mode(display_type, w, h, video_modes[i].resolution_id, TrivialBytesPerRow(w, (video_depth)d), d);
 		}
@@ -1644,8 +1667,9 @@ void VideoExit(void)
 	for (i = VideoMonitors.begin(); i != end; ++i)
 		dynamic_cast<SDL_monitor_desc *>(*i)->video_close();
 
-	// Destroy SDL video window
-	delete_sdl_video_window();
+	// Destroy SDL video window and compositor
+	shutdown_sdl_video();
+	gfxaccel_sdl_free_fb_aperture();
 
 	// Destroy locks
 	if (frame_buffer_lock)
@@ -1692,7 +1716,8 @@ static void do_toggle_fullscreen(void)
 	// pause redraw thread
 	thread_stop_ack = false;
 	thread_stop_req = true;
-	while (!thread_stop_ack) ;
+	while (!thread_stop_ack) {
+	}
 
 	// Apply fullscreen
 	if (sdl_window) {
@@ -1771,7 +1796,9 @@ void VideoVBL(void)
 	if (toggle_fullscreen)
 		do_toggle_fullscreen();
 	
-	present_sdl_video();
+	if (!gfxaccel_sdl_present()) {
+		present_sdl_video();
+	}
 
 	// Temporarily give up frame buffer lock (this is the point where
 	// we are suspended when the user presses Ctrl-Tab)
@@ -1881,6 +1908,8 @@ void SDL_monitor_desc::set_palette(uint8 *pal, int num_in)
 	// Tell redraw thread to change palette
 	sdl_palette_changed = true;
 
+	gfxaccel_sdl_update_palette(pal, num_in);
+
 	UNLOCK_PALETTE;
 }
 	
@@ -1932,38 +1961,82 @@ void SDL_monitor_desc::set_gamma(uint8 *gamma, int num_in)
  */
 
 #ifdef SHEEPSHAVER
+static int16 video_switch_to_mode_index(int mode_index)
+{
+	if (mode_index < 0 || mode_index >= (int)VideoModes.size() ||
+		VModes[mode_index].viType == DIS_INVALID) {
+		return paramErr;
+	}
+
+	if (mode_index == cur_mode) {
+		if (private_data != NULL) {
+			private_data->saveBaseAddr = screen_base;
+			private_data->saveData = VModes[cur_mode].viAppleID;
+			private_data->saveMode = VModes[cur_mode].viAppleMode;
+			private_data->savePage = 0;
+		}
+		return noErr;
+	}
+
+	const int previous_mode = cur_mode;
+	gfxaccel_sdl_mode_switch_suspend();
+	DisableInterrupt();
+	thread_stop_ack = false;
+	thread_stop_req = true;
+	while (!thread_stop_ack) {
+	}
+
+	int16 err = noErr;
+	if (!gfxaccel_sdl_mode_switch_prepare(mode_index)) {
+		err = paramErr;
+	} else {
+		cur_mode = mode_index;
+		VideoMonitors[0]->switch_to_current_mode();
+		if (!gfxaccel_sdl_mode_switch_commit(cur_mode, screen_base)) {
+			cur_mode = previous_mode;
+			VideoMonitors[0]->switch_to_current_mode();
+			err = paramErr;
+		}
+	}
+
+	if (private_data != NULL) {
+		private_data->saveBaseAddr = screen_base;
+		private_data->saveData = VModes[cur_mode].viAppleID;
+		private_data->saveMode = VModes[cur_mode].viAppleMode;
+		private_data->savePage = 0;
+	}
+
+	thread_stop_req = false;
+	EnableInterrupt();
+	gfxaccel_sdl_mode_switch_resume();
+	return err;
+}
+
 int16 video_mode_change(VidLocals *csSave, uint32 ParamPtr)
 {
+	uint16 req_mode = ReadMacInt16(ParamPtr + csMode);
+	if (uint32 abs = video_abs_depth_from_rel(req_mode)) {
+		req_mode = (uint16)abs;
+	}
+
 	/* return if no mode change */
 	if ((csSave->saveData == ReadMacInt32(ParamPtr + csData)) &&
-	    (csSave->saveMode == ReadMacInt16(ParamPtr + csMode))) return noErr;
+	    (csSave->saveMode == req_mode)) return noErr;
 
 	/* first find video mode in table */
 	for (int i=0; VModes[i].viType != DIS_INVALID; i++) {
-		if ((ReadMacInt16(ParamPtr + csMode) == VModes[i].viAppleMode) &&
+		if ((req_mode == VModes[i].viAppleMode) &&
 		    (ReadMacInt32(ParamPtr + csData) == VModes[i].viAppleID)) {
-			csSave->saveMode = ReadMacInt16(ParamPtr + csMode);
-			csSave->saveData = ReadMacInt32(ParamPtr + csData);
-			csSave->savePage = ReadMacInt16(ParamPtr + csPage);
-
-			// Disable interrupts and pause redraw thread
-			DisableInterrupt();
-			thread_stop_ack = false;
-			thread_stop_req = true;
-			while (!thread_stop_ack) ;
-
-			cur_mode = i;
-			monitor_desc *monitor = VideoMonitors[0];
-			monitor->switch_to_current_mode();
+			int16 switch_err = video_switch_to_mode_index(i);
+			if (switch_err != noErr) {
+				return switch_err;
+			}
 
 			WriteMacInt32(ParamPtr + csBaseAddr, screen_base);
 			csSave->saveBaseAddr=screen_base;
-			csSave->saveData=VModes[cur_mode].viAppleID;/* First mode ... */
-			csSave->saveMode=VModes[cur_mode].viAppleMode;
-
-			// Enable interrupts and resume redraw thread
-			thread_stop_req = false;
-			EnableInterrupt();
+			csSave->saveData=VModes[i].viAppleID;/* First mode ... */
+			csSave->saveMode=VModes[i].viAppleMode;
+			csSave->savePage=ReadMacInt16(ParamPtr + csPage);
 			return noErr;
 		}
 	}
@@ -2364,7 +2437,10 @@ static void handle_events(void)
 				if (mouse_grabbed) {
 					drv->mouse_moved(event.motion.xrel, event.motion.yrel);
 				} else {
-					drv->mouse_moved(event.motion.x, event.motion.y);
+					int mx = event.motion.x, my = event.motion.y;
+					const VIDEO_MODE &mode = drv->mode;
+					gfxaccel_sdl_map_mouse(sdl_window, VIDEO_MODE_X, VIDEO_MODE_Y, &mx, &my);
+					drv->mouse_moved(mx, my);
 				}
 				break;
 
@@ -2468,6 +2544,9 @@ static void handle_events(void)
 // Static display update (fixed frame rate, but incremental)
 static void update_display_static(driver_base *drv)
 {
+	if (gfxaccel_sdl_uses_compositor()) {
+		return;
+	}
 	// Incremental update code
 	int wide = 0, high = 0;
 	uint32 x1, x2, y1, y2;
@@ -2623,6 +2702,9 @@ static void update_display_static(driver_base *drv)
 // XXX use NQD bounding boxes to help detect dirty areas?
 static void update_display_static_bbox(driver_base *drv)
 {
+	if (gfxaccel_sdl_uses_compositor()) {
+		return;
+	}
 	const VIDEO_MODE &mode = drv->mode;
 	bool blit = (int)VIDEO_MODE_DEPTH == VIDEO_DEPTH_16BIT;
 
@@ -2736,6 +2818,9 @@ static void video_refresh_dga_vosf(void)
 {
 	// Quit DGA mode if requested
 	possibly_quit_dga_mode();
+	if (gfxaccel_sdl_uses_compositor()) {
+		return;
+	}
 	
 	// Update display (VOSF variant)
 	static uint32 tick_counter = 0;
@@ -2754,6 +2839,9 @@ static void video_refresh_window_vosf(void)
 {
 	// Ungrab mouse if requested
 	possibly_ungrab_mouse();
+	if (gfxaccel_sdl_uses_compositor()) {
+		return;
+	}
 	
 	// Update display (VOSF variant)
 	static uint32 tick_counter = 0;

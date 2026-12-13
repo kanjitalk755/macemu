@@ -329,8 +329,18 @@ void ExitAll(void)
  *  Patch things after system startup (gets called by disk driver accRun routine)
  */
 
+static bool extfs_installed = false;
+
+void ResetExtFSInstallGuard(void)
+{
+	extfs_installed = false;
+}
+
 void PatchAfterStartup(void)
 {
 	ExecuteNative(NATIVE_VIDEO_INSTALL_ACCEL);
-	InstallExtFS();
+	if (!extfs_installed) {
+		extfs_installed = true;
+		InstallExtFS();
+	}
 }

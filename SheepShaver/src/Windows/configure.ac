@@ -16,6 +16,7 @@ AC_ARG_ENABLE(jit,          [  --enable-jit            enable JIT compiler [defa
 AC_ARG_ENABLE(vosf,         [  --enable-vosf           enable video on SEGV signals [default=no]], [WANT_VOSF=$enableval], [WANT_VOSF=no])
 AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x, rather than SDL 2.x [default=no]], [WANT_SDL_VERSION_MAJOR=3], [WANT_SDL_VERSION_MAJOR=2])
 AC_ARG_ENABLE(imgui,         [  --enable-imgui          use Dear ImGui preferences editor (requires SDL2 or SDL3) [default=yes]], [WANT_IMGUI=$enableval], [WANT_IMGUI=yes])
+AC_ARG_ENABLE(gfxaccel,      [  --enable-gfxaccel       enable OpenGL gfxaccel compositor and RAVE 3D (requires SDL2) [default=auto]], [WANT_GFXACCEL=$enableval], [WANT_GFXACCEL=auto])
 
 AC_ARG_WITH(bincue,   
   AS_HELP_STRING([--with-bincue], [Allow cdrom image files in bin/cue mode]))
@@ -48,6 +49,31 @@ if [[ "x$WANT_IMGUI" = "xyes" ]]; then
   fi
 fi
 AC_SUBST(PREFS_EDITOR_SRCS)
+
+dnl OpenGL gfxaccel compositor and RAVE 3D backend (requires SDL2 + opengl32).
+GFXACCEL_SRCS=""
+if [[ "x$WANT_GFXACCEL" = "xauto" ]]; then
+  if [[ "$WANT_SDL_VERSION_MAJOR" = "2" ]]; then
+    WANT_GFXACCEL=yes
+  else
+    WANT_GFXACCEL=no
+  fi
+elif [[ "x$WANT_GFXACCEL" = "xyes" ]]; then
+  if [[ "$WANT_SDL_VERSION_MAJOR" != "2" ]]; then
+    AC_MSG_ERROR([--enable-gfxaccel requires SDL2.])
+  fi
+fi
+if [[ "x$WANT_GFXACCEL" = "xyes" ]]; then
+  if [[ "x$WANT_IMGUI" != "xyes" ]]; then
+    CXXFLAGS="$CXXFLAGS -std=gnu++14 -DNOMINMAX"
+  fi
+  AC_DEFINE(ENABLE_GFXACCEL, 1, [Define to enable OpenGL gfxaccel compositor and RAVE 3D.])
+  AC_DEFINE(GFXACCEL_USE_OPENGL, 1, [Define to use OpenGL for gfxaccel.])
+  CPPFLAGS="$CPPFLAGS -I../gfxaccel -I../gfxaccel/include -I../gfxaccel/gl"
+  LIBS="$LIBS -lopengl32"
+  GFXACCEL_SRCS="../gfxaccel/display_mode_controller.cpp ../gfxaccel/rave_dispatch.cpp ../gfxaccel/rave_draw_context.cpp ../gfxaccel/rave_engine.cpp ../gfxaccel/gl/gl_compositor.cpp ../gfxaccel/gl/rave_gl_renderer.cpp ../gfxaccel/gl/vbl_source_sdl.cpp"
+fi
+AC_SUBST(GFXACCEL_SRCS)
 
 dnl We use 64-bit file size support if possible.
 AC_SYS_LARGEFILE
@@ -318,6 +344,7 @@ echo
 echo SDL major-version ................ : $WANT_SDL_VERSION_MAJOR
 echo Enable JIT compiler .............. : $WANT_JIT
 echo Dear ImGui user interface ........ : $WANT_IMGUI
+echo OpenGL gfxaccel / RAVE 3D ........ : $WANT_GFXACCEL
 echo BINCUE support ................... : $have_bincue
 echo Enable VOSF ...................... : $WANT_VOSF
 echo

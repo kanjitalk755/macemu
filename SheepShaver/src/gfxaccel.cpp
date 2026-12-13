@@ -22,6 +22,11 @@
 
 #include "prefs.h"
 #include "video.h"
+#ifdef ENABLE_GFXACCEL
+#include "sony.h"
+#include "gfx_compositor.h"
+#include "rave_engine.h"
+#endif
 #include "video_defs.h"
 
 #define DEBUG 0
@@ -423,10 +428,42 @@ bool NQD_sync_hook(uint32 arg)
  *	Install Native QuickDraw acceleration hooks
  */
 
+#ifdef ENABLE_GFXACCEL
+static bool nqd_hooks_installed = false;
+static bool gfxaccel_install_sweep_armed = true;
+
+void GfxAccelRequestInstallSweep(void)
+{
+	gfxaccel_install_sweep_armed = true;
+	SonyRearmPeriodicAction();
+}
+
+void GfxAccelResetForReboot(void)
+{
+	nqd_hooks_installed = false;
+	gfxaccel_install_sweep_armed = true;
+	GfxCompositorResetForReboot();
+	RaveResetForReboot();
+}
+#endif
+
 void VideoInstallAccel(void)
 {
+	bool should_install = PrefsFindBool("gfxaccel");
+#ifdef ENABLE_GFXACCEL
+	static const uint32 kLowMemCurApName = 0x910;
+	uint8 app_name_len = ReadMacInt8(kLowMemCurApName);
+	if (app_name_len == 0 || app_name_len > 31) {
+		SonyRearmPeriodicAction();
+		return;
+	}
+	should_install = !nqd_hooks_installed && should_install;
+	if (should_install) {
+		nqd_hooks_installed = true;
+	}
+#endif
 	// Install acceleration hooks
-	if (PrefsFindBool("gfxaccel")) {
+	if (should_install) {
 		D(bug("Video: Installing acceleration hooks\n"));
 		uint32 base;
 
@@ -458,4 +495,14 @@ void VideoInstallAccel(void)
 			NQDMisc(6, unknown_hook_info.addr());
 		}
 	}
+#ifdef ENABLE_GFXACCEL
+	if (!gfxaccel_install_sweep_armed) {
+		return;
+	}
+	gfxaccel_install_sweep_armed = false;
+
+	if (PrefsFindBool("raveaccel")) {
+		RaveRegisterEngine();
+	}
+#endif
 }

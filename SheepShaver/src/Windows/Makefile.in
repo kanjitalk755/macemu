@@ -36,6 +36,7 @@ CFLAGS = @CFLAGS@ $(SDL_CFLAGS)
 CXXFLAGS = @CXXFLAGS@ $(SDL_CFLAGS)
 CPPFLAGS = @CPPFLAGS@ -I../include -I. -I../slirp -I../SDL -I../third_party/imgui -I../third_party/imgui/backends -I../third_party/imgui/misc/cpp
 PREFS_EDITOR_SRCS = @PREFS_EDITOR_SRCS@
+GFXACCEL_SRCS = @GFXACCEL_SRCS@
 DEFS = @DEFS@
 LDFLAGS = @LDFLAGS@ -Wl,-Bstatic
 #TODO remove pthread part of that if irrelevant
@@ -75,7 +76,7 @@ SRCS = ../main.cpp main_windows.cpp ../prefs.cpp ../prefs_items.cpp ../vm_bundle
     about_window_windows.cpp ../user_strings.cpp user_strings_windows.cpp \
     $(PREFS_EDITOR_SRCS) clip_windows.cpp util_windows.cpp \
     vm_alloc.cpp sigsegv.cpp posix_emu.cpp SheepShaver.rc \
-	$(CPUSRCS) $(ROUTERSRCS) $(EXTRASRCS) $(SLIRP_OBJS)
+	$(GFXACCEL_SRCS) $(CPUSRCS) $(ROUTERSRCS) $(EXTRASRCS) $(SLIRP_OBJS)
 
 APP = SheepShaver.exe
 

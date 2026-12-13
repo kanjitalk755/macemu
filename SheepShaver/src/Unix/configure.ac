@@ -37,6 +37,7 @@ AC_ARG_ENABLE(xf86-vidmode, [  --enable-xf86-vidmode   use the XFree86 VidMode e
 AC_ARG_ENABLE(vosf,         [  --enable-vosf           enable video on SEGV signals [default=no]], [WANT_VOSF=$enableval], [WANT_VOSF=no])
 AC_ARG_WITH(esd,            [  --with-esd              support ESD for sound under Linux/FreeBSD [default=yes]], [WANT_ESD=$withval], [WANT_ESD=yes])
 AC_ARG_ENABLE(imgui,        [  --enable-imgui          use Dear ImGui preferences editor (requires SDL2 or SDL3) [default=auto]], [WANT_IMGUI=$enableval], [WANT_IMGUI=auto])
+AC_ARG_ENABLE(gfxaccel,     [  --enable-gfxaccel       enable OpenGL gfxaccel compositor and RAVE 3D (requires SDL2) [default=auto]], [WANT_GFXACCEL=$enableval], [WANT_GFXACCEL=auto])
 AC_ARG_WITH(mon,            [  --with-mon              use mon as debugger [default=yes]], [WANT_MON=$withval], [WANT_MON=no])
 AC_ARG_WITH(dgcc,           [  --with-dgcc=COMPILER    use C++ COMPILER to compile synthetic opcodes or 'precompiled'], [DYNGEN_CC=$withval], [DYNGEN_CC=precompiled])
 
@@ -354,6 +355,56 @@ if [[ "x$WANT_IMGUI" = "xyes" ]]; then
   else
     UISRCS="$UISRCS ../SDL/imgui_backend_sdl2.cpp ../SDL/imgui_file_dialog_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp"
   fi
+fi
+
+dnl OpenGL gfxaccel compositor and RAVE 3D backend (requires SDL2 video + OpenGL).
+GFXACCEL_SRCS=""
+GFXACCEL_LIBS=""
+if [[ "x$WANT_GFXACCEL" = "xauto" ]]; then
+  if [[ "x$WANT_SDL_VIDEO" = "xyes" -a "$WANT_SDL_VERSION_MAJOR" = "2" ]]; then
+    case "$target_os" in
+    darwin*)
+      WANT_GFXACCEL=yes
+      GFXACCEL_LIBS="-framework OpenGL"
+      ;;
+    *)
+      AC_CHECK_LIB(GL, glBegin, [
+        WANT_GFXACCEL=yes
+        GFXACCEL_LIBS="-lGL"
+      ], [
+        WANT_GFXACCEL=no
+      ])
+      ;;
+    esac
+  else
+    WANT_GFXACCEL=no
+  fi
+elif [[ "x$WANT_GFXACCEL" = "xyes" ]]; then
+  if [[ "x$WANT_SDL_VIDEO" != "xyes" -o "$WANT_SDL_VERSION_MAJOR" != "2" ]]; then
+    AC_MSG_ERROR([--enable-gfxaccel requires SDL2 video enabled.])
+  fi
+  case "$target_os" in
+  darwin*)
+    GFXACCEL_LIBS="-framework OpenGL"
+    ;;
+  *)
+    AC_CHECK_LIB(GL, glBegin, [
+      GFXACCEL_LIBS="-lGL"
+    ], [
+      AC_MSG_ERROR([--enable-gfxaccel requires OpenGL (libGL).])
+    ])
+    ;;
+  esac
+fi
+if [[ "x$WANT_GFXACCEL" = "xyes" ]]; then
+  if [[ "x$WANT_IMGUI" != "xyes" ]]; then
+    CXXFLAGS="$CXXFLAGS -std=c++14"
+  fi
+  AC_DEFINE(ENABLE_GFXACCEL, 1, [Define to enable OpenGL gfxaccel compositor and RAVE 3D.])
+  AC_DEFINE(GFXACCEL_USE_OPENGL, 1, [Define to use OpenGL for gfxaccel.])
+  CPPFLAGS="$CPPFLAGS -I../gfxaccel -I../gfxaccel/include -I../gfxaccel/gl"
+  LIBS="$LIBS $GFXACCEL_LIBS"
+  GFXACCEL_SRCS="../gfxaccel/display_mode_controller.cpp ../gfxaccel/rave_dispatch.cpp ../gfxaccel/rave_draw_context.cpp ../gfxaccel/rave_engine.cpp ../gfxaccel/gl/gl_compositor.cpp ../gfxaccel/gl/rave_gl_renderer.cpp ../gfxaccel/gl/vbl_source_sdl.cpp"
 fi
 
 dnl We use ESD if possible.
@@ -1714,6 +1765,7 @@ AC_SUBST(DYNGEN_CFLAGS)
 AC_SUBST(DYNGEN_CXXFLAGS)
 AC_SUBST(DYNGEN_OP_FLAGS)
 AC_SUBST(SYSSRCS)
+AC_SUBST(GFXACCEL_SRCS)
 AC_SUBST(CPUSRCS)
 AC_SUBST(BLESS)
 AC_SUBST(KEYCODES)
@@ -1739,6 +1791,7 @@ echo Enable JIT compiler .............. : $WANT_JIT
 echo Enable video on SEGV signals ..... : $WANT_VOSF
 echo ESD sound support ................ : $WANT_ESD
 echo Dear ImGui user interface ........ : $WANT_IMGUI
+echo OpenGL gfxaccel / RAVE 3D ........ : $WANT_GFXACCEL
 echo mon debugger support ............. : $WANT_MON
 echo Addressing mode .................. : $WANT_ADDRESSING_MODE
 echo Bad memory access recovery type .. : $sigsegv_recovery

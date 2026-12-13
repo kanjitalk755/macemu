@@ -704,8 +704,9 @@ static bool init_sdl()
 #ifdef USE_SDL_VIDEO
 #if REAL_ADDRESSING && defined(__linux__)
 	// Wayland's mmap usage conflicts with fixed low-address mappings; force XWayland.
-	if (getenv("WAYLAND_DISPLAY") && !getenv("SDL_VIDEODRIVER"))
+	if (getenv("WAYLAND_DISPLAY") && !getenv("SDL_VIDEODRIVER")) {
 		setenv("SDL_VIDEODRIVER", "x11", 0);
+	}
 #endif
 
 	// Don't let SDL block the screensaver

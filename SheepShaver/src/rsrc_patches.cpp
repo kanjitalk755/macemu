@@ -33,6 +33,7 @@
 #include "audio.h"
 #include "audio_defs.h"
 #include "thunks.h"
+#include "video.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -115,6 +116,12 @@ void CheckLoad(uint32 type, int16 id, uint16 *p, uint32 size)
 	uint16 *p16;
 	uint32 base;
 	D(bug("vCheckLoad %c%c%c%c (%08x) ID %d, data %p, size %d\n", type >> 24, (type >> 16) & 0xff, (type >> 8) & 0xff, type & 0xff, type, id, p, size));
+
+#ifdef ENABLE_GFXACCEL
+	if (type == FOURCC('c','f','r','g')) {
+		GfxAccelRequestInstallSweep();
+	}
+#endif
 
 	// Don't modify resources in ROM
 	if ((uintptr)p >= (uintptr)ROMBaseHost && (uintptr)p <= (uintptr)(ROMBaseHost + ROM_SIZE))
@@ -619,6 +626,12 @@ void CheckLoad(uint32 type, const char *name, uint8 *p, uint32 size)
 	uint16 *p16;
 	uint32 base;
 	D(bug("vCheckLoad %c%c%c%c (%08x) name \"%*s\", data %p, size %d\n", type >> 24, (type >> 16) & 0xff, (type >> 8) & 0xff, type & 0xff, type, name[0], &name[1], p, size));
+
+#ifdef ENABLE_GFXACCEL
+	if (type == FOURCC('c','f','r','g')) {
+		GfxAccelRequestInstallSweep();
+	}
+#endif
 
 	// Don't modify resources in ROM
 	if ((uintptr)p >= (uintptr)ROMBaseHost && (uintptr)p <= (uintptr)(ROMBaseHost + ROM_SIZE))

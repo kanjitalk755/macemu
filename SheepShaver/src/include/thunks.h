@@ -67,6 +67,7 @@ enum {
   NATIVE_NAMED_CHECK_LOAD_INVOC,
   NATIVE_GET_NAMED_RESOURCE,
   NATIVE_GET_1_NAMED_RESOURCE,
+  NATIVE_RAVE_DISPATCH,
   NATIVE_OP_MAX
 };
 
@@ -119,12 +120,17 @@ protected:
 	static uintptr base;
 	static uintptr data;
 	static uintptr proc;
+#ifdef ENABLE_GFXACCEL
+	static const uint32 size = 0x400000; // 4 MB
+#else
 	static const uint32 size = 0x80000; // 512 KB
+#endif
 public:
 	static bool Init(void);
 	static void Exit(void);
 	static uint32 PageSize();
 	static uint32 ZeroPage();
+	static bool Contains(uint32 addr);
 	static uint32 Reserve(uint32 size);
 	static void Release(uint32 size);
 	static uint32 ReserveProc(uint32 size);
@@ -145,6 +151,11 @@ inline uint32 SheepMem::PageSize()
 inline uint32 SheepMem::ZeroPage()
 {
   return zero_page;
+}
+
+inline bool SheepMem::Contains(uint32 addr)
+{
+	return base != 0 && addr >= (uint32)base && (addr - (uint32)base) < size;
 }
 
 inline uint32 SheepMem::Reserve(uint32 size)

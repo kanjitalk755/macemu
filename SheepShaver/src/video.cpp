@@ -70,7 +70,6 @@ VidLocals *private_data = NULL;	// Pointer to driver local variables (there is o
 static long save_conf_id = APPLE_W_640x480;
 static long save_conf_mode = APPLE_8_BIT;
 
-
 // Function pointers of imported functions
 typedef int16 (*iocic_ptr)(void *, int16);
 static uint32 iocic_tvect = 0;
@@ -98,6 +97,7 @@ int16 VSLDoInterruptService(uint32 arg1)
 }
 typedef void (*nqdmisc_ptr)(uint32, void *);
 static uint32 nqdmisc_tvect = 0;
+
 void NQDMisc(uint32 arg1, uintptr arg2)
 {
 	CallMacOS2(nqdmisc_ptr, nqdmisc_tvect, arg1, (void *)arg2);
@@ -629,17 +629,55 @@ static bool has_mode(uint32 id)
 	return false;
 }
 
-// Find maximum depth for given AppleID
-static uint32 max_depth(uint32 id)
+// Translate between Display Manager relative depth modes (firstVidMode = lowest
+// supported depth) and VModes' absolute APPLE_*_BIT constants.
+static uint32 video_depth_mask(void)
 {
-	uint32 max = APPLE_1_BIT;
-	VideoInfo *p = VModes;
-	while (p->viType != DIS_INVALID) {
-		if (p->viAppleID == id && p->viAppleMode > max)
-			max = p->viAppleMode;
-		p++;
+	uint32 mask = 0;
+	for (VideoInfo *p = VModes; p->viType != DIS_INVALID; p++) {
+		if (p->viAppleMode >= APPLE_1_BIT && p->viAppleMode <= APPLE_32_BIT) {
+			mask |= 1u << (p->viAppleMode - APPLE_1_BIT);
+		}
 	}
-	return max;
+	return mask;
+}
+
+uint32 video_abs_depth_from_rel(uint16 rel)
+{
+	int target = (int)rel - (int)firstVidMode;
+	uint32 mask = video_depth_mask();
+	for (int i = 0, n = 0; i < 6; i++) {
+		if ((mask & (1u << i)) && n++ == target) {
+			return (uint32)(APPLE_1_BIT + i);
+		}
+	}
+	return 0;
+}
+
+uint16 video_rel_depth_from_abs(uint32 abs)
+{
+	uint32 mask = video_depth_mask();
+	for (int i = 0, n = 0; i < 6; i++) {
+		if (mask & (1u << i)) {
+			if ((uint32)(APPLE_1_BIT + i) == abs) {
+				return (uint16)(firstVidMode + n);
+			}
+			n++;
+		}
+	}
+	return (uint16)abs;	// unknown: report unchanged
+}
+
+static uint16 video_rel_max_depth_mode(void)
+{
+	uint32 mask = video_depth_mask();
+	int n = 0;
+	for (int i = 0; i < 6; i++) {
+		if (mask & (1u << i)) {
+			n++;
+		}
+	}
+	return (uint16)(firstVidMode + (n > 0 ? n - 1 : 0));
 }
 
 // Get X/Y size of specified resolution
@@ -664,15 +702,16 @@ static int16 VideoStatus(uint32 pb, VidLocals *csSave)
 	uint32 param = ReadMacInt32(pb + csParam);
 	switch (code) {
 
-		case cscGetMode:							// GetMode
+		case cscGetMode: {							// GetMode
 			D(bug("GetMode\n"));
 			WriteMacInt32(param + csBaseAddr, csSave->saveBaseAddr);
-			WriteMacInt16(param + csMode, csSave->saveMode);
+			WriteMacInt16(param + csMode, video_rel_depth_from_abs(csSave->saveMode));
 			WriteMacInt16(param + csPage, csSave->savePage);
 			D(bug("return: mode:%04x page:%04x ", ReadMacInt16(param + csMode),
 				ReadMacInt16(param + csPage)));
 			D(bug("base address %08lx\n", ReadMacInt32(param + csBaseAddr)));
 			return noErr;
+		}
 
 		case cscGetEntries: {						// GetEntries
 			D(bug("GetEntries\n"));	
@@ -744,9 +783,9 @@ static int16 VideoStatus(uint32 pb, VidLocals *csSave)
 			D(bug("GetDefaultMode\n"));
 			return statusErr;
 
-		case cscGetCurMode:							// GetCurMode
+		case cscGetCurMode: {						// GetCurMode
 			D(bug("GetCurMode\n"));
-			WriteMacInt16(param + csMode, csSave->saveMode);
+			WriteMacInt16(param + csMode, video_rel_depth_from_abs(csSave->saveMode));
 			WriteMacInt32(param + csData, csSave->saveData);
 			WriteMacInt16(param + csPage, csSave->savePage);
 			WriteMacInt32(param + csBaseAddr, csSave->saveBaseAddr);
@@ -755,6 +794,7 @@ static int16 VideoStatus(uint32 pb, VidLocals *csSave)
 				ReadMacInt32(param + csData), ReadMacInt16(param + csPage)));
 			D(bug("base address %08lx\n", ReadMacInt32(param + csBaseAddr)));
 			return noErr;
+		}
 
 		case cscGetConnection:						// GetConnection
 			D(bug("GetConnection\n"));
@@ -795,14 +835,29 @@ static int16 VideoStatus(uint32 pb, VidLocals *csSave)
 						work_id++;
 						if (work_id > APPLE_ID_MAX) {
 							WriteMacInt32(param + csRIDisplayModeID, kDisplayModeIDNoMoreResolutions);
+							WriteMacInt16(param + csResolutionFlags, 0);
+							WriteMacInt32(param + csResolutionFlags + 2, 0);	// csReserved
 							return noErr;
 						}
 					}
 					break;
 			}
 			WriteMacInt32(param + csRIDisplayModeID, work_id);
-			WriteMacInt16(param + csMaxDepthMode, max_depth(work_id));
+			// csMaxDepthMode is a RELATIVE depth mode (kDepthModeN).
+			WriteMacInt16(param + csMaxDepthMode, video_rel_max_depth_mode());
+			// Zero csResolutionFlags + csReserved: the guest Display Manager
+			// copies the whole VDResolutionInfoRec into its mode-list
+			// entries, and stale guest RAM here (e.g. a stray
+			// kResolutionHasMultipleDepthSizes bit) changes the entry layout
+			// apps parse.
+			WriteMacInt16(param + csResolutionFlags, 0);
+			WriteMacInt32(param + csResolutionFlags + 2, 0);	// csReserved
 			switch (work_id) {
+				case APPLE_512x384:
+					WriteMacInt32(param + csHorizontalPixels, 512);
+					WriteMacInt32(param + csVerticalLines, 384);
+					WriteMacInt32(param + csRefreshRate, 60<<16);
+					break;
 				case APPLE_640x480:
 					WriteMacInt32(param + csHorizontalPixels, 640);
 					WriteMacInt32(param + csVerticalLines, 480);
@@ -860,15 +915,30 @@ static int16 VideoStatus(uint32 pb, VidLocals *csSave)
 			return noErr;
 		}
 
-		case cscGetVideoParameters:					// GetVideoParameters
+		case cscGetVideoParameters: {				// GetVideoParameters
 			D(bug("GetVideoParameters ID:%08lx Depth:%04x\n",
 				ReadMacInt32(param + csDisplayModeID),
 				ReadMacInt16(param + csDepthMode)));
 
+			uint32 requested_id = ReadMacInt32(param + csDisplayModeID);
+			uint16 requested_mode = ReadMacInt16(param + csDepthMode);
+
+			// csDepthMode is a RELATIVE kDepthModeN selector; translate
+			// STRICTLY (no absolute fallback) so the Display Manager's
+			// probe loop terminates after exactly the supported depth
+			// count - dual-accepting absolute values here made every
+			// depth answer twice (once relative, once absolute) and
+			// doubled each resolution's depth records.
+			uint32 abs = video_abs_depth_from_rel(requested_mode);
+			if (abs == 0) {
+				return paramErr;
+			}
+			requested_mode = (uint16)abs;
+
 			// find right video mode						
 			for (int i=0; VModes[i].viType!=DIS_INVALID; i++) {
-				if ((ReadMacInt16(param + csDepthMode) == VModes[i].viAppleMode) &&
-					(ReadMacInt32(param + csDisplayModeID) == VModes[i].viAppleID)) {
+				if ((requested_mode == VModes[i].viAppleMode) &&
+					(requested_id == VModes[i].viAppleID)) {
 					uint32 vpb = ReadMacInt32(param + csVPBlockPtr);
 					WriteMacInt32(vpb + vpBaseOffset, 0);
 					WriteMacInt16(vpb + vpRowBytes, VModes[i].viRowBytes);
@@ -927,57 +997,41 @@ static int16 VideoStatus(uint32 pb, VidLocals *csSave)
 							break;
 					}
 					WriteMacInt32(param + csPageCount, 1);
+					// Zero csReserved (packed 68k layout: csDeviceType@14 is
+					// 4 bytes, csReserved@18) - same stale-guest-RAM hazard
+					// as csResolutionFlags in cscGetNextResolution.
+					WriteMacInt32(param + csDeviceType + 4, 0);	// csReserved
 					return noErr;
 				}
 			}
 			return paramErr;
+		}
 
 		case cscGetModeTiming:
 			D(bug("GetModeTiming mode %08lx\n", ReadMacInt32(param + csTimingMode)));
+			WriteMacInt32(param + csTimingReserved, 0);
 			WriteMacInt32(param + csTimingFormat, kDeclROMtables);
 			WriteMacInt32(param + csTimingFlags, (1<<kModeValid)|(1<<kModeSafe)|(1<<kShowModeNow));		// Mode valid, safe, default and shown in Monitors panel
 			for (int i=0; VModes[i].viType!=DIS_INVALID; i++) {
 				if (ReadMacInt32(param + csTimingMode) == VModes[i].viAppleID) {
 					uint32 timing = timingUnknown;
-					uint32 flags = (1<<kModeValid) | (1<<kShowModeNow);
-					switch (VModes[i].viAppleID) {
-						case APPLE_640x480:
-							timing = timingVESA_640x480_75hz;
-							flags |= (1<<kModeSafe);
-							break;
-						case APPLE_W_640x480:
-							timing = timingVESA_640x480_60hz;
-							flags |= (1<<kModeSafe);
-							break;
-						case APPLE_800x600:
-							timing = timingVESA_800x600_75hz;
-							flags |= (1<<kModeSafe);
-							break;
-						case APPLE_W_800x600:
-							timing = timingVESA_800x600_60hz;
-							flags |= (1<<kModeSafe);
-							break;
-						case APPLE_1024x768:
-							timing = timingVESA_1024x768_75hz;
-							break;
-						case APPLE_1152x768:
-							timing = timingApple_1152x870_75hz; // FIXME
-							break;
-						case APPLE_1152x900:
-							timing = timingApple_1152x870_75hz;
-							break;
-						case APPLE_1280x1024:
-							timing = timingVESA_1280x960_75hz;
-							break;
-						case APPLE_1600x1200:
-							timing = timingVESA_1600x1200_75hz;
-							break;
-						default:
-							timing = timingUnknown;
-							break;
+					// Key timing off actual pixel size rather than sequential viAppleID.
+					const uint32 tw = VModes[i].viXsize;
+					const uint32 th = VModes[i].viYsize;
+					if (tw == 640 && th == 480) {
+						timing = timingVESA_640x480_60hz;
+					} else if (tw == 800 && th == 600) {
+						timing = timingVESA_800x600_60hz;
+					} else if (tw == 1024 && th == 768) {
+						timing = timingVESA_1024x768_75hz;
+					} else if (tw == 1152 && (th == 768 || th == 870 || th == 900)) {
+						timing = timingApple_1152x870_75hz;
+					} else if (tw == 1280 && (th == 960 || th == 1024)) {
+						timing = timingVESA_1280x960_75hz;
+					} else if (tw == 1600 && th == 1200) {
+						timing = timingVESA_1600x1200_75hz;
 					}
 					WriteMacInt32(param + csTimingData, timing);
-					WriteMacInt32(param + csTimingFlags, flags);
 					return noErr;
 				}
 			}

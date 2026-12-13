@@ -39,6 +39,9 @@
 #include "serial.h"
 #include "ether.h"
 #include "timer.h"
+#ifdef ENABLE_GFXACCEL
+#include "rave_engine.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -645,7 +648,8 @@ uint32 sheepshaver_cpu::execute_macos_code(uint32 tvect, int nargs, uint32 const
 	uint32 toc = ReadMacInt32(tvect + 4);		// Get TOC pointer
 
 	// Save PowerPC registers
-	uint32 regs[8];
+	assert(nargs >= 0 && nargs <= 8);
+	uint32 regs[9];
 	regs[0] = gpr(2);
 	for (int i = 0; i < nargs; i++)
 		regs[i + 1] = gpr(i + 3);
@@ -1171,6 +1175,19 @@ void sheepshaver_cpu::execute_native_op(uint32 selector)
 	case NATIVE_NAMED_CHECK_LOAD_INVOC:
 		named_check_load_invoc(gpr(3), gpr(4), gpr(5));
 		break;
+	case NATIVE_RAVE_DISPATCH: {
+#ifndef ENABLE_GFXACCEL
+		gpr(3) = (uint32)-1;
+#else
+		uint32 saved_lr = lr(), saved_ctr = ctr(), saved_sp = gpr(1), saved_r2 = gpr(2);
+		uint32 args[6] = { gpr(3), gpr(4), gpr(5), gpr(6), gpr(7), gpr(8) };
+		double f1 = fpr(1);
+		gpr(3) = RaveDispatchNative(args, &f1);
+		fpr(1) = f1;
+		lr() = saved_lr; ctr() = saved_ctr; gpr(1) = saved_sp; gpr(2) = saved_r2;
+#endif
+		break;
+	}
 	default:
 		printf("FATAL: NATIVE_OP called with bogus selector %d\n", selector);
 		QuitEmulator();
