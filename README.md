@@ -1,3 +1,14 @@
+### About This Fork
+
+This fork is based on [kanjitalk755/macemu](https://github.com/kanjitalk755/macemu) and adds:
+
+- **Dear ImGui preferences editor (`--enable-imgui`):** Cross-platform SDL2/SDL3 preferences UI replacing the legacy GTK and macOS SheepShaver prefs editors.
+- **Cross-platform VM bundles (`.sheepvm` / `.b2vm`):** Portable self-contained VM folders across macOS, Linux, and Windows.
+- **SheepShaver 3D acceleration (`gfxaccel`):** OpenGL compositor and RAVE 3D backend on SDL2, toggleable from the ImGui preferences editor.
+- **ExtFS Mac OS 9 hardening:** `O(1)` CNID hash table, tombstoned CNIDs, case-insensitive / DBCS-safe `name_encoding` resolution, File Manager/FCB/WD fixes, and native `<sys/xattr.h>` FinderInfo hygiene on macOS.
+- **Windows improvements:** Unicode (`CF_UNICODETEXT`) clipboard sync using the Mac OS system script (fixing Japanese/non-Roman text corruption) and 64-bit `posix_emu` (`_tstat64`/`_fstat64`/`_lseeki64`) for `>= 2 GB` files.
+- **Reliability, cleanup, and CI:** `ether_unix` / VDE and SLiRP fixes, compiler-warning cleanups, removal of dead legacy backends/ifdefs, and GitHub Actions CI for Linux, Windows (MSYS2), and macOS (`arm64` + `x86_64`).
+
 #### BasiliskII
 ```
 macOS     x86_64 JIT / arm64 non-JIT
@@ -103,6 +114,18 @@ $ cd src/Windows
 $ ../Unix/autogen.sh
 $ make
 ```
+### Addressing Modes
+
+Both emulators select their memory addressing mode at compile time (`--enable-addressing=direct|real|banks`):
+
+| Mode | Supported by | How it works | When it's used |
+|---|---|---|---|
+| **`direct`** (`DIRECT_ADDRESSING`) | Basilisk II, SheepShaver | Reserves one contiguous host memory block (`RAM + ROM + framebuffer`); translates `host = MEMBaseDiff + mac`. Supports JIT. | **Default on all modern builds** (macOS `arm64`/`x86_64`, Windows, 64-bit Linux). Requires 32-bit clean ROMs (`ROM_VERSION_32`). |
+| **`real`** (`REAL_ADDRESSING`) | Basilisk II, SheepShaver | Maps guest RAM directly at host address `0x00000000` (`host == mac`). | Required for **native-PPC SheepShaver** (`EMULATED_PPC=no`) on PowerPC Mac OS X (e.g. OS X 10.5 Leopard) and PowerPC Linux; also used on legacy 32-bit OSes. Blocked on 64-bit hosts, modern macOS/Windows, and Linux unless `vm.mmap_min_addr=0` (use `--enable-addressing=direct` on 64-bit Linux). |
+| **`banks`** (virtual) | Basilisk II only | 64 KB bank lookup table (`mem_banks[addr >> 16]`) with per-bank read/write handlers. Interpreter-only (no JIT). | Portable fallback and the **only mode supporting 24-bit Classic/SE ROMs** (`ROM_VERSION_CLASSIC` / System 6) by mirroring the 16 MB address space across upper-byte flag bits. |
+
+See [BasiliskII/TECH](BasiliskII/TECH) for additional low-level memory layout details.
+
 ### Recommended key bindings for gnome
 https://github.com/kanjitalk755/macemu/blob/master/SheepShaver/doc/Linux/gnome_keybindings.txt
 
