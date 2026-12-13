@@ -64,7 +64,26 @@ static inline bool gfxaccel_sdl_resize_window(SDL_Window *win, Uint32 old_flags,
 		SDL_SetWindowFullscreen(win, new_flags & SDL_WINDOW_FULLSCREEN_DESKTOP);
 	}
 	if (!(new_flags & SDL_WINDOW_FULLSCREEN_DESKTOP)) {
+		int old_w = 0, old_h = 0;
+		int old_x = 0, old_y = 0;
+		SDL_GetWindowSize(win, &old_w, &old_h);
+		SDL_GetWindowPosition(win, &old_x, &old_y);
 		SDL_SetWindowSize(win, new_w, new_h);
+		if (!(old_flags & SDL_WINDOW_FULLSCREEN) && (old_w != new_w || old_h != new_h)) {
+			int new_x = old_x + (old_w - new_w) / 2;
+			int new_y = old_y + (old_h - new_h) / 2;
+			SDL_Rect usable;
+			int disp = SDL_GetWindowDisplayIndex(win);
+			if (disp >= 0 && SDL_GetDisplayUsableBounds(disp, &usable) == 0) {
+				int top_border = 0;
+				SDL_GetWindowBordersSize(win, &top_border, NULL, NULL, NULL);
+				int min_y = usable.y + top_border;
+				if (new_y < min_y) {
+					new_y = min_y;
+				}
+			}
+			SDL_SetWindowPosition(win, new_x, new_y);
+		}
 	}
 	return true;
 }
