@@ -2,7 +2,7 @@
 
 This fork is based on [kanjitalk755/macemu](https://github.com/kanjitalk755/macemu) and adds:
 
-- **Dear ImGui preferences editor (`--enable-imgui`):** Cross-platform SDL2/SDL3 preferences UI replacing the legacy GTK and macOS SheepShaver prefs editors.
+- **Dear ImGui preferences editor:** Cross-platform SDL2/SDL3 preferences UI (enabled by default; `--disable-imgui` to omit) replacing the legacy GTK and macOS SheepShaver prefs editors.
 - **Cross-platform VM bundles (`.sheepvm` / `.b2vm`):** Portable self-contained VM folders across macOS, Linux, and Windows.
 - **SheepShaver 3D acceleration (`gfxaccel`):** OpenGL compositor and RAVE 3D backend on SDL2, toggleable from the ImGui preferences editor.
 - **ExtFS Mac OS 9 hardening:** `O(1)` CNID hash table, tombstoned CNIDs, case-insensitive / DBCS-safe `name_encoding` resolution, File Manager/FCB/WD fixes, and native `<sys/xattr.h>` FinderInfo hygiene on macOS.
@@ -27,7 +27,9 @@ These builds need to be installed SDL2.0.14+ framework/library.
 https://www.libsdl.org
 #### BasiliskII
 ##### macOS
-preparation:
+preparation (arm64 / universal builds need GMP and MPFR):
+
+The easiest way on Apple Silicon is via Homebrew (`brew install gmp mpfr`), or build static libraries from source:
 
 Download gmp-6.2.1.tar.xz from https://gmplib.org.
 ```
@@ -66,21 +68,25 @@ $ xcodebuild build -project BasiliskII.xcodeproj -configuration Release
 ```
 
 ##### Linux
-preparation (arm64 only): Install GMP and MPFR.
+preparation: Install `autoconf`, `automake`, `pkg-config`, and `libsdl2-dev` (plus `libgmp-dev` and `libmpfr-dev` on arm64).
 ```
 $ cd macemu/BasiliskII/src/Unix
 $ ./autogen.sh
 $ make
 ```
 ##### MinGW32/MSYS2
-preparation:
+preparation (from a `mingw32.exe` prompt):
 ```
-$ pacman -S base-devel mingw-w64-i686-toolchain autoconf automake mingw-w64-i686-SDL2
+$ pacman -S base-devel mingw-w64-i686-toolchain autoconf automake
 ```
-note: MinGW32 dropped GTK2 package.
-See msys2/MINGW-packages#24490
+Install the official MinGW SDL2 development tarball into `/mingw32/`:
+```
+$ curl -fsSL -o SDL2-mingw.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-2.30.11/SDL2-devel-2.30.11-mingw.tar.gz
+$ tar xf SDL2-mingw.tar.gz
+$ cp -r SDL2-2.30.11/i686-w64-mingw32/* /mingw32/
+```
 
-build (from a mingw32.exe prompt):
+build:
 ```
 $ cd macemu/BasiliskII/src/Windows
 $ ../Unix/autogen.sh
@@ -96,7 +102,9 @@ $ xcodebuild build -project SheepShaver_Xcode8.xcodeproj -configuration Release
 
 ##### Linux
 ```
-$ cd macemu/SheepShaver/src/Unix
+$ cd macemu/SheepShaver
+$ make links
+$ cd src/Unix
 $ ./autogen.sh
 $ make
 ```
@@ -104,9 +112,9 @@ For Raspberry Pi:
 https://github.com/vaccinemedia/macemu
 
 ##### MinGW32/MSYS2
-preparation: same as BasiliskII  
-  
-build (from a mingw32.exe prompt):
+preparation: same as BasiliskII
+
+build (from a `mingw32.exe` prompt):
 ```
 $ cd macemu/SheepShaver
 $ make links
@@ -127,6 +135,4 @@ Both emulators select their memory addressing mode at compile time (`--enable-ad
 See [BasiliskII/TECH](BasiliskII/TECH) for additional low-level memory layout details.
 
 ### Recommended key bindings for gnome
-https://github.com/kanjitalk755/macemu/blob/master/SheepShaver/doc/Linux/gnome_keybindings.txt
-
-(from https://github.com/kanjitalk755/macemu/issues/59)
+See [SheepShaver/doc/Linux/gnome_keybindings.txt](SheepShaver/doc/Linux/gnome_keybindings.txt) (from https://github.com/kanjitalk755/macemu/issues/59).
