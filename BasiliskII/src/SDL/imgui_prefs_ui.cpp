@@ -395,6 +395,7 @@ void PrefsDocument::PopulateDefaults(VmArch arch)
 		SetInt("ramsize", 256 * 1024 * 1024);
 		SetInt("frameskip", 0);
 		SetBool("gfxaccel", true);
+		SetBool("raveaccel", true);
 		SetBool("nonet", false);
 		SetBool("ignoreillegal", true);
 		SetBool("jit", true);
@@ -1895,6 +1896,7 @@ void ImGuiPrefsPanel::DrawGraphicsSoundTab(const DrawContext &ctx)
 
 	if (ctx.arch == VmArch::PPC) {
 		PrefCheckbox(doc, "Enable QuickDraw Acceleration", "gfxaccel", true);
+		PrefCheckbox(doc, "Enable RAVE 3D Acceleration", "raveaccel", true);
 		PrefCheckbox(doc, "Hardware Mouse Cursor", "hardcursor", false);
 	}
 
