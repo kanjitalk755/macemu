@@ -1,7 +1,7 @@
 /*
  *  imgui_prefs_ui.h - Shared Dear ImGui Preferences UI for Basilisk II & SheepShaver
  *
- *  Powers both the in-core PrefsEditor() and the standalone Unified VM Launcher.
+ *  Powers both the in-core PrefsEditor() and the embedded Unified VM Launcher (--launcher).
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -77,11 +77,9 @@ public:
 	bool LoadFromFile(const std::string &path);
 	bool SaveToFile(const std::string &path) const;
 
-#ifndef MACEMU_LAUNCHER_STANDALONE
 	// Bindings to macemu's global PrefsFind*/PrefsReplace*/SavePrefs API
 	void LoadFromGlobalPrefs(VmArch arch);
 	void CommitToGlobalPrefs(VmArch arch) const;
-#endif
 
 	bool HasKey(const std::string &key) const;
 	std::string GetString(const std::string &key, const std::string &def = "") const;
@@ -122,6 +120,7 @@ struct PrefsPanelCallbacks {
 	std::function<void()> on_toggle_theme;
 	bool is_dark_theme = true;
 	bool read_only = false;
+	bool is_launcher = false;
 };
 
 class ImGuiPrefsPanel {

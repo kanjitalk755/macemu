@@ -43,6 +43,9 @@ typedef std::basic_string<TCHAR> tstring;
 #include "prefs.h"
 #include "prefs_editor.h"
 #include "vm_bundle.h"
+#ifdef ENABLE_IMGUI
+#include "launcher_app.h"
+#endif
 #include "macos_util.h"
 #include "user_strings.h"
 #include "version.h"
@@ -219,7 +222,11 @@ static void usage(const char *prg_name)
 		"  --config FILE\n    read/write configuration from/to FILE\n"
 		"  --display STRING\n    X display to use\n"
 		"  --break ADDRESS\n    set ROM breakpoint\n"
-		"  --rominfo\n    dump ROM information\n", prg_name
+		"  --rominfo\n    dump ROM information\n"
+#ifdef ENABLE_IMGUI
+		"  --launcher\n    open the unified VM launcher\n"
+#endif
+		, prg_name
 	);
 	LoadPrefs(NULL); // read the prefs file so PrefsPrintUsage() will print the correct default values
 	PrefsPrintUsage();
@@ -229,6 +236,11 @@ static void usage(const char *prg_name)
 
 int main(int argc, char **argv)
 {
+#ifdef ENABLE_IMGUI
+	if (HasLauncherFlag(argc, argv)) {
+		return RunMacEmuLauncher(argc, argv);
+	}
+#endif
 	char str[256];
 	const char *vmdir = NULL;
 	bool cd_boot = false;

@@ -18,6 +18,7 @@
 
 #include "imgui_prefs_ui.h"
 #include "imgui_file_dialog.h"
+#include "vm_process.h"
 
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
@@ -30,13 +31,10 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include <shellapi.h>
 #endif
 
-#ifndef MACEMU_LAUNCHER_STANDALONE
 #include "sysdeps.h"
 #include "prefs.h"
-#endif
 
 #include <algorithm>
 #include <cctype>
@@ -46,15 +44,6 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
-
-#if defined(__APPLE__)
-#include <spawn.h>
-#include <sys/wait.h>
-extern char **environ;
-#elif !defined(_WIN32)
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 namespace fs = std::filesystem;
 
@@ -294,38 +283,7 @@ static void RevealInFileManager(const std::string &path)
 	fs::path p = Utf8ToPath(path);
 	fs::path abs = fs::absolute(p, ec);
 	fs::path target_path = (!ec && !abs.empty()) ? abs : p;
-
-#ifdef __APPLE__
-	std::string target = target_path.u8string();
-	pid_t pid = 0;
-	char arg0[] = "open";
-	char arg1[] = "-R";
-	char *argv[] = {arg0, arg1, &target[0], nullptr};
-	if (posix_spawn(&pid, "/usr/bin/open", nullptr, nullptr, argv, environ) == 0) {
-		waitpid(pid, nullptr, 0);
-	}
-#elif defined(_WIN32)
-	std::wstring native = target_path.make_preferred().wstring();
-	std::wstring params = L"/select,\"" + native + L"\"";
-	ShellExecuteW(nullptr, L"open", L"explorer.exe", params.c_str(), nullptr, SW_SHOWNORMAL);
-#else
-	std::string dir = fs::is_directory(target_path, ec)
-		? target_path.u8string()
-		: target_path.parent_path().u8string();
-	if (dir.empty()) {
-		dir = ".";
-	}
-	pid_t pid = fork();
-	if (pid == 0) {
-		if (fork() == 0) {
-			execlp("xdg-open", "xdg-open", dir.c_str(), static_cast<char *>(nullptr));
-			_exit(127);
-		}
-		_exit(0);
-	} else if (pid > 0) {
-		waitpid(pid, nullptr, 0);
-	}
-#endif
+	PlatformRevealInFileManager(target_path.u8string());
 }
 
 static constexpr int kCdromBootDriver = -62;
@@ -464,7 +422,6 @@ bool PrefsDocument::SaveToFile(const std::string &path) const
 	return f.good();
 }
 
-#ifndef MACEMU_LAUNCHER_STANDALONE
 static void LoadDescList(PrefsDocument &doc, const prefs_desc *list)
 {
 	while (list && list->type != TYPE_END) {
@@ -552,7 +509,6 @@ void PrefsDocument::CommitToGlobalPrefs(VmArch /*arch*/) const
 	CommitDescList(*this, common_prefs_items);
 	CommitDescList(*this, platform_prefs_items);
 }
-#endif // !MACEMU_LAUNCHER_STANDALONE
 
 const PrefsDocument::Entry *PrefsDocument::FindEntry(const std::string &key) const
 {
@@ -2005,7 +1961,9 @@ void ImGuiPrefsPanel::DrawKeyboardMouseTab(const DrawContext &ctx)
 	hk_changed |= ImGui::Checkbox("Super / Cmd##hk", &hk_cmd);
 	if (hk_changed) {
 		int mask = (hk_ctrl ? 1 : 0) | (hk_alt ? 2 : 0) | (hk_cmd ? 4 : 0);
-		if (mask == 0) mask = 1; // prevent clearing all modifiers
+		if (mask == 0) {
+			mask = 1; // prevent clearing all modifiers
+		}
 		doc.SetInt("hotkey", mask == 1 ? 0 : mask);
 	}
 
@@ -2130,9 +2088,11 @@ void ImGuiPrefsPanel::DrawMemoryCpuRomTab(const DrawContext &ctx)
 
 	SectionHeader("JIT Compiler");
 
-#if !defined(MACEMU_LAUNCHER_STANDALONE) && !USE_JIT
-	const bool jit_supported = false;
-	ImGui::TextDisabled("JIT compiler is not available in this build.");
+#if !USE_JIT
+	const bool jit_supported = ctx.callbacks.is_launcher;
+	if (!jit_supported) {
+		ImGui::TextDisabled("JIT compiler is not available in this build.");
+	}
 #else
 	const bool jit_supported = true;
 #endif
@@ -2267,13 +2227,14 @@ void ImGuiPrefsPanel::DrawJitMiscTab(const DrawContext &ctx)
 		}, ctx.can_mutate);
 	}
 
-#if defined(_WIN32) || defined(MACEMU_LAUNCHER_STANDALONE)
-#ifdef _WIN32
+#if defined(_WIN32)
 	const ImGuiTreeNodeFlags win_flags = ImGuiTreeNodeFlags_DefaultOpen;
+	const bool show_win_opts = true;
 #else
 	const ImGuiTreeNodeFlags win_flags = 0;
+	const bool show_win_opts = ctx.callbacks.is_launcher;
 #endif
-	if (ImGui::CollapsingHeader("Windows-Specific Options", win_flags)) {
+	if (show_win_opts && ImGui::CollapsingHeader("Windows-Specific Options", win_flags)) {
 		bool win_extfs = PrefCheckbox(doc, "Enable Host Drive Sharing (enableextfs)", "enableextfs");
 		ImGui::BeginDisabled(!win_extfs);
 #ifdef _WIN32
@@ -2330,7 +2291,6 @@ void ImGuiPrefsPanel::DrawJitMiscTab(const DrawContext &ctx)
 		PrefStringInput(doc, "Serial A Output File (portfile0)", "portfile0", 260.0f);
 		PrefStringInput(doc, "Serial B Output File (portfile1)", "portfile1", 260.0f);
 	}
-#endif
 
 	if (ctx.callbacks.on_zap_pram) {
 		ImGui::Spacing();

@@ -100,6 +100,9 @@
 #include "prefs.h"
 #include "prefs_editor.h"
 #include "vm_bundle.h"
+#ifdef ENABLE_IMGUI
+#include "launcher_app.h"
+#endif
 #include "cpu_emulation.h"
 #include "emul_op.h"
 #include "xlowmem.h"
@@ -382,6 +385,9 @@ static void usage(const char *prg_name)
 	printf("Usage: %s [OPTION...]\n", prg_name);
 	printf("\nUnix options:\n");
 	printf("  --display STRING\n    X display to use\n");
+#ifdef ENABLE_IMGUI
+	printf("  --launcher\n    open the unified VM launcher\n");
+#endif
 	PrefsPrintUsage();
 	printf("\nBuild Date: %s\n", __DATE__);
 	exit(0);
@@ -753,6 +759,11 @@ static bool init_sdl()
 
 int main(int argc, char **argv)
 {
+#ifdef ENABLE_IMGUI
+	if (HasLauncherFlag(argc, argv)) {
+		return RunMacEmuLauncher(argc, argv);
+	}
+#endif
 	char str[256];
 	bool memory_mapped_from_zero, ram_rom_areas_contiguous;
 	const char *vmdir = NULL;

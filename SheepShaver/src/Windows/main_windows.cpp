@@ -45,6 +45,9 @@
 #include "sigsegv.h"
 #include "util_windows.h"
 #include "vm_bundle.h"
+#ifdef ENABLE_IMGUI
+#include "launcher_app.h"
+#endif
 //#include "kernel_windows.h"
 
 #define DEBUG 0
@@ -165,6 +168,9 @@ static void usage(const char *prg_name)
 	printf("Usage: %s [OPTION...]\n", prg_name);
 	printf("\nUnix options:\n");
 	printf("  --display STRING\n    X display to use\n");
+#ifdef ENABLE_IMGUI
+	printf("  --launcher\n    open the unified VM launcher\n");
+#endif
 	PrefsPrintUsage();
 	printf("\nBuild Date: %s\n", __DATE__);
 	exit(0);
@@ -172,6 +178,11 @@ static void usage(const char *prg_name)
 
 int main(int argc, char **argv)
 {
+#ifdef ENABLE_IMGUI
+	if (HasLauncherFlag(argc, argv)) {
+		return RunMacEmuLauncher(argc, argv);
+	}
+#endif
 	char str[256];
 	const char *vmdir = NULL;
 	int16 i16;
