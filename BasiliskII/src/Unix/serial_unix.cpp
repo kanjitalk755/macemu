@@ -28,6 +28,8 @@
 
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <semaphore.h>
 #include <termios.h>
@@ -90,6 +92,7 @@ public:
 		device_name = dev;
 		protocol = serial;
 		fd = -1;
+		wake_pipe[0] = wake_pipe[1] = -1;
 		pid = 0;
 		input_thread_active = output_thread_active = false;
 
@@ -98,24 +101,7 @@ public:
 
 	virtual ~XSERDPort()
 	{
-		if (input_thread_active) {
-			input_thread_cancel = true;
-#ifdef HAVE_PTHREAD_CANCEL
-			pthread_cancel(input_thread);
-#endif
-			pthread_join(input_thread, NULL);
-			sem_destroy(&input_signal);
-			input_thread_active = false;
-		}
-		if (output_thread_active) {
-			output_thread_cancel = true;
-#ifdef HAVE_PTHREAD_CANCEL
-			pthread_cancel(output_thread);
-#endif
-			pthread_join(output_thread, NULL);
-			sem_destroy(&output_signal);
-			output_thread_active = false;
-		}
+		close();
 	}
 
 	virtual int16 open(uint16 config);
@@ -129,6 +115,9 @@ private:
 	bool open_pty(void);
 	bool configure(uint16 config);
 	void set_handshake(uint32 s, bool with_dtr);
+	void wake_workers(void);
+	void drain_wake_pipe(void);
+	bool wait_for_io(short events);
 	static void *input_func(void *arg);
 	static void *output_func(void *arg);
 
@@ -136,10 +125,11 @@ private:
 	enum {serial, parallel, pty, midi}
 		protocol;						// Type of device
 	int fd;								// FD of device
+	int wake_pipe[2];					// Self-pipe to wake blocked I/O workers
 	pid_t pid;							// PID of child process
 
-	bool io_killed;						// Flag: KillIO called, I/O threads must not call deferred tasks
-	bool quitting;						// Flag: Quit threads
+	volatile bool io_killed;			// Flag: KillIO called, I/O threads must not call deferred tasks
+	volatile bool quitting;				// Flag: Quit threads
 
 	pthread_attr_t thread_attr;			// Input/output thread attributes
 
@@ -239,6 +229,21 @@ int16 XSERDPort::open(uint16 config)
 	}
 	configure(config);
 
+	// Use non-blocking I/O with poll() so KillIO/close() can wake blocked workers
+	{
+		int flags = fcntl(fd, F_GETFL, 0);
+		if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
+			goto open_error;
+	}
+	if (pipe(wake_pipe) < 0)
+		goto open_error;
+	for (int i = 0; i < 2; i++) {
+		int flags = fcntl(wake_pipe[i], F_GETFL, 0);
+		if (flags >= 0)
+			fcntl(wake_pipe[i], F_SETFL, flags | O_NONBLOCK);
+		fcntl(wake_pipe[i], F_SETFD, FD_CLOEXEC);
+	}
+
 	// Start input/output threads
 	input_thread_cancel = false;
 	output_thread_cancel = false;
@@ -271,7 +276,13 @@ open_error:
 		sem_destroy(&output_signal);
 		output_thread_active = false;
 	}
-	if (fd > 0) {
+	for (int i = 0; i < 2; i++) {
+		if (wake_pipe[i] >= 0) {
+			::close(wake_pipe[i]);
+			wake_pipe[i] = -1;
+		}
+	}
+	if (fd >= 0) {
 		::close(fd);
 		fd = -1;
 	}
@@ -322,8 +333,22 @@ int16 XSERDPort::control(uint32 pb, uint32 dce, uint16 code)
 			io_killed = true;
 			if (protocol == serial)
 				tcflush(fd, TCIOFLUSH);
-			while (read_pending || write_pending)
-				usleep(10000);
+			wake_workers();
+			while (read_pending || write_pending) {
+				if (read_pending && read_done) {
+					WriteMacInt16(input_pb + ioResult, uint16(abortErr));
+					WriteMacInt32(input_pb + ioActCount, 0);
+					read_pending = read_done = false;
+				}
+				if (write_pending && write_done) {
+					WriteMacInt16(output_pb + ioResult, uint16(abortErr));
+					WriteMacInt32(output_pb + ioActCount, 0);
+					write_pending = write_done = false;
+				}
+				if (read_pending || write_pending)
+					usleep(10000);
+			}
+			drain_wake_pipe();
 			io_killed = false;
 			return noErr;
 
@@ -530,23 +555,31 @@ int16 XSERDPort::status(uint32 pb, uint32 dce, uint16 code)
 int16 XSERDPort::close()
 {
 	// Kill threads
-	if (input_thread_active) {
+	if (input_thread_active || output_thread_active) {
 		quitting = true;
+		wake_workers();
+	}
+	if (input_thread_active) {
 		sem_post(&input_signal);
 		pthread_join(input_thread, NULL);
 		input_thread_active = false;
 		sem_destroy(&input_signal);
 	}
 	if (output_thread_active) {
-		quitting = true;
 		sem_post(&output_signal);
 		pthread_join(output_thread, NULL);
 		output_thread_active = false;
 		sem_destroy(&output_signal);
 	}
 
-	// Close port
-	if (fd > 0)
+	// Close wakeup pipe and port
+	for (int i = 0; i < 2; i++) {
+		if (wake_pipe[i] >= 0) {
+			::close(wake_pipe[i]);
+			wake_pipe[i] = -1;
+		}
+	}
+	if (fd >= 0)
 		::close(fd);
 	fd = -1;
 
@@ -721,6 +754,56 @@ void XSERDPort::set_handshake(uint32 s, bool with_dtr)
 
 
 /*
+ *  Wakeup pipe helpers for interruptible blocking I/O
+ */
+
+void XSERDPort::wake_workers(void)
+{
+	if (wake_pipe[1] >= 0) {
+		char b = 1;
+		ssize_t r;
+		do {
+			r = write(wake_pipe[1], &b, 1);
+		} while (r < 0 && errno == EINTR);
+	}
+}
+
+void XSERDPort::drain_wake_pipe(void)
+{
+	if (wake_pipe[0] >= 0) {
+		char buf[16];
+		while (read(wake_pipe[0], buf, sizeof(buf)) > 0)
+			;
+	}
+}
+
+bool XSERDPort::wait_for_io(short events)
+{
+	while (!io_killed && !quitting) {
+		struct pollfd fds[2];
+		fds[0].fd = fd;
+		fds[0].events = events;
+		fds[0].revents = 0;
+		fds[1].fd = wake_pipe[0];
+		fds[1].events = POLLIN;
+		fds[1].revents = 0;
+
+		int res = poll(fds, 2, -1);
+		if (res < 0) {
+			if (errno == EINTR)
+				continue;
+			return false;
+		}
+		if (fds[1].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL))
+			return false;
+		if (fds[0].revents & (events | POLLERR | POLLHUP | POLLNVAL))
+			return true;
+	}
+	return false;
+}
+
+
+/*
  *  Data input thread
  */
 
@@ -730,7 +813,8 @@ void *XSERDPort::input_func(void *arg)
 	while (!s->input_thread_cancel) {
 
 		// Wait for commands
-		sem_wait(&s->input_signal);
+		while (sem_wait(&s->input_signal) < 0 && errno == EINTR)
+			;
 		if (s->quitting)
 			break;
 
@@ -738,8 +822,28 @@ void *XSERDPort::input_func(void *arg)
 		void *buf = Mac2HostAddr(ReadMacInt32(s->input_pb + ioBuffer));
 		uint32 length = ReadMacInt32(s->input_pb + ioReqCount);
 		D(bug("input_func waiting for %ld bytes of data...\n", length));
-		int32 actual = read(s->fd, buf, length);
+		int32 actual = 0;
+		if (length > 0) {
+			for (;;) {
+				if (s->io_killed || s->quitting)
+					break;
+				actual = (int32)read(s->fd, buf, length);
+				if (actual < 0 && errno == EINTR)
+					continue;
+				if (actual < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+					if (!s->wait_for_io(POLLIN))
+						break;
+					continue;
+				}
+				break;
+			}
+		}
 		D(bug(" %ld bytes received\n", actual));
+
+		if (s->quitting) {
+			s->read_pending = s->read_done = false;
+			break;
+		}
 
 #if MONITOR
 		bug("Receiving serial data:\n");
@@ -789,7 +893,8 @@ void *XSERDPort::output_func(void *arg)
 	while (!s->output_thread_cancel) {
 
 		// Wait for commands
-		sem_wait(&s->output_signal);
+		while (sem_wait(&s->output_signal) < 0 && errno == EINTR)
+			;
 		if (s->quitting)
 			break;
 
@@ -807,8 +912,38 @@ void *XSERDPort::output_func(void *arg)
 		bug("\n");
 #endif
 
-		int32 actual = write(s->fd, buf, length);
+		uint8 *ptr = (uint8 *)buf;
+		uint32 remaining = length;
+		int32 total = 0;
+		int32 actual = 0;
+		while (remaining > 0) {
+			if (s->io_killed || s->quitting)
+				break;
+			actual = (int32)write(s->fd, ptr, remaining);
+			if (actual < 0) {
+				if (errno == EINTR)
+					continue;
+				if (errno == EAGAIN || errno == EWOULDBLOCK) {
+					if (!s->wait_for_io(POLLOUT))
+						break;
+					continue;
+				}
+				break;
+			}
+			if (actual == 0)
+				break;
+			ptr += actual;
+			remaining -= actual;
+			total += actual;
+		}
+		if (actual >= 0)
+			actual = total;
 		D(bug(" %ld bytes transmitted\n", actual));
+
+		if (s->quitting) {
+			s->write_pending = s->write_done = false;
+			break;
+		}
 
 		// KillIO called? Then simply return
 		if (s->io_killed) {
