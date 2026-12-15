@@ -74,6 +74,7 @@ int my_write( int fd, const void *, unsigned int);
 int my_chsize( int fd, unsigned int size );
 int my_locking( int fd, int mode, long nbytes );
 int my_utime( const char *path, struct my_utimbuf * );
+int my_set_file_times( const char *path, time_t crtime, time_t modtime );
 
 extern int my_errno;
 

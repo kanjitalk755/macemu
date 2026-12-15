@@ -479,8 +479,55 @@ static bool set_finfo_to_native(const char *path, const uint8 *finfo, bool is_di
 	return true;
 }
 
+// Set the creation and modification dates, but only those the guest changed:
+// the guest writes back the dates it read, and a local time in the hour
+// repeated at the end of daylight saving time does not convert back exactly.
+struct FileDatesAttrBuf {
+	u_int32_t length;
+	struct timespec crtime;
+	struct timespec modtime;
+} __attribute__((aligned(4), packed));
+
+static void set_dates(const char *path, uint32 cr_date, uint32 mod_date)
+{
+	struct attrlist attrList;
+	memset(&attrList, 0, sizeof(attrList));
+	attrList.bitmapcount = ATTR_BIT_MAP_COUNT;
+	attrList.commonattr  = ATTR_CMN_CRTIME | ATTR_CMN_MODTIME;
+
+	FileDatesAttrBuf cur;
+	if (getattrlist(path, &attrList, &cur, sizeof(cur), 0) < 0)
+		return;
+
+	// Attribute values are packed in bit order: creation before modification
+	struct timespec buf[2];
+	int n = 0;
+	attrList.commonattr = 0;
+	if (cr_date != 0 && TimeToMacTime(cur.crtime.tv_sec) != cr_date) {
+		time_t t = MacTimeToTime(cr_date);
+		if (t != -1) {
+			attrList.commonattr |= ATTR_CMN_CRTIME;
+			buf[n].tv_sec = t;
+			buf[n++].tv_nsec = 0;
+		}
+	}
+	if (mod_date != 0 && TimeToMacTime(cur.modtime.tv_sec) != mod_date) {
+		time_t t = MacTimeToTime(mod_date);
+		if (t != -1) {
+			attrList.commonattr |= ATTR_CMN_MODTIME;
+			buf[n].tv_sec = t;
+			buf[n++].tv_nsec = 0;
+		}
+	}
+	if (n && setattrlist(path, &attrList, buf, n * sizeof(buf[0]), 0) < 0) {
+		D(bug("setattrlist(dates) failed on %s\n", path));
+	}
+}
+
 void set_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir)
 {
+	set_dates(path, ReadMacInt32(finfo - ioFlFndrInfo + ioFlCrDat), ReadMacInt32(finfo - ioFlFndrInfo + ioFlMdDat));
+
 	FinderInfo clean_finfo;
 	Mac2Host_memcpy(clean_finfo, finfo, SIZEOF_FInfo);
 	if (is_dir) {

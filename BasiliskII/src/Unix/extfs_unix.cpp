@@ -274,12 +274,19 @@ void get_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir)
 
 void set_finfo(const char *path, uint32 finfo, uint32 fxinfo, bool is_dir)
 {
-	struct utimbuf times;
-	times.actime = MacTimeToTime(ReadMacInt32(finfo - ioFlFndrInfo + ioFlCrDat));
-	times.modtime = MacTimeToTime(ReadMacInt32(finfo - ioFlFndrInfo + ioFlMdDat));
-
-	if (utime(path, &times) < 0) {
-		D(bug("utime failed on %s\n", path));
+	// Set the modification date, but only if the guest changed it: the guest
+	// writes back the dates it read, and a local time in the hour repeated
+	// at the end of daylight saving time does not convert back exactly.
+	// Creation date cannot be set via utime() on Unix.
+	uint32 mod_date = ReadMacInt32(finfo - ioFlFndrInfo + ioFlMdDat);
+	struct stat st;
+	if (mod_date != 0 && stat(path, &st) == 0 && TimeToMacTime(st.st_mtime) != mod_date) {
+		struct utimbuf times;
+		times.actime = st.st_atime;
+		times.modtime = MacTimeToTime(mod_date);
+		if (times.modtime != -1 && utime(path, &times) < 0) {
+			D(bug("utime failed on %s\n", path));
+		}
 	}
 
 	// Open Finder info file

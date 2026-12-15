@@ -417,6 +417,8 @@ void init_posix_emu(void)
 							WriteMacInt32(finfo - ioFlFndrInfo + ioFlMdDat, TimeToMacTime(custom_icon_stat.st_mtime));
 						}
 						set_finfo(custom_icon_name, finfo, 0, false);
+						WriteMacInt32(finfo - ioFlFndrInfo + ioFlCrDat, 0);
+						WriteMacInt32(finfo - ioFlFndrInfo + ioFlMdDat, 0);
 						get_finfo(my_computer, finfo, 0, true);
 						WriteMacInt16(finfo + fdFlags, ReadMacInt16(finfo + fdFlags) | kHasCustomIcon);
 						set_finfo(my_computer, finfo, 0, true);
@@ -1196,6 +1198,27 @@ static FILETIME get_file_time(time_t time) {
 	ft.dwHighDateTime = (result >> 32);
 	ft.dwLowDateTime = (result & 0xFFFFFFFF);
 	return ft;
+}
+
+// Set the creation and/or modification time of a file or folder; -1 leaves
+// a time unchanged
+int my_set_file_times( const char *path, time_t crtime, time_t modtime )
+{
+	auto tpath = tstr(path);
+	LPCTSTR p = MRP(tpath.get());
+	HANDLE f = CreateFile(p, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	if (f == INVALID_HANDLE_VALUE)
+		return -1;
+	FILETIME crTime = get_file_time(crtime);
+	FILETIME modTime = get_file_time(modtime);
+	BOOL ok = SetFileTime(f, crtime == -1 ? NULL : &crTime, NULL, modtime == -1 ? NULL : &modTime);
+	DWORD err = ok ? 0 : GetLastError();
+	CloseHandle(f);
+	if (!ok) {
+		SetLastError(err);
+		return -1;
+	}
+	return 0;
 }
 
 int my_utime( const char *path, struct my_utimbuf * my_times )

@@ -28,6 +28,8 @@
 #include "macos_util.h"
 #include "prefs.h"
 #include <algorithm>
+#include <string.h>
+#include <time.h>
 
 #define DEBUG 0
 #include "debug.h"
@@ -159,83 +161,57 @@ uint32 TimeToMacTime(time_t t)
 	return local->tm_sec + 60 * (local->tm_min + 60 * (local->tm_hour + 24 * (days - dayofs)));
 }
 
-#ifdef WIN32
-// mktime() here can't produce negative values so we have to start later
-#define MKTIME_START_LATER 1
-#else
-#define MKTIME_START_LATER 0
-#endif
-
 /*
  *  Convert MacOS time to time_t (seconds since 1.1.1970)
+ *
+ *  This is the inverse of TimeToMacTime(): MacOS time is local wall clock
+ *  time, so split it into a local date and time of day and let mktime()
+ *  find the UTC offset in effect on that date (standard or daylight saving
+ *  time, and historical offsets). Applying one fixed offset instead made
+ *  dates move by an hour each time the guest wrote them back. Returns -1
+ *  if the date cannot be represented.
  */
 
 time_t MacTimeToTime(uint32 t)
 {
-	time_t out;
+	// Days since 1-Jan-1904 and time of day
+	int32 days = t / 86400;
+	uint32 secs = t % 86400;
 
-	// Find the time_t time of our local time starting point 1904-Jan-1 0:00 local time
+	// Undo the offset prefs, as TimeToMacTime() applies them
+	days -= PrefsFindInt32("dayofs");
+
+	// Split into year and day of year, as TimeToMacTime() counts them (its
+	// year offset pref keeps the day of year)
+	int32 year = 1904;
+	if (days < 0)
+		days = 0;
+	for (;;) {
+		int32 year_days = ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) ? 366 : 365;
+		if (days < year_days)
+			break;
+		days -= year_days;
+		year++;
+	}
+
 	struct tm local;
-#if MKTIME_START_LATER
-	// If we need to start later for mktime(),
-	// first find 1971-Jan-1 0:00 local time
-	local.tm_year = 71;
-#else
-	local.tm_year = 4;
-#endif
+	memset(&local, 0, sizeof(local));
+	local.tm_year = year - 1900 - PrefsFindInt32("yearofs");
 	local.tm_mon = 0;
-	local.tm_mday = 1;
-	local.tm_hour = 0;
-	local.tm_min = 0;
-	local.tm_sec = 0;
+	local.tm_mday = days + 1;	// mktime() normalizes this to month and day
+	local.tm_hour = secs / 3600;
+	local.tm_min = (secs / 60) % 60;
+	local.tm_sec = secs % 60;
 	local.tm_isdst = -1;
-	out = mktime(&local);
+	time_t out = mktime(&local);
 	if (out == -1) {
-		D(bug("MacTimeToTime: mktime() can't convert local time starting point\n"));
+		D(bug("MacTimeToTime: mktime() can't convert %u\n", t));
 		return -1;
 	}
 
-#if MKTIME_START_LATER
-	// Then, if necessary, subtract from 1971 to go back to 1904
-	out -= 2114380800; // Seconds between 1904 and 1971
-#endif
-
-	// Now we want the time t seconds after the starting point
-	out += (time_t) t;
-
-	// Apply offset prefs
-	int32 yearofs = PrefsFindInt32("yearofs");
-	int32 dayofs = PrefsFindInt32("dayofs");
-	if (dayofs != 0 || yearofs != 0) {
-#ifdef WIN32
-		struct tm *out_tm = localtime(&out);
-#else
-		struct tm result;
-		localtime_r(&out, &result);
-		struct tm *out_tm = &result;
-#endif
-		if (out_tm) {
-			out_tm->tm_year -= yearofs;
-			out_tm->tm_mday -= dayofs;
-			time_t offset_adjusted = mktime(out_tm);
-			if (offset_adjusted != -1) {
-				out = offset_adjusted;
-			}
-		} else {
-			D(bug("MacTimeToTime: error applying offsets\n"));
-		}
-	}
-
-	#if DEBUG
+#if DEBUG
 	uint32 round_trip_val = TimeToMacTime(out);
-	D(bug("MacTimeToTime: round trip %u -> %ld -> %u\n", t, out, round_trip_val));
-
-	struct tm * show = localtime(&out);
-	D(bug("      %s", asctime(show)));
-	if (t != round_trip_val) {
-		D(bug("MacTimeToTime: Round-Trip Value Disagrees\n"));
-	}
-	#endif
-
+	D(bug("MacTimeToTime: round trip %u -> %ld -> %u\n", t, (long)out, round_trip_val));
+#endif
 	return out;
 }
