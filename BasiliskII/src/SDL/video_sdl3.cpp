@@ -292,6 +292,33 @@ extern void SysMediaArrived(void);
 extern void SysMediaRemoved(void);
 extern HWND GetMainWindowHandle(void);
 
+// SDL takes keyboard focus, and with it the relative motion of a grabbed
+// mouse, only if the window is already the foreground window when it gets
+// WM_ACTIVATE. A window that forced itself to the front (see SDL_RaiseWindow
+// in init_sdl_video; e.g. when started from the launcher/GUI) is activated
+// before it becomes the foreground window, so SDL left it unfocused and the
+// grabbed pointer did not move. Once the window is in front, move the focus
+// away and back so that SDL sees WM_SETFOCUS again. Must run on the thread
+// that created the window.
+static void sync_sdl_focus(void)
+{
+	if (!sdl_window || SDL_GetKeyboardFocus() == sdl_window)
+		return;
+	static bool tried = false;
+	static Uint64 last_try = 0;
+	const Uint64 now = SDL_GetTicks();
+	if (tried && now - last_try < 1000)
+		return;
+	HWND hwnd = GetMainWindowHandle();
+	if (hwnd && !IsIconic(hwnd) && GetForegroundWindow() == hwnd &&
+	    GetWindowThreadProcessId(hwnd, NULL) == GetCurrentThreadId()) {
+		tried = true;
+		last_try = now;
+		SetFocus(NULL);
+		SetFocus(hwnd);
+	}
+}
+
 static LRESULT CALLBACK windows_message_handler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
 	switch (msg) {
@@ -714,6 +741,44 @@ static float get_mag_rate()
 	return m < 1 ? 1 : m > 4 ? 4 : m;
 }
 
+// Window size per Mac pixel: the "mag_rate" pref, and on Windows also the
+// display scale (e.g. 1.5 at 150%). SDL3 makes the process DPI aware there and
+// sizes windows in physical pixels, so without it the window would not follow
+// the Windows display setting (while keeping Dear ImGui crisp on HiDPI).
+static float get_window_scale()
+{
+	float m = get_mag_rate();
+#ifdef WIN32
+	float s = sdl_window ? SDL_GetWindowDisplayScale(sdl_window) : SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
+	if (s > 0)
+		m *= s;
+#endif
+	return m;
+}
+
+#ifdef WIN32
+// Where SDL2 put a centered window: in the middle of the whole display. SDL3
+// centers on the area above the taskbar instead, which put the window higher.
+// Fall back to SDL_WINDOWPOS_CENTERED if the window would not fit cleanly
+// inside the usable display area (preventing the title bar from going off-screen).
+static void get_centered_window_pos(SDL_DisplayID display, int w, int h, int *x, int *y)
+{
+	SDL_Rect bounds, usable;
+	if (SDL_GetDisplayBounds(display, &bounds) && SDL_GetDisplayUsableBounds(display, &usable)) {
+		const int cx = bounds.x + (bounds.w - w) / 2;
+		const int cy = bounds.y + (bounds.h - h) / 2;
+		const int min_titlebar_margin = 48;
+		if (w <= usable.w && h + min_titlebar_margin <= usable.h &&
+		    cx >= usable.x && cy >= usable.y + min_titlebar_margin) {
+			*x = cx;
+			*y = cy;
+			return;
+		}
+	}
+	*x = *y = SDL_WINDOWPOS_CENTERED;
+}
+#endif
+
 static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flags, int pitch)
 {
     if (guest_surface) {
@@ -730,14 +795,28 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 		window_width = sdl_display_width();
 		window_height = sdl_display_height();
 	}
-	
+	const bool unscaled_surface = (flags & SDL_WINDOW_FULLSCREEN) != 0
+#ifdef VIDEO_CHROMAKEY
+		|| display_type == DISPLAY_CHROMAKEY
+#endif
+		;
+	// Fullscreen and chromakey sizes are already in display pixels
+	const float m = unscaled_surface ? 1.0f : get_window_scale();
+	window_width = (int)(m * window_width + 0.5f);
+	window_height = (int)(m * window_height + 0.5f);
+
+#ifdef WIN32
+	SDL_DisplayID target_display = sdl_window ? SDL_GetDisplayForWindow(sdl_window) : SDL_GetPrimaryDisplay();
+	if (target_display == 0)
+		target_display = SDL_GetPrimaryDisplay();
+#endif
+
 	if (sdl_window) {
 		int old_window_width, old_window_height, old_window_flags;
 		SDL_GetWindowSize(sdl_window, &old_window_width, &old_window_height);
 		old_window_flags = SDL_GetWindowFlags(sdl_window);
-		float m = get_mag_rate();
-		if (old_window_width != m * window_width ||
-			old_window_height != m * window_height ||
+		if (old_window_width != window_width ||
+			old_window_height != window_height ||
 			(old_window_flags & window_flags_to_monitor) != (window_flags & window_flags_to_monitor))
 		{
 			delete_sdl_video_window();
@@ -749,26 +828,48 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 #endif
 	
 	if (!sdl_window) {
-		float m = get_mag_rate();
 #ifdef VIDEO_CHROMAKEY
 		if (display_type == DISPLAY_CHROMAKEY) {
 			window_flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_TRANSPARENT;
 			SDL_SetHint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
 		}
 #endif
-		sdl_window = SDL_CreateWindow(
-			"",
-			m * window_width,
-			m * window_height,
-			window_flags);
+		int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
+#ifdef WIN32
+		if (!unscaled_surface)
+			get_centered_window_pos(target_display, window_width, window_height, &x, &y);
+#endif
+		SDL_PropertiesID props = SDL_CreateProperties();
+		SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "");
+		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, x);
+		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, y);
+		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, window_width);
+		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, window_height);
+		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, window_flags);
+		sdl_window = SDL_CreateWindowWithProperties(props);
+		SDL_DestroyProperties(props);
 		if (!sdl_window) {
-			fprintf(stderr, "ERROR: SDL_CreateWindow(%dx%d) failed: %s\n",
-			        (int)(m * window_width), (int)(m * window_height), SDL_GetError());
+			fprintf(stderr, "ERROR: SDL_CreateWindowWithProperties(%dx%d) failed: %s\n",
+			        window_width, window_height, SDL_GetError());
 			shutdown_sdl_video();
 			return NULL;
 		}
 		SDL_SyncWindow(sdl_window); // needed for fullscreen
 		set_window_name();
+#ifdef WIN32
+		// Windows only lets the foreground process activate a window. When
+		// started from the launcher/GUI (which may have closed first) we are
+		// not in the foreground, and the window would open behind other windows.
+		// Only force-raise on initial creation so later guest mode switches do
+		// not steal focus if the user switched away.
+		static bool did_initial_raise = false;
+		if (!did_initial_raise) {
+			did_initial_raise = true;
+			SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
+			SDL_RaiseWindow(sdl_window);
+			SDL_ResetHint(SDL_HINT_FORCE_RAISEWINDOW);
+		}
+#endif
 	}
 	
 	// Some SDL events (regarding some native-window events), need processing
@@ -888,8 +989,15 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 		shutdown_sdl_video();
 		return NULL;
 	}
-	if (PrefsFindBool("scale_nearest"))
-		SDL_SetTextureScaleMode(sdl_texture, SDL_SCALEMODE_NEAREST);
+	if (PrefsFindBool("scale_nearest")) {
+		// Pixel art mode looks like nearest neighbor but keeps pixels even at
+		// non-integer scales (e.g. 150% Windows display scaling). Fall back to
+		// nearest neighbor if the runtime SDL library or renderer lacks it.
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+		if (!SDL_SetTextureScaleMode(sdl_texture, SDL_SCALEMODE_PIXELART))
+#endif
+			SDL_SetTextureScaleMode(sdl_texture, SDL_SCALEMODE_NEAREST);
+	}
 
     return guest_surface;
 }
@@ -1684,9 +1792,15 @@ static void do_toggle_fullscreen(void)
 			display_type = DISPLAY_WINDOW;
 			SDL_SetWindowFullscreen(sdl_window, false);
 			const VIDEO_MODE &mode = drv->mode;
-			float m = get_mag_rate();
-			SDL_SetWindowSize(sdl_window, m * VIDEO_MODE_X, m * VIDEO_MODE_Y);
-#ifndef SDL_PLATFORM_MACOS
+			float m = get_window_scale();
+			int w = (int)(m * VIDEO_MODE_X + 0.5f);
+			int h = (int)(m * VIDEO_MODE_Y + 0.5f);
+			SDL_SetWindowSize(sdl_window, w, h);
+#ifdef WIN32
+			int x, y;
+			get_centered_window_pos(SDL_GetDisplayForWindow(sdl_window), w, h, &x, &y);
+			SDL_SetWindowPosition(sdl_window, x, y);
+#elif !defined(SDL_PLATFORM_MACOS)
 			SDL_SetWindowPosition(sdl_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 #endif
 		} else {
@@ -1754,6 +1868,10 @@ void VideoVBL(void)
 	if (emerg_quit)
 		QuitEmulator();
 
+#ifdef WIN32
+	sync_sdl_focus();
+#endif
+
 #ifdef VIDEO_CHROMAKEY
 	if (display_type == DISPLAY_CHROMAKEY)
 		make_window_transparent(sdl_window);
@@ -1778,6 +1896,9 @@ void VideoInterrupt(void)
 {
 	// We must fill in the events queue in the same thread that did call SDL_SetVideoMode()
 	SDL_PumpEvents();
+#ifdef WIN32
+	sync_sdl_focus();
+#endif
 
 	// Emergency quit requested? Then quit
 	if (emerg_quit)
@@ -1989,10 +2110,10 @@ static bool is_cursor_in_mac_screen()
 		deltaX = (int)cursorX - windowX;
 		deltaY = (int)cursorY - windowY;
 		D(bug("cursor relative {%d,%d}\n", deltaX, deltaY));
-		const VIDEO_MODE &mode = drv->mode;
-		float m = get_mag_rate();
-		out = deltaX >= 0 && deltaX < VIDEO_MODE_X * m &&
-				deltaY >= 0 && deltaY < VIDEO_MODE_Y * m;
+		int windowW = 0, windowH = 0;
+		SDL_GetWindowSize(sdl_window, &windowW, &windowH);
+		out = deltaX >= 0 && deltaX < windowW &&
+				deltaY >= 0 && deltaY < windowH;
 		D(bug("cursor in window? %s\n", out? "yes" : "no"));
 		return out;
 	}
