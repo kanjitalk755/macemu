@@ -72,6 +72,7 @@ AC_ARG_ENABLE(addressing,
 dnl External packages.
 AC_ARG_WITH(esd,             [  --with-esd              support ESD for sound under Linux/FreeBSD [default=yes]], [WANT_ESD=$withval], [WANT_ESD=yes])
 AC_ARG_ENABLE(imgui,         [  --enable-imgui          use Dear ImGui preferences editor (requires SDL2 or SDL3) [default=auto]], [WANT_IMGUI=$enableval], [WANT_IMGUI=auto])
+AC_ARG_ENABLE(sandbox,       [  --enable-sandbox        enable OS sandboxing for emulator processes [default=yes]], [WANT_SANDBOX=$enableval], [WANT_SANDBOX=yes])
 AC_ARG_WITH(mon,             [  --with-mon              use mon as debugger [default=no]], [WANT_MON=$withval], [WANT_MON=no])
 
 AC_ARG_WITH(bincue,   
@@ -468,11 +469,35 @@ if [[ "x$WANT_IMGUI" = "xyes" ]]; then
   CXXFLAGS="$CXXFLAGS -std=c++17"
   AC_DEFINE(ENABLE_IMGUI, 1, [Define if using Dear ImGui preferences editor.])
   UISRCS="../SDL/prefs_editor_imgui.cpp ../SDL/imgui_prefs_ui.cpp ../SDL/launcher_app.cpp ../SDL/vm_process.cpp ../third_party/imgui/imgui.cpp ../third_party/imgui/imgui_draw.cpp ../third_party/imgui/imgui_tables.cpp ../third_party/imgui/imgui_widgets.cpp ../third_party/imgui/misc/cpp/imgui_stdlib.cpp"
+  if [[ "x$WANT_SANDBOX" = "xyes" ]]; then
+    case "$target_os" in
+    linux*)
+      AC_CHECK_HEADER([linux/landlock.h], [], [
+        AC_MSG_WARN([linux/landlock.h not found (requires Linux 5.13+ headers); disabling OS sandboxing.])
+        WANT_SANDBOX=no
+      ])
+      ;;
+    esac
+  fi
+  if [[ "x$WANT_SANDBOX" = "xyes" ]]; then
+    AC_DEFINE(ENABLE_SANDBOX, 1, [Define if OS sandboxing is enabled for emulator processes.])
+    UISRCS="$UISRCS ../SDL/vm_sandbox.cpp"
+    case "$target_os" in
+    darwin*)
+      UISRCS="$UISRCS ../SDL/vm_sandbox_macos.cpp"
+      ;;
+    linux*)
+      UISRCS="$UISRCS ../SDL/vm_sandbox_linux.cpp"
+      ;;
+    esac
+  fi
   if [[ "$WANT_SDL_VERSION_MAJOR" = "3" ]]; then
     UISRCS="$UISRCS ../SDL/imgui_backend_sdl3.cpp ../SDL/imgui_file_dialog.cpp ../third_party/imgui/backends/imgui_impl_sdl3.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer3.cpp"
   else
     UISRCS="$UISRCS ../SDL/imgui_backend_sdl2.cpp ../SDL/imgui_file_dialog_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp"
   fi
+else
+  WANT_SANDBOX=no
 fi
 
 dnl We use ESD if possible.
@@ -1925,6 +1950,7 @@ echo fbdev DGA support ...................... : $WANT_FBDEV_DGA
 echo Enable video on SEGV signals ........... : $WANT_VOSF
 echo ESD sound support ...................... : $WANT_ESD
 echo Dear ImGui user interface .............. : $WANT_IMGUI
+echo OS process sandboxing .................. : $WANT_SANDBOX
 echo mon debugger support ................... : $WANT_MON
 echo Running m68k code natively ............. : $WANT_NATIVE_M68K
 echo Use JIT compiler ....................... : $WANT_JIT

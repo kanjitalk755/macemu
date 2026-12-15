@@ -19,9 +19,12 @@
 #ifndef VM_PROCESS_H
 #define VM_PROCESS_H
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "vm_sandbox.h"
 
 class VmProcess {
 public:
@@ -33,7 +36,10 @@ public:
 	VmProcess(VmProcess &&) noexcept;
 	VmProcess &operator=(VmProcess &&) noexcept;
 
-	bool Spawn(const std::vector<std::string> &args, std::string *error_out = nullptr);
+	bool Spawn(const std::vector<std::string> &args,
+	           std::string *error_out = nullptr,
+	           const VmSandboxConfig *sandbox = nullptr,
+	           std::string *sandbox_note_out = nullptr);
 	static bool SpawnDetached(const std::vector<std::string> &args);
 	bool IsRunning() const;
 	// Non-blocking read of any currently available stdout+stderr output from the child process.
@@ -51,8 +57,40 @@ private:
 };
 
 // Cross-platform OS path / file-manager helpers (work on both SDL3 and SDL2)
+inline std::filesystem::path Utf8ToFsPath(const std::string &s)
+{
+#ifdef _WIN32
+	return std::filesystem::u8path(s);
+#else
+	return std::filesystem::path(s);
+#endif
+}
+
+inline std::string FsPathToUtf8(const std::filesystem::path &p)
+{
+#ifdef _WIN32
+	return p.u8string();
+#else
+	return p.string();
+#endif
+}
+
+#ifndef _WIN32
+inline std::vector<char *> BuildPosixArgv(const std::vector<std::string> &args)
+{
+	std::vector<char *> argv;
+	argv.reserve(args.size() + 1);
+	for (const auto &a : args) {
+		argv.push_back(const_cast<char *>(a.c_str()));
+	}
+	argv.push_back(nullptr);
+	return argv;
+}
+#endif
+
 std::string PlatformGetPrefPath(const char *org, const char *app);
 std::string PlatformGetBasePath();
+std::string PlatformGetExecutablePath(const char *argv0 = nullptr);
 std::string PlatformGetDocumentsDir();
 std::string PlatformGetHomeDir();
 bool PlatformRevealInFileManager(const std::string &path);

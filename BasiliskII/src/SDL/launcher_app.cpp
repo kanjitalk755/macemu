@@ -43,10 +43,6 @@
 #include <fstream>
 #include <unordered_set>
 
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-
 namespace fs = std::filesystem;
 
 static fs::path Utf8ToPath(const std::string &s)
@@ -188,48 +184,6 @@ static std::string BundleDisplayName(const std::string &bundle_path)
 	}
 	std::string name = PathToUtf8(fp.filename());
 	return name.empty() ? p : name;
-}
-
-static std::string GetCurrentExecutablePath(const char *argv0)
-{
-	std::error_code ec;
-#ifdef __APPLE__
-	uint32_t size = 0;
-	_NSGetExecutablePath(nullptr, &size);
-	if (size > 0) {
-		std::string buf(size, '\0');
-		if (_NSGetExecutablePath(buf.data(), &size) == 0) {
-			fs::path p = Utf8ToPath(buf.c_str());
-			fs::path canon = fs::weakly_canonical(p, ec);
-			return (!ec && !canon.empty()) ? PathToUtf8(canon) : PathToUtf8(p);
-		}
-	}
-#elif defined(_WIN32)
-	std::wstring wbuf(1024, L'\0');
-	DWORD len = GetModuleFileNameW(nullptr, wbuf.data(), static_cast<DWORD>(wbuf.size()));
-	if (len > 0 && len < wbuf.size()) {
-		wbuf.resize(len);
-		int needed = WideCharToMultiByte(CP_UTF8, 0, wbuf.data(), static_cast<int>(wbuf.size()), nullptr, 0, nullptr, nullptr);
-		if (needed > 0) {
-			std::string utf8(static_cast<size_t>(needed), '\0');
-			WideCharToMultiByte(CP_UTF8, 0, wbuf.data(), static_cast<int>(wbuf.size()), utf8.data(), needed, nullptr, nullptr);
-			return utf8;
-		}
-	}
-#else
-	fs::path self = fs::read_symlink("/proc/self/exe", ec);
-	if (!ec && !self.empty()) {
-		return PathToUtf8(self);
-	}
-#endif
-	if (argv0 && *argv0) {
-		fs::path p = Utf8ToPath(argv0);
-		if (fs::is_regular_file(p, ec)) {
-			fs::path canon = fs::weakly_canonical(p, ec);
-			return (!ec && !canon.empty()) ? PathToUtf8(canon) : PathToUtf8(p);
-		}
-	}
-	return {};
 }
 
 static VmArch GetCurrentAppArch()
@@ -1121,6 +1075,44 @@ static std::string ExtractLastErrorLine(const std::string &log)
 	return best;
 }
 
+// Format a process argv list as a shell-quoted "$ ..." line for the launcher's VM output log.
+static std::string FormatCommandLineForLog(const std::vector<std::string> &args)
+{
+	std::string out = "$";
+	for (const auto &a : args) {
+		const bool needs_quote = a.empty() || (a.find_first_of(" \t\"()") != std::string::npos);
+		if (!needs_quote) {
+			out += " " + a;
+			continue;
+		}
+		out += " \"";
+		for (char c : a) {
+			if (c == '"' || c == '\\') {
+				out.push_back('\\');
+			}
+			out.push_back(c);
+		}
+		out.push_back('"');
+	}
+	return out;
+}
+
+static VmSandboxConfig BuildVmSandboxConfig(const VmEntry &vm)
+{
+	VmSandboxConfig cfg;
+	cfg.enabled = vm.prefs ? vm.prefs->GetBool("sandbox", true) : true;
+#ifdef ENABLE_SANDBOX
+	if (cfg.enabled && vm.prefs) {
+		SandboxPrefsReader reader;
+		reader.get_string = [&](const char *key) { return vm.prefs->GetString(key); };
+		reader.get_strings = [&](const char *key) { return vm.prefs->GetStrings(key); };
+		reader.get_bool = [&](const char *key, bool def) { return vm.prefs->GetBool(key, def); };
+		PopulateVmSandboxConfigFromPrefs(cfg, reader, vm.bundle_path, vm.arch == VmArch::PPC, /*add_base_dir_rw=*/true);
+	}
+#endif
+	return cfg;
+}
+
 void LauncherApp::LaunchVm(VmEntry &vm)
 {
 	if (vm.process.IsRunning()) {
@@ -1153,14 +1145,34 @@ void LauncherApp::LaunchVm(VmEntry &vm)
 	vm.output_log.clear();
 	vm.last_exit_error = false;
 	vm.stop_requested = false;
-	vm.output_log = "# Runner: " + runner->name + "\n$ \"" + runner->path + "\" --nogui true \"" + vm.bundle_path + "\"\n";
+	vm.output_log = "# Runner: " + runner->name + "\n";
 
-	if (!vm.process.Spawn({runner->path, "--nogui", "true", vm.bundle_path}, &err)) {
+	VmSandboxConfig sandbox_cfg = BuildVmSandboxConfig(vm);
+	std::vector<std::string> launch_args = {runner->path, "--nogui", "true"};
+#ifdef __APPLE__
+	if (sandbox_cfg.enabled && PlatformIsSandboxSupported()) {
+		// Pass --title so older/external macOS runners also show "(Sandboxed)"
+		// (Linux/Windows decorate titles dynamically via MACEMU_SANDBOXED=1 once active)
+		std::string base_title = vm.prefs ? vm.prefs->GetString("title") : std::string();
+		if (base_title.empty()) {
+			base_title = (vm.arch == VmArch::PPC) ? "SheepShaver" : "Basilisk II";
+		}
+		PlatformAppendSandboxedTitleSuffix(base_title);
+		launch_args.push_back("--title");
+		launch_args.push_back(std::move(base_title));
+	}
+#endif
+	launch_args.push_back(vm.bundle_path);
+
+	std::string sandbox_note;
+	if (!vm.process.Spawn(launch_args, &err, &sandbox_cfg, &sandbox_note)) {
 		vm.last_exit_error = true;
 		AppendVmLog(vm.output_log, "Failed to spawn process: " + err + "\n");
 		SetStatus("Failed to launch " + vm.display_name + ": " + err, true);
 		return;
 	}
+	AppendVmLog(vm.output_log, "# Sandbox: " + (sandbox_cfg.enabled ? sandbox_note : std::string("disabled")) + "\n");
+	AppendVmLog(vm.output_log, FormatCommandLineForLog(launch_args) + "\n");
 	SetStatus("Launched " + vm.display_name + " with " + runner->name + ".");
 }
 
@@ -1292,7 +1304,7 @@ int LauncherApp::Run(int argc, char **argv)
 	std::signal(SIGINT, HandleLauncherSignal);
 	std::signal(SIGTERM, HandleLauncherSignal);
 
-	self_exe_path_ = GetCurrentExecutablePath((argc > 0 && argv) ? argv[0] : nullptr);
+	self_exe_path_ = PlatformGetExecutablePath((argc > 0 && argv) ? argv[0] : nullptr);
 	LoadConfig();
 	AutoDetectRunners();
 
@@ -1720,13 +1732,13 @@ void LauncherApp::DrawVmWorkspacePane()
 			}
 		}
 
-		// Row 2: Architecture + Runner selectors
+		// Row 2: Architecture + Runner selectors + Sandbox toggle
 		ImGui::BeginDisabled(read_only);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextDisabled("Architecture");
 		ImGui::SameLine();
 		int arch_idx = (vm.arch == VmArch::M68k) ? 0 : 1;
-		ImGui::SetNextItemWidth(185.0f * ui_s);
+		ImGui::SetNextItemWidth(160.0f * ui_s);
 		if (ImGui::Combo("##VmArch", &arch_idx, kArchLabels, IM_ARRAYSIZE(kArchLabels))) {
 			vm.arch = (arch_idx == 0) ? VmArch::M68k : VmArch::PPC;
 			vm.prefs->SetString("arch", VmArchToPrefString(vm.arch));
@@ -1736,7 +1748,7 @@ void LauncherApp::DrawVmWorkspacePane()
 			}
 		}
 
-		ImGui::SameLine(0.0f, 16.0f * ui_s);
+		ImGui::SameLine(0.0f, 12.0f * ui_s);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextDisabled("Runner");
 		ImGui::SameLine();
@@ -1752,7 +1764,18 @@ void LauncherApp::DrawVmWorkspacePane()
 		} else {
 			runner_preview = vm.runner_name + " (missing)";
 		}
+#ifdef ENABLE_SANDBOX
+		const float sandbox_gap = 12.0f * ui_s;
+		const float checkbox_box_w = ImGui::GetFrameHeight();
+		const float checkbox_label_w = ImGui::CalcTextSize("Sandbox").x;
+		const float sandbox_w = checkbox_box_w + ImGui::GetStyle().ItemInnerSpacing.x +
+		                        checkbox_label_w + sandbox_gap;
+		const float avail_for_runner = ImGui::GetContentRegionAvail().x - sandbox_w;
+		const float runner_w = std::clamp(avail_for_runner, 110.0f * ui_s, 220.0f * ui_s);
+		ImGui::SetNextItemWidth(runner_w);
+#else
 		ImGui::SetNextItemWidth(220.0f * ui_s);
+#endif
 		if (ImGui::BeginCombo("##VmRunner", runner_preview.c_str())) {
 			if (ImGui::Selectable(def_label.c_str(), vm.runner_name.empty())) {
 				vm.runner_name.clear();
@@ -1790,6 +1813,17 @@ void LauncherApp::DrawVmWorkspacePane()
 				ImGui::SetTooltip("No runner configured for %s", VmArchDisplayName(vm.arch));
 			}
 		}
+
+#ifdef ENABLE_SANDBOX
+		ImGui::SameLine(0.0f, sandbox_gap);
+		bool vm_sandbox = vm.prefs->GetBool("sandbox", true);
+		if (ImGui::Checkbox("Sandbox", &vm_sandbox)) {
+			vm.prefs->SetBool("sandbox", vm_sandbox);
+		}
+		if (ImGui::IsItemHovered(kTooltipHoverFlags)) {
+			ImGui::SetTooltip("%s", kPlatformSandboxTooltip);
+		}
+#endif
 		ImGui::EndDisabled();
 	}
 	ImGui::EndChild();

@@ -84,6 +84,7 @@ using std::string;
 #ifdef ENABLE_IMGUI
 #include "launcher_app.h"
 #endif
+#include "vm_sandbox.h"
 #include "macos_util.h"
 #include "user_strings.h"
 #include "version.h"
@@ -353,6 +354,8 @@ int main(int argc, char **argv)
 		return RunMacEmuLauncher(argc, argv);
 	}
 #endif
+	PlatformLaunchContext launch_ctx = PlatformCaptureLaunchContext(argc, argv);
+	bool prefs_editor_ran = false;
 	const char *vmdir = NULL;
 	char str[256];
 
@@ -543,8 +546,16 @@ int main(int argc, char **argv)
 		if (!PrefsEditor()) {
 			QuitEmulator();
 		}
+		prefs_editor_ran = true;
 	}
 #endif
+
+	{
+		extern string UserPrefsPath; // from prefs_unix.cpp
+		PlatformApplySelfSandbox(launch_ctx, vmdir,
+		                         UserPrefsPath.empty() ? NULL : UserPrefsPath.c_str(),
+		                         false, prefs_editor_ran);
+	}
 
 	// Install the handler for SIGSEGV
 	if (!sigsegv_install_handler(sigsegv_handler)) {

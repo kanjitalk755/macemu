@@ -17,7 +17,6 @@
  */
 
 #include "vm_process.h"
-#include "my_sdl.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -28,38 +27,21 @@
 #  endif
 #  include <windows.h>
 #  include <shellapi.h>
-#endif
-
-#if !SDL_VERSION_ATLEAST(3, 0, 0) && !defined(_WIN32)
+#else
 #  include <cerrno>
 #  include <csignal>
 #  include <cstring>
 #  include <fcntl.h>
 #  include <sys/wait.h>
 #  include <unistd.h>
+#  ifdef __APPLE__
+#    include <mach-o/dyld.h>
+#  endif
 #endif
+
+#include "my_sdl.h"
 
 namespace fs = std::filesystem;
-
-#if !SDL_VERSION_ATLEAST(3, 0, 0) || (!defined(__APPLE__) && !defined(_WIN32))
-static fs::path Utf8ToFsPath(const std::string &s)
-{
-#ifdef _WIN32
-	return fs::u8path(s);
-#else
-	return fs::path(s);
-#endif
-}
-
-static std::string FsPathToUtf8(const fs::path &p)
-{
-#ifdef _WIN32
-	return p.u8string();
-#else
-	return p.string();
-#endif
-}
-#endif
 
 #ifdef _WIN32
 static std::wstring Utf8ToWide(const std::string &s)
@@ -89,180 +71,7 @@ static std::string WideToUtf8(const wchar_t *ws)
 	WideCharToMultiByte(CP_UTF8, 0, ws, -1, &out[0], len, nullptr, nullptr);
 	return out;
 }
-#endif
 
-#if SDL_VERSION_ATLEAST(3, 0, 0) || !defined(_WIN32)
-static std::vector<char *> BuildArgv(const std::vector<std::string> &args)
-{
-	std::vector<char *> argv;
-	argv.reserve(args.size() + 1);
-	for (const auto &a : args) {
-		argv.push_back(const_cast<char *>(a.c_str()));
-	}
-	argv.push_back(nullptr);
-	return argv;
-}
-#endif
-
-std::string VmProcess::DrainOutputTail()
-{
-	constexpr size_t kMaxTail = 65536;
-	std::string out;
-	for (int iter = 0; iter < 64; ++iter) {
-		std::string chunk = ReadOutput();
-		if (chunk.empty()) {
-			break;
-		}
-		out += chunk;
-		if (out.size() > kMaxTail) {
-			out.erase(0, out.size() - kMaxTail);
-		}
-	}
-	return out;
-}
-
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-// ============================================================================
-// SDL3 Implementation
-// ============================================================================
-
-struct VmProcess::Impl {
-	SDL_Process *proc = nullptr;
-	void Reset() {
-		if (proc) {
-			SDL_DestroyProcess(proc);
-			proc = nullptr;
-		}
-	}
-	~Impl() { Reset(); }
-};
-
-bool VmProcess::Spawn(const std::vector<std::string> &args, std::string *error_out)
-{
-	Close();
-	if (!impl_) {
-		impl_ = std::make_unique<Impl>();
-	}
-	if (args.empty()) {
-		return false;
-	}
-
-	auto argv = BuildArgv(args);
-
-	SDL_PropertiesID props = SDL_CreateProperties();
-	SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
-	SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
-	SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
-	impl_->proc = SDL_CreateProcessWithProperties(props);
-	SDL_DestroyProperties(props);
-	if (!impl_->proc) {
-		if (error_out) {
-			*error_out = SDL_GetError();
-		}
-		return false;
-	}
-	return true;
-}
-
-bool VmProcess::SpawnDetached(const std::vector<std::string> &args)
-{
-	if (args.empty()) {
-		return false;
-	}
-
-	auto argv = BuildArgv(args);
-
-	SDL_PropertiesID props = SDL_CreateProperties();
-	SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
-	SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
-	SDL_Process *proc = SDL_CreateProcessWithProperties(props);
-	SDL_DestroyProperties(props);
-	if (!proc) {
-		return false;
-	}
-	SDL_DestroyProcess(proc);
-	return true;
-}
-
-bool VmProcess::IsRunning() const
-{
-	return impl_ && impl_->proc != nullptr;
-}
-
-std::string VmProcess::ReadOutput()
-{
-	std::string out;
-	if (!impl_ || !impl_->proc) {
-		return out;
-	}
-	SDL_IOStream *io = SDL_GetProcessOutput(impl_->proc);
-	if (!io) {
-		return out;
-	}
-	char buf[4096];
-	for (;;) {
-		size_t n = SDL_ReadIO(io, buf, sizeof(buf));
-		if (n > 0) {
-			out.append(buf, n);
-			if (out.size() >= 65536) {
-				break;
-			}
-		} else {
-			break;
-		}
-	}
-	return out;
-}
-
-bool VmProcess::PollExited(int *exit_code_out, std::string *final_output_out)
-{
-	if (!impl_ || !impl_->proc) {
-		return false;
-	}
-	int code = 0;
-	if (SDL_WaitProcess(impl_->proc, false, &code)) {
-		if (final_output_out) {
-			*final_output_out = DrainOutputTail();
-		}
-		impl_->Reset();
-		if (exit_code_out) {
-			*exit_code_out = code;
-		}
-		return true;
-	}
-	return false;
-}
-
-void VmProcess::Terminate()
-{
-	if (impl_ && impl_->proc) {
-		SDL_KillProcess(impl_->proc, false);
-	}
-}
-
-std::string PlatformGetBasePath()
-{
-	const char *p = SDL_GetBasePath();
-	return p ? std::string(p) : std::string();
-}
-
-std::string PlatformGetDocumentsDir()
-{
-	if (const char *docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
-		return docs;
-	}
-	if (const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME)) {
-		return home;
-	}
-	return PlatformGetHomeDir();
-}
-
-#else
-// ============================================================================
-// SDL2 Implementation (POSIX / Win32 process spawning + SDL2 path APIs)
-// ============================================================================
-
-#ifdef _WIN32
 static std::string BuildWin32CommandLine(const std::vector<std::string> &args)
 {
 	std::string cmdline;
@@ -305,11 +114,17 @@ static std::string BuildWin32CommandLine(const std::vector<std::string> &args)
 struct VmProcess::Impl {
 #ifdef _WIN32
 	HANDLE hProcess = nullptr;
+	HANDLE hJob = nullptr;
 	HANDLE hOutRead = nullptr;
-	void Reset() {
+	void Reset()
+	{
 		if (hProcess) {
 			CloseHandle(hProcess);
 			hProcess = nullptr;
+		}
+		if (hJob) {
+			CloseHandle(hJob);
+			hJob = nullptr;
 		}
 		if (hOutRead) {
 			CloseHandle(hOutRead);
@@ -319,9 +134,11 @@ struct VmProcess::Impl {
 #else
 	pid_t pid = -1;
 	int out_fd = -1;
-	void Reset() {
+	void Reset()
+	{
 		if (pid > 0) {
-			waitpid(pid, nullptr, WNOHANG);
+			int status = 0;
+			waitpid(pid, &status, WNOHANG);
 			pid = -1;
 		}
 		if (out_fd >= 0) {
@@ -333,17 +150,44 @@ struct VmProcess::Impl {
 	~Impl() { Reset(); }
 };
 
-bool VmProcess::Spawn(const std::vector<std::string> &args, std::string *error_out)
+std::string VmProcess::DrainOutputTail()
+{
+	// Cap total drained chunks (64 * 64 KB = 4 MB) so a noisy child or an inherited
+	// pipe handle cannot stall the launcher UI thread on process exit.
+	constexpr size_t kMaxTailBytes = 65536;
+	constexpr int kMaxDrainIterations = 64;
+	std::string out;
+	for (int iter = 0; iter < kMaxDrainIterations; ++iter) {
+		std::string chunk = ReadOutput();
+		if (chunk.empty()) {
+			break;
+		}
+		out += chunk;
+		if (out.size() > kMaxTailBytes) {
+			out.erase(0, out.size() - kMaxTailBytes);
+		}
+	}
+	return out;
+}
+
+bool VmProcess::Spawn(const std::vector<std::string> &args,
+                      std::string *error_out,
+                      const VmSandboxConfig *sandbox,
+                      std::string *sandbox_note_out)
 {
 	Close();
 	if (!impl_) {
 		impl_ = std::make_unique<Impl>();
+	}
+	if (sandbox_note_out) {
+		sandbox_note_out->clear();
 	}
 	if (args.empty()) {
 		return false;
 	}
 
 #ifdef _WIN32
+	const bool use_sandbox = (sandbox != nullptr && sandbox->enabled);
 	std::wstring wcmdline = Utf8ToWide(BuildWin32CommandLine(args));
 	SECURITY_ATTRIBUTES sa = {};
 	sa.nLength = sizeof(sa);
@@ -354,6 +198,17 @@ bool VmProcess::Spawn(const std::vector<std::string> &args, std::string *error_o
 		SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
 	}
 
+	HANDLE hJob = nullptr;
+	if (use_sandbox) {
+#ifdef ENABLE_SANDBOX
+		hJob = static_cast<HANDLE>(VmSandboxCreateWindowsJob(sandbox_note_out));
+#else
+		if (sandbox_note_out) {
+			*sandbox_note_out = "disabled at build time";
+		}
+#endif
+	}
+
 	STARTUPINFOW si = {};
 	si.cb = sizeof(si);
 	if (has_pipe) {
@@ -362,12 +217,45 @@ bool VmProcess::Spawn(const std::vector<std::string> &args, std::string *error_o
 		si.hStdError = hWrite;
 		si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
 	}
+
+	auto launch_proc = [&](HANDLE job, PROCESS_INFORMATION &pi_out, DWORD &err_out) -> bool {
+		std::vector<wchar_t> mutable_cmd(wcmdline.begin(), wcmdline.end());
+		mutable_cmd.push_back(L'\0');
+		DWORD create_flags = job ? CREATE_SUSPENDED : 0;
+		LPVOID env_ptr = nullptr;
+#ifdef ENABLE_SANDBOX
+		std::vector<wchar_t> env_block;
+		if (VmSandboxBuildWin32EnvBlockIfNeeded(job != nullptr, env_block)) {
+			env_ptr = env_block.data();
+			create_flags |= CREATE_UNICODE_ENVIRONMENT;
+		}
+#endif
+		BOOL ok = CreateProcessW(nullptr, mutable_cmd.data(), nullptr, nullptr, has_pipe ? TRUE : FALSE,
+		                         create_flags, env_ptr, nullptr, &si, &pi_out);
+		err_out = ok ? 0 : GetLastError();
+		return ok != 0;
+	};
+
 	PROCESS_INFORMATION pi = {};
-	std::vector<wchar_t> mutable_cmd(wcmdline.begin(), wcmdline.end());
-	mutable_cmd.push_back(L'\0');
-	BOOL ok = CreateProcessW(nullptr, mutable_cmd.data(), nullptr, nullptr, has_pipe ? TRUE : FALSE,
-	                         0, nullptr, nullptr, &si, &pi);
-	DWORD create_err = ok ? 0 : GetLastError();
+	DWORD create_err = 0;
+	bool ok = launch_proc(hJob, pi, create_err);
+#ifdef ENABLE_SANDBOX
+	if (ok && hJob) {
+		if (VmSandboxAssignWindowsJob(hJob, pi.hProcess, sandbox_note_out)) {
+			ResumeThread(pi.hThread);
+		} else {
+			// Do not resume an unsandboxed child that already inherited MACEMU_SANDBOXED=1;
+			// terminate it and respawn cleanly without the sandbox marker.
+			TerminateProcess(pi.hProcess, 1);
+			CloseHandle(pi.hThread);
+			CloseHandle(pi.hProcess);
+			CloseHandle(hJob);
+			hJob = nullptr;
+			pi = {};
+			ok = launch_proc(nullptr, pi, create_err);
+		}
+	}
+#endif
 	if (has_pipe) {
 		CloseHandle(hWrite);
 	}
@@ -375,21 +263,37 @@ bool VmProcess::Spawn(const std::vector<std::string> &args, std::string *error_o
 		if (has_pipe) {
 			CloseHandle(hRead);
 		}
+		if (hJob) {
+			CloseHandle(hJob);
+		}
 		if (error_out) {
 			*error_out = "CreateProcess failed (error " + std::to_string(create_err) + ")";
 		}
 		return false;
 	}
+
 	CloseHandle(pi.hThread);
 	impl_->hProcess = pi.hProcess;
+	impl_->hJob = hJob;
 	impl_->hOutRead = has_pipe ? hRead : nullptr;
 	return true;
 #else
-	// Build argv before fork() to stay async-signal-safe in multithreaded processes
-	auto argv = BuildArgv(args);
+#ifdef ENABLE_SANDBOX
+	PosixSandboxSpawnSession sandbox_session;
+	sandbox_session.Prepare(args, sandbox, sandbox_note_out);
+#else
+	if (sandbox && sandbox->enabled && sandbox_note_out) {
+		*sandbox_note_out = "disabled at build time";
+	}
+	auto argv = BuildPosixArgv(args);
+#endif
 
 	int pipefd[2] = {-1, -1};
 	bool has_pipe = (pipe(pipefd) == 0);
+	if (has_pipe) {
+		fcntl(pipefd[0], F_SETFD, FD_CLOEXEC);
+		fcntl(pipefd[1], F_SETFD, FD_CLOEXEC);
+	}
 	pid_t pid = fork();
 	if (pid < 0) {
 		int fork_err = errno;
@@ -407,18 +311,27 @@ bool VmProcess::Spawn(const std::vector<std::string> &args, std::string *error_o
 			if (pipefd[0] != pipefd[1]) {
 				close(pipefd[0]);
 			}
-			if (pipefd[1] != STDOUT_FILENO) {
-				dup2(pipefd[1], STDOUT_FILENO);
-			}
-			if (pipefd[1] != STDERR_FILENO) {
-				dup2(pipefd[1], STDERR_FILENO);
+			const int targets[2] = {STDOUT_FILENO, STDERR_FILENO};
+			for (int target : targets) {
+				if (pipefd[1] != target) {
+					dup2(pipefd[1], target);
+				} else {
+					int fdflags = fcntl(target, F_GETFD, 0);
+					if (fdflags >= 0) {
+						fcntl(target, F_SETFD, fdflags & ~FD_CLOEXEC);
+					}
+				}
 			}
 			if (pipefd[1] != STDOUT_FILENO && pipefd[1] != STDERR_FILENO) {
 				close(pipefd[1]);
 			}
 		}
+#ifdef ENABLE_SANDBOX
+		sandbox_session.ExecInChild();
+#else
 		execvp(argv[0], argv.data());
 		_exit(127);
+#endif
 	}
 	if (has_pipe) {
 		close(pipefd[1]);
@@ -426,7 +339,6 @@ bool VmProcess::Spawn(const std::vector<std::string> &args, std::string *error_o
 		if (flags >= 0) {
 			fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK);
 		}
-		fcntl(pipefd[0], F_SETFD, FD_CLOEXEC);
 		impl_->out_fd = pipefd[0];
 	}
 	impl_->pid = pid;
@@ -454,7 +366,7 @@ bool VmProcess::SpawnDetached(const std::vector<std::string> &args)
 	CloseHandle(pi.hProcess);
 	return true;
 #else
-	auto argv = BuildArgv(args);
+	auto argv = BuildPosixArgv(args);
 
 	// Double-fork so init/launchd reaps the grandchild (no zombie processes)
 	pid_t pid = fork();
@@ -571,7 +483,13 @@ bool VmProcess::PollExited(int *exit_code_out, std::string *final_output_out)
 		impl_->pid = -1;
 		impl_->Reset();
 		if (exit_code_out) {
-			*exit_code_out = (reaped && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
+			if (reaped && WIFEXITED(status)) {
+				*exit_code_out = WEXITSTATUS(status);
+			} else if (reaped && WIFSIGNALED(status)) {
+				*exit_code_out = 128 + WTERMSIG(status);
+			} else {
+				*exit_code_out = -1;
+			}
 		}
 		return true;
 	}
@@ -585,35 +503,14 @@ void VmProcess::Terminate()
 		return;
 	}
 #ifdef _WIN32
+	if (impl_->hJob && TerminateJobObject(impl_->hJob, 1)) {
+		return;
+	}
 	TerminateProcess(impl_->hProcess, 1);
 #else
 	kill(impl_->pid, SIGTERM);
 #endif
 }
-
-std::string PlatformGetBasePath()
-{
-	char *p = SDL_GetBasePath();
-	if (!p) {
-		return {};
-	}
-	std::string out(p);
-	SDL_free(p);
-	return out;
-}
-
-std::string PlatformGetDocumentsDir()
-{
-	std::string home = PlatformGetHomeDir();
-	if (home.empty()) {
-		return {};
-	}
-	std::error_code ec;
-	fs::path docs = Utf8ToFsPath(home) / "Documents";
-	return fs::is_directory(docs, ec) ? FsPathToUtf8(docs) : home;
-}
-
-#endif // SDL_VERSION_ATLEAST(3, 0, 0)
 
 VmProcess::VmProcess() : impl_(std::make_unique<Impl>()) {}
 VmProcess::~VmProcess() { Close(); }
@@ -636,6 +533,84 @@ std::string PlatformGetPrefPath(const char *org, const char *app)
 	std::string out(p);
 	SDL_free(p);
 	return out;
+}
+
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+std::string PlatformGetBasePath()
+{
+	const char *p = SDL_GetBasePath();
+	return p ? std::string(p) : std::string();
+}
+
+std::string PlatformGetDocumentsDir()
+{
+	if (const char *docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
+		return docs;
+	}
+	if (const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME)) {
+		return home;
+	}
+	return PlatformGetHomeDir();
+}
+#else
+std::string PlatformGetBasePath()
+{
+	char *p = SDL_GetBasePath();
+	if (!p) {
+		return {};
+	}
+	std::string out(p);
+	SDL_free(p);
+	return out;
+}
+
+std::string PlatformGetDocumentsDir()
+{
+	std::string home = PlatformGetHomeDir();
+	if (home.empty()) {
+		return {};
+	}
+	std::error_code ec;
+	fs::path docs = Utf8ToFsPath(home) / "Documents";
+	return fs::is_directory(docs, ec) ? FsPathToUtf8(docs) : home;
+}
+#endif
+
+std::string PlatformGetExecutablePath(const char *argv0)
+{
+	std::error_code ec;
+#ifdef __APPLE__
+	uint32_t size = 0;
+	_NSGetExecutablePath(nullptr, &size);
+	if (size > 0) {
+		std::string buf(size, '\0');
+		if (_NSGetExecutablePath(buf.data(), &size) == 0) {
+			fs::path p = Utf8ToFsPath(buf.c_str());
+			fs::path canon = fs::weakly_canonical(p, ec);
+			return (!ec && !canon.empty()) ? FsPathToUtf8(canon) : FsPathToUtf8(p);
+		}
+	}
+#elif defined(_WIN32)
+	std::wstring wbuf(1024, L'\0');
+	DWORD len = GetModuleFileNameW(nullptr, wbuf.data(), static_cast<DWORD>(wbuf.size()));
+	if (len > 0 && len < wbuf.size()) {
+		wbuf.resize(len);
+		return WideToUtf8(wbuf.c_str());
+	}
+#else
+	fs::path self = fs::read_symlink("/proc/self/exe", ec);
+	if (!ec && !self.empty()) {
+		return FsPathToUtf8(self);
+	}
+#endif
+	if (argv0 && *argv0) {
+		fs::path p = Utf8ToFsPath(argv0);
+		if (fs::is_regular_file(p, ec)) {
+			fs::path canon = fs::weakly_canonical(p, ec);
+			return (!ec && !canon.empty()) ? FsPathToUtf8(canon) : FsPathToUtf8(p);
+		}
+	}
+	return {};
 }
 
 std::string PlatformGetHomeDir()

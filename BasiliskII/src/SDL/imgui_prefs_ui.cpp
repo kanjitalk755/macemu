@@ -2213,6 +2213,12 @@ void ImGuiPrefsPanel::DrawJitMiscTab(const DrawContext &ctx)
 
 	PrefCheckbox(doc, "Disable Clipboard Text Conversion", "noclipconversion");
 	PrefCheckbox(doc, "Skip Preferences Window on Startup (nogui)", "nogui");
+#ifdef ENABLE_SANDBOX
+	PrefCheckbox(doc, "Enable OS Sandbox (sandbox)", "sandbox", true);
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+		ImGui::SetTooltip("%s", kPlatformSandboxTooltip);
+	}
+#endif
 
 	SectionHeader("Window & Date / Time");
 

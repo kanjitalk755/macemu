@@ -46,6 +46,7 @@ typedef std::basic_string<TCHAR> tstring;
 #ifdef ENABLE_IMGUI
 #include "launcher_app.h"
 #endif
+#include "vm_sandbox.h"
 #include "macos_util.h"
 #include "user_strings.h"
 #include "version.h"
@@ -347,6 +348,8 @@ int main(int argc, char **argv)
 	if (!PrefsFindBool("nogui"))
 		if (!PrefsEditor())
 			QuitEmulator();
+
+	PlatformApplySelfSandbox();
 
 	// Install keyboard hook to block Windows key if enabled in prefs (after PrefsEditor so changes apply immediately)
 	if (PrefsFindBool("reservewindowskey"))

@@ -48,7 +48,7 @@
 #ifdef ENABLE_IMGUI
 #include "launcher_app.h"
 #endif
-//#include "kernel_windows.h"
+#include "vm_sandbox.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -374,6 +374,8 @@ int main(int argc, char **argv)
 		if (!PrefsEditor())
 			goto quit;
 #endif
+
+	PlatformApplySelfSandbox();
 
 #ifndef MEM_BULK
 	// Create areas for Kernel Data
