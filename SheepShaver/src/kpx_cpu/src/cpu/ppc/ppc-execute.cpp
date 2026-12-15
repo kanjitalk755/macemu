@@ -680,7 +680,6 @@ void powerpc_cpu::execute_load_string(uint32 opcode)
 		nb = 32;
 
 	int rd = rD_field::extract(opcode);
-#if 1
 	int i;
 	for (i = 0; nb - i >= 4; i += 4, rd = (rd + 1) & 0x1f)
 		gpr(rd) = vm_read_memory_4(ea + i);
@@ -695,25 +694,6 @@ void powerpc_cpu::execute_load_string(uint32 opcode)
 		gpr(rd) = (vm_read_memory_2(ea + i) << 16) + (vm_read_memory_1(ea + i + 2) << 8);
 		break;
 	}
-#else
-	for (int i = 0; i < nb; i++) {
-		switch (i & 3) {
-		case 0:
-			gpr(rd) = vm_read_memory_1(ea + i) << 24;
-			break;
-		case 1:
-			gpr(rd) = (gpr(rd) & 0xff00ffff) | (vm_read_memory_1(ea + i) << 16);
-			break;
-		case 2:
-			gpr(rd) = (gpr(rd) & 0xffff00ff) | (vm_read_memory_1(ea + i) << 8);
-			break;
-		case 3:
-			gpr(rd) = (gpr(rd) & 0xffffff00) | vm_read_memory_1(ea + i);
-			rd = (rd + 1) & 0x1f;
-			break;
-		}
-	}
-#endif
 
 	increment_pc(4);
 }

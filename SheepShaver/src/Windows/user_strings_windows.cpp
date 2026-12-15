@@ -34,8 +34,6 @@ user_string_def platform_strings[] = {
 	{STR_KD2_SHMAT_ERR, "Cannot map second Kernel Data area: %s."},
 	{STR_ROM_MMAP_ERR, "Cannot map ROM: %s."},
 	{STR_RAM_MMAP_ERR, "Cannot map RAM: %s."},
-	{STR_DR_CACHE_MMAP_ERR, "Cannot map DR Cache: %s."},
-	{STR_DR_EMULATOR_MMAP_ERR, "Cannot map DR Emulator: %s."},
 	{STR_SHEEP_MEM_MMAP_ERR, "Cannot map SheepShaver Data area: %s."},
 	{STR_NO_XVISUAL_ERR, "Cannot obtain appropriate X visual."},
 	{STR_SLIRP_NO_DNS_FOUND_WARN, "Cannot get DNS address. Ethernet will not be available."},

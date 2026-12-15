@@ -351,7 +351,6 @@ PRIVATE int FFPU get_fp_ad(uae_u32 opcode, uae_u32 * ad) REGPARAM;
 PRIVATE int FFPU fpp_cond(uae_u32 opcode, int condition) REGPARAM;
 
 // Misc functions
-PRIVATE void __inline__ FFPU set_host_fpu_control_word ();
 PRIVATE void __inline__ FFPU SET_BSUN_ON_NAN ();
 PRIVATE void __inline__ FFPU build_ex_status ();
 PRIVATE void FFPU do_null_frestore ();

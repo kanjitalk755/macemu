@@ -51,9 +51,6 @@ uint8 remap_mac_be[256];
 uint8 MacCursor[68] = {16, 1};	// Mac cursor image
 
 
-bool keyfile_valid;		// Flag: Keyfile is valid, enable full-screen modes
-
-
 /*
  *  Video mode information (constructed by VideoInit())
  */
@@ -106,16 +103,6 @@ void NQDMisc(uint32 arg1, uintptr arg2)
 
 // Prototypes
 static int16 set_gamma(VidLocals *csSave, uint32 gamma);
-
-
-/*
- *  Tell whether window/screen is activated or not (for mouse/keyboard polling)
- */
- 
-bool VideoActivated(void)
-{
-	return video_activated;	
-}
 
 
 /*

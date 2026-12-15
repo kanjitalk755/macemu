@@ -404,7 +404,6 @@ void CheckLoad(uint32 type, int16 id, uint16 *p, uint32 size)
 
 	} else if (type == FOURCC('l','t','l','k') && id == 0) {
 		D(bug("ltlk 0 found\n"));
-#if 1
 		size >>= 1;
 		while (size--) {
 			if (PM(0,0xc2fc) && PM(1,0x0fa0) && PM(2,0x82c5)) {
@@ -450,13 +449,6 @@ void CheckLoad(uint32 type, int16 id, uint16 *p, uint32 size)
 			}
 			p++;
 		}
-#else
-		// Disable LocalTalk
-		p[0] = htons(M68K_JMP_A0);
-		p[1] = htons(0x7000);		// moveq #0,d0
-		p[2] = htons(M68K_RTS);
-		D(bug(" patch 1 applied\n"));
-#endif
 
 	} else if (type == FOURCC('n','s','r','d') && id == 1) {
 		D(bug("nsrd 1 found\n"));

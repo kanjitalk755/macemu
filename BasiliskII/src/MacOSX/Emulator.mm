@@ -145,30 +145,6 @@
 		[self Resume: self];
 }
 
-#ifdef NIGEL
-- (IBAction) EjectCD: (id)sender;
-{
-	NSString	*path;
-	const char	*cdrom = PrefsFindString("cdrom");
-
-	if ( cdrom )
-	{
-	#include <sys/param.h>
-	#define KERNEL
-	#include <sys/mount.h>
-
-		struct statfs buf;
-		if ( fsstat(path, &buf) < 0 )
-			return;
-
-		path = [NSString stringWithCString: cdrom];
-
-		[[NSWorkspace sharedWorkspace] unmountAndEjectDeviceAtPath: path];
-//		[path release];
-	}
-}
-#endif
-
 - (IBAction) Interrupt:	(id)sender;
 {
 	WarningSheet (@"Interrupt action not yet supported", win);
@@ -199,9 +175,6 @@
 	}
 
 	if ( running )
-#ifdef UAE_CPU_HAS_RESET
-		reset680x0();
-#else
 	{
 		uaeCreated = NO;
 		[redraw suspend];
@@ -229,7 +202,6 @@
 		if ( display_type != DISPLAY_SCREEN )
 			[redraw resume];
 	}
-#endif
 }
 
 - (IBAction) Resume: (id)sender

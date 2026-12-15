@@ -21,7 +21,6 @@
 #ifndef VIDEO_H
 #define VIDEO_H
 
-extern bool VideoActivated(void);
 extern bool VideoSnapshot(int xsize, int ysize, uint8 *p);
 
 extern int16 VideoDoDriverIO(uint32 spaceID, uint32 commandID, uint32 commandContents, uint32 commandCode, uint32 commandKind);
@@ -179,7 +178,5 @@ extern bool NQD_unknown_hook(uint32);
 extern void NQD_bitblt(uint32);
 extern void NQD_invrect(uint32);
 extern void NQD_fillrect(uint32);
-
-extern bool keyfile_valid;
 
 #endif

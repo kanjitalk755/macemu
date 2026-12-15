@@ -238,7 +238,6 @@
     <ClInclude Include="cd_defs.h" />
     <ClInclude Include="config.h" />
     <ClInclude Include="ether_windows.h" />
-    <ClInclude Include="kernel_windows.h" />
     <ClInclude Include="posix_emu.h" />
     <ClInclude Include="router\arp.h" />
     <ClInclude Include="router\dump.h" />

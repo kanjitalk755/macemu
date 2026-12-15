@@ -297,9 +297,6 @@
     <ClInclude Include="ether_windows.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="kernel_windows.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="posix_emu.h">
       <Filter>Header Files</Filter>
     </ClInclude>

@@ -456,8 +456,6 @@ extern int32_t NativeEngineBindColorTable(uint32_t resAddr, uint32_t colorTableA
 extern int32_t NativeEngineAccessResource(uint32_t resAddr, RaveResourceType expectedType, uint32_t bufferStructAddr);
 extern int32_t NativeEngineAccessResourceEnd(uint32_t resAddr, RaveResourceType expectedType);
 
-extern void RaveTextureUploadBatchEnd(void);
-
 //  ATI RaveExtFuncs native handlers
 extern int32_t NativeATITextureUpdate(uint32_t flags, uint32_t pixelType, uint32_t imagesAddr, uint32_t textureAddr);
 extern int32_t NativeATIGetDrawBuffer(uint32_t drawContextAddr, uint32_t deviceStructAddr);

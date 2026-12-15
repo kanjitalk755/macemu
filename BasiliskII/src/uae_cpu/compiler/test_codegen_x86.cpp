@@ -34,11 +34,12 @@
  *  - Add reg/mem, imm/mem variations
  */
 
-#define _BSD_SOURCE 1
+#define _DEFAULT_SOURCE 1
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <errno.h>
 
@@ -235,8 +236,9 @@ struct SFILE {
     char *end;
 };
 
-static int mon_sprintf(SFILE *f, const char *format, ...)
+static int mon_sprintf(void *stream, const char *format, ...)
 {
+    SFILE *f = static_cast<SFILE *>(stream);
     int n = 0;
     if (f->current < f->end) {
         size_t remaining = (size_t)(f->end - f->current);
@@ -257,7 +259,7 @@ static int disass_x86(char *buf, uintptr adr, size_t buf_size = 1024)
     sfile.buffer = buf;
     sfile.current = buf;
     sfile.end = buf + buf_size;
-    INIT_DISASSEMBLE_INFO(info, (FILE *)&sfile, (fprintf_ftype)mon_sprintf);
+    INIT_DISASSEMBLE_INFO(info, &sfile, mon_sprintf);
     info.mach = X86_TARGET_64BIT ? bfd_mach_x86_64 : bfd_mach_i386_i386;
     info.disassembler_options = const_cast<char *>("suffix");
     return print_insn_i386(adr, &info);

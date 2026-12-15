@@ -1418,7 +1418,7 @@ void SheepShaver::sigusr1_handler(vregs *r)
 
 				// Set extra stack for SIGSEGV handler
 				set_signal_stack(extra_stack, SIG_STACK_SIZE);
-#if 1
+
 				// Execute full 68k interrupt routine
 				M68kRegisters r;
 				uint32 old_r25 = *(uint32 *)XLM_68K_R25;	// Save interrupt level
@@ -1433,16 +1433,7 @@ void SheepShaver::sigusr1_handler(vregs *r)
 				};
 				Execute68k((uint32)proc, &r);
 				*(uint32 *)XLM_68K_R25 = old_r25;			// Restore interrupt level
-#else
-				// Only update cursor
-				if (HasMacStarted()) {
-					if (InterruptFlags & INTFLAG_VIA) {
-						ClearInterruptFlag(INTFLAG_VIA);
-						ADBInterrupt();
-						ExecuteNative(NATIVE_VIDEO_VBL);
-					}
-				}
-#endif
+
 				// Reset normal signal stack
 				set_signal_stack(sig_stack, SIG_STACK_SIZE);
 			}

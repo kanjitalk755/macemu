@@ -36,6 +36,10 @@ jobs:
           ./autogen.sh --enable-sdl-video --enable-sdl-audio --enable-sdl-framework=no --enable-imgui
           make -j"$(nproc)"
 
+      - name: Run unit tests
+        run: |
+          CXX=g++ python3 -m unittest tests/test_codegen_x86.py tests/test_fatal_fault_handler.py
+
   windows:
     name: Windows (MSYS2 MinGW32)
     runs-on: windows-latest
@@ -125,3 +129,7 @@ jobs:
           cd src/Unix
           ./autogen.sh --enable-sdl-video --enable-sdl-audio --enable-sdl-framework=yes --enable-imgui
           make -j"$(sysctl -n hw.ncpu)"
+
+      - name: Run unit tests
+        run: |
+          python3 -m unittest tests/test_codegen_x86.py tests/test_fatal_fault_handler.py

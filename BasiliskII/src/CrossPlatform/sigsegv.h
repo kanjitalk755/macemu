@@ -164,9 +164,6 @@ typedef void (*sigsegv_state_dumper_t)(sigsegv_info_t *sip);
 // Install a SIGSEGV handler. Returns boolean expressing success
 extern bool sigsegv_install_handler(sigsegv_fault_handler_t handler);
 
-// Remove the user SIGSEGV handler, revert to default behavior
-extern void sigsegv_uninstall_handler(void);
-
 // Set callback function when we cannot handle the fault
 extern void sigsegv_set_dump_state(sigsegv_state_dumper_t handler);
 

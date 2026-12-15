@@ -825,8 +825,6 @@ void read_table68k (void)
     }
 }
 
-static int mismatch;
-
 static void handle_merges (long int opcode)
 {
     uae_u16 smsk;
@@ -882,20 +880,20 @@ static void handle_merges (long int opcode)
 		|| table68k[code].suse != table68k[opcode].suse
 		|| table68k[code].duse != table68k[opcode].duse)
 	    {
-		mismatch++; continue;
+		continue;
 	    }
 	    if (table68k[opcode].suse
 		&& (table68k[opcode].spos != table68k[code].spos
 		    || table68k[opcode].smode != table68k[code].smode
 		    || table68k[opcode].stype != table68k[code].stype))
 	    {
-		mismatch++; continue;
+		continue;
 	    }
 	    if (table68k[opcode].duse
 		&& (table68k[opcode].dpos != table68k[code].dpos
 		    || table68k[opcode].dmode != table68k[code].dmode))
 	    {
-		mismatch++; continue;
+		continue;
 	    }
 
 	    if (code != opcode)
@@ -908,7 +906,6 @@ void do_merges (void)
 {
     long int opcode;
     int nr = 0;
-    mismatch = 0;
     for (opcode = 0; opcode < 65536; opcode++) {
 	if (table68k[opcode].handler != -1 || table68k[opcode].mnemo == i_ILLG)
 	    continue;
@@ -916,11 +913,6 @@ void do_merges (void)
 	handle_merges (opcode);
     }
     nr_cpuop_funcs = nr;
-}
-
-int get_no_mismatches (void)
-{
-    return mismatch;
 }
 
 const char *get_instruction_name (unsigned int opcode)

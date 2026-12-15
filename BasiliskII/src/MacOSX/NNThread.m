@@ -15,7 +15,6 @@
 
 // Define the wrapper first so that init knows about it without having to put it in the .h
 
-#ifdef USE_NSTHREAD
 - (void) wrapper
 {
 	machThread = mach_thread_self();
@@ -34,50 +33,6 @@
 	if ( allocPool )
 		[pool release];
 }
-#endif
-
-#ifdef USE_PTHREAD
-void *
-pthreadWrapper (void *arg)
-{
-	struct pthreadArgs	*args = arg;
-
-	if ( args -> allocPool )
-		args -> pool = [NSAutoreleasePool new];
-
-	objc_msgSend (*(args->object), *(args->sel));
-
-	*(args->completed)  = YES;
-
-	if ( args -> allocPool )
-		[args -> pool release];
-
-	return NULL;
-}
-
-- (BOOL) wrapper
-{
-	int	error;
-
-	pthreadArgs.object		= &object;
-	pthreadArgs.sel			= &sel;
-	pthreadArgs.allocPool	= allocPool;
-	pthreadArgs.completed	= &completed;
-	pthreadArgs.pool		= nil;
-
- 	if ( object == nil || sel == (SEL) nil || suspended )
-		error = pthread_create_suspended_np (&pThread, NULL, &pthreadWrapper, &pthreadArgs);
-	else
-		error = pthread_create (&pThread, NULL, &pthreadWrapper, &pthreadArgs);
-
-	if ( error )
-		NSLog(@"%s - pthread_create failed");
-	else
-		machThread = pthread_mach_thread_np (pThread);
-
-	return ! error;
-}
-#endif
 
 - (NNThread *) initSuspended: (BOOL) startSuspended
 		 withAutoreleasePool: (BOOL) allocatePool
@@ -90,19 +45,9 @@ pthreadWrapper (void *arg)
 	object = nil;
 	sel = (SEL) nil;
 
-#ifdef USE_NSTHREAD
 	[NSThread detachNewThreadSelector:@selector(wrapper)
 							 toTarget:self
 						   withObject:nil];
-#endif
-
-#ifdef USE_PTHREAD
-	if ( ! [self wrapper] )		// Wrapper does the thread creation
-	{
-		NSLog(@"%s - pthread wrapper failed", __PRETTY_FUNCTION__);
-		return nil;
-	}
-#endif
 
 	return self;
 }

@@ -239,21 +239,6 @@ static inline int testandset(volatile int *p)
 }
 #endif
 
-/* FIXME: SheepShaver occasionnally hangs with those locks */
-#if 0 && (defined(__i386__) || defined(__x86_64__))
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	long int ret;
-	/* Note: the "xchg" instruction does not need a "lock" prefix */
-	__asm__ __volatile__("xchgl %k0, %1"
-						 : "=r" (ret), "=m" (*p)
-						 : "0" (1), "m" (*p)
-						 : "memory");
-	return ret;
-}
-#endif
-
 #ifdef __s390__
 #define HAVE_TEST_AND_SET 1
 static inline int testandset(volatile int *p)

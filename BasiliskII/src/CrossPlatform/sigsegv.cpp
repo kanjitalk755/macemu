@@ -1474,26 +1474,6 @@ static inline uint64_t ia64_inst_get_imm9a(uint64_t inst)
 	return value;
 }
 
-// Get 14-bit immediate value (A4)
-static inline uint64_t ia64_inst_get_imm14(uint64_t inst)
-{
-	uint64_t value = (((inst >> 27) & 0x3f) << 7) | (inst & 0x7f);
-	if (ia64_inst_get_sbit(inst))
-		value |= ~0x1ffull;
-	return value;
-}
-
-// Get 22-bit immediate value (A5)
-static inline uint64_t ia64_inst_get_imm22(uint64_t inst)
-{
-	uint64_t value = ((((inst >> 22) & 0x1f) << 16) |
-					  (((inst >> 27) & 0x1ff) << 7) |
-					  (inst & 0x7f));
-	if (ia64_inst_get_sbit(inst))
-		value |= ~0x1fffffull;
-	return value;
-}
-
 // Get 21-bit immediate value (I19)
 static inline uint64_t ia64_inst_get_imm21(uint64_t inst)
 {
@@ -1958,12 +1938,6 @@ static bool ia64_skip_instruction(IA64_CONTEXT_TYPE IA64_CONTEXT)
 	uint64_t ip = IA64_GET_IP();
 #if DEBUG
 	printf("IP: 0x%016llx\n", ip);
-#if 0
-	printf(" Template 0x%02x\n", ia64_get_template(ip));
-	ia64_get_instruction(ip, 0);
-	ia64_get_instruction(ip, 1);
-	ia64_get_instruction(ip, 2);
-#endif
 #endif
 
 	// Select which decode switch to use
@@ -2683,6 +2657,31 @@ sigsegv_address_t sigsegv_get_fault_instruction_address(sigsegv_info_t *SIP)
 	return SIP->pc;
 }
 
+#if defined(HAVE_MACH_EXCEPTIONS) && (defined(SHEEPSHAVER) || defined(EMULATED_PPC)) && defined(__APPLE__) && defined(__x86_64__)
+
+#ifdef CONFIGURE_TEST_SIGSEGV_RECOVERY
+#define EXTERN
+#else
+#define EXTERN extern
+#endif
+
+EXTERN uint8_t gZeroPage[0x3000], gKernelData[0x2000];
+EXTERN uint32_t RAMBase, ROMBase, ROMEnd;
+
+template<typename T> T safeLoad(uint32_t a) {
+	if (a < 0x3000) return *(T *)&gZeroPage[a];
+	else if ((a & ~0x1fff) == 0x68ffe000 || (a & ~0x1fff) == 0x5fffe000) return *(T *)&gKernelData[a & 0x1fff];
+	else if (a >= RAMBase && a < ROMEnd) return *(T *)(uint64_t)a;
+	return 0;
+}
+template<typename T> void safeStore(uint32_t a, T d) {
+	if (a < 0x3000) *(T *)&gZeroPage[a] = d;
+	else if ((a & ~0x1fff) == 0x68ffe000 || (a & ~0x1fff) == 0x5fffe000) *(T *)&gKernelData[a & 0x1fff] = d;
+	else if (a >= RAMBase && a < ROMBase) *(T *)(uint64_t)a = d;
+}
+
+#endif
+
 // This function handles the badaccess to memory.
 // It is called from the signal handler or the exception handler.
 static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
@@ -2697,6 +2696,66 @@ static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
 #endif
 	sigsegv_info_t * const SIP = &SI;
 
+#if defined(HAVE_MACH_EXCEPTIONS) && (defined(SHEEPSHAVER) || defined(EMULATED_PPC)) && defined(__APPLE__) && defined(__x86_64__)
+	if (!SIP->has_thr_state)
+		mach_get_thread_state(SIP);
+	x86_thread_state64_t *ts = &SIP->thr_state;
+	uint8_t *rip = (uint8_t *)ts->__rip;
+	switch (rip[0]) {
+		case 0xf:
+			if (rip[1] == 0xb7 && rip[2] == 0) {
+				ts->__rax = safeLoad<uint16_t>(ts->__rax);
+				ts->__rip += 3;
+				mach_set_thread_state(SIP);
+				return true;
+			}
+			break;
+		case 0x44:
+			if (rip[1] == 0xf && rip[2] == 0xb6 && rip[3] == 0x20) {
+				ts->__r12 = safeLoad<uint8_t>(ts->__rax);
+				ts->__rip += 4;
+				mach_set_thread_state(SIP);
+				return true;
+			}
+			break;
+		case 0x48:
+			if (rip[1] == 0xc7 && rip[2] == 0) {
+				safeStore<uint64_t>(ts->__rax, rip[3] | rip[4] << 8 | rip[5] << 16 | rip[6] << 24);
+				ts->__rip += 7;
+				mach_set_thread_state(SIP);
+				return true;
+			}
+			else if (rip[1] == 0xc7 && rip[2] == 0x40) {
+				safeStore<uint64_t>(ts->__rax + (signed char)rip[3], rip[4] | rip[5] << 8 | rip[6] << 16 | rip[7] << 24);
+				ts->__rip += 8;
+				mach_set_thread_state(SIP);
+				return true;
+			}
+			break;
+		case 0x89:
+			if (rip[1] == 2) {
+				safeStore<uint32_t>(ts->__rdx, ts->__rax);
+				ts->__rip += 2;
+				mach_set_thread_state(SIP);
+				return true;
+			}
+			else if (rip[1] == 0x10) {
+				safeStore<uint32_t>(ts->__rax, ts->__rdx);
+				ts->__rip += 2;
+				mach_set_thread_state(SIP);
+				return true;
+			}
+			break;
+		case 0x8b:
+			if (rip[1] == 0) {
+				ts->__rax = safeLoad<uint32_t>(ts->__rax);
+				ts->__rip += 2;
+				mach_set_thread_state(SIP);
+				return true;
+			}
+			break;
+	}
+#endif
 	// Call user's handler and reinstall the global handler, if required
 	switch (SIGSEGV_FAULT_HANDLER_INVOKE(SIP)) {
 	case SIGSEGV_RETURN_SUCCESS:

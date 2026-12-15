@@ -44,8 +44,6 @@ extern int movem_index1[256];
 extern int movem_index2[256];
 extern int movem_next[256];
 
-extern int broken_in;
-
 #ifdef X86_ASSEMBLY
 /* This hack seems to force all register saves (pushl %reg) to be moved to the
    beginning of the function, thus making it possible to cpuopti to remove them
@@ -305,7 +303,6 @@ extern void exit_m68k (void);
 extern void m68k_dumpstate (uaecptr *);
 extern void m68k_disasm (uaecptr, uaecptr *, int);
 extern void m68k_reset (void);
-extern void m68k_enter_debugger(void);
 extern int m68k_do_specialties(void);
 
 extern void mmu_op (uae_u32, uae_u16);

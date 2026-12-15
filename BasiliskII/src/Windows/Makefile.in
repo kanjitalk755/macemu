@@ -28,8 +28,6 @@ SLIRP_SRCS = \
     ../slirp/ip_input.c  ../slirp/socket.c     ../slirp/udp.c
 SLIRP_OBJS = $(SLIRP_SRCS:../slirp/%.c=$(OBJ_DIR)/slirp-%.o)
 
-USE_BINCUE = @USE_BINCUE@
-
 LN_S = @LN_S@
 WINDRES = @WINDRES@
 CC = @CC@

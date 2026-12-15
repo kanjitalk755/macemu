@@ -985,12 +985,6 @@ static bool patch_rom_classic(void)
 	*wp++ = htons(base >> 16);
 	*wp = htons(base & 0xffff);
 
-#if 0
-	// Boot from internal EDisk
-	wp = (uint16 *)(ROMBaseHost + 0x3f83c);
-	*wp = htons(M68K_NOP);
-#endif
-
 	// Patch VIA interrupt handler
 	wp = (uint16 *)(ROMBaseHost + 0x2b3a);	// Level 1 handler
 	*wp++ = htons(0x5888);		// addq.l	#4,a0

@@ -76,9 +76,6 @@ inline video_depth DepthModeForPixelDepth(int depth)
 	}
 }
 
-// Returns the name of a video_depth, or an empty string if the depth is unknown
-const char * NameOfDepth(video_depth depth);
-
 // Return a bytes-per-row value (assuming enough bytes to fit the bits but no further padding) for the specified depth and pixel width
 inline uint32 TrivialBytesPerRow(uint32 width, video_depth depth)
 {
@@ -163,9 +160,6 @@ public:
 
 	// Get Apple mode id for given depth
 	uint16 depth_to_apple_mode(video_depth depth) const {return apple_mode_for_depth[depth];}
-
-	// Get current color depth
-	uint16 get_apple_mode(void) const {return depth_to_apple_mode(current_mode->depth);}
 
 	// Get bytes-per-row value for specified resolution/depth
 	// (if the mode isn't supported, make a good guess)

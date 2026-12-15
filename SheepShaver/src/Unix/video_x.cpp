@@ -62,7 +62,6 @@
 #include "adb.h"
 #include "prefs.h"
 #include "user_strings.h"
-#include "about_window.h"
 #include "video.h"
 #include "video_defs.h"
 #include "video_blit.h"
@@ -1677,11 +1676,6 @@ bool VideoInit(void)
 		ErrorAlert(GetString(STR_OPEN_WINDOW_ERR));
 		return false;
 	}
-
-#if 0
-	// Ignore errors from now on
-	XSetErrorHandler(ignore_errors);
-#endif
 
 	// Lock down frame buffer
 	XSync(x_display, false);

@@ -184,8 +184,6 @@ void dump_counts (void)
 }
 #endif
 
-int broken_in;
-
 static __inline__ unsigned int cft_map (unsigned int f)
 {
 #ifndef HAVE_GET_WORD_UNSWAPPED

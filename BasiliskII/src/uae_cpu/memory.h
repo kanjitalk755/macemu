@@ -42,11 +42,8 @@ typedef struct {
     xlate_func xlateaddr;
 } addrbank;
 
-extern uae_u8 filesysory[65536];
-
 extern addrbank ram_bank;	// Mac RAM
 extern addrbank rom_bank;	// Mac ROM
-extern addrbank frame_bank;	// Frame buffer
 
 /* Default memory access functions */
 

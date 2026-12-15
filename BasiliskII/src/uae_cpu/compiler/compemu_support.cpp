@@ -5617,18 +5617,6 @@ void set_cache_state(int enabled)
     letit=enabled;
 }
 
-int get_cache_state(void)
-{
-    return letit;
-}
-
-uae_u32 get_jitted_size(void)
-{
-    if (compiled_code)
-	return current_compile_p-compiled_code;
-    return 0;
-}
-
 const int CODE_ALLOC_MAX_ATTEMPTS = 10;
 const int CODE_ALLOC_BOUNDARIES   = 128 * 1024; // 128 KB
 

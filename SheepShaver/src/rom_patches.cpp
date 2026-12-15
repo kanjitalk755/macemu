@@ -1328,19 +1328,12 @@ static bool patch_nanokernel(void)
 	lp = (uint32 *)(ROMBaseHost + base);		// Don't modify MSR to turn on FPU
 	if (ntohl(lp[4]) != 0x556b04e2) return false;
 	loc = base;
-#if 1
 	// FIXME: is that really intended?
 	*lp++ = htonl(POWERPC_NOP);
 	lp++;
 	*lp++ = htonl(POWERPC_NOP);
 	lp++;
 	*lp = htonl(POWERPC_NOP);
-#else
-	lp[0] = htonl(POWERPC_NOP);
-	lp[1] = htonl(POWERPC_NOP);
-	lp[2] = htonl(POWERPC_NOP);
-	lp[3] = htonl(POWERPC_NOP);
-#endif
 
 	static const uint8 save_fpu_caller_dat[] = {0x93, 0xa6, 0x01, 0xec, 0x93, 0xc6, 0x01, 0xf4, 0x93, 0xe6, 0x01, 0xfc, 0x40};
 	if ((base = find_rom_data(0x310000, 0x314000, save_fpu_caller_dat, sizeof(save_fpu_caller_dat))) == 0) return false;
@@ -1354,13 +1347,8 @@ static bool patch_nanokernel(void)
 	D(bug("mdec %08lx\n", base));
 	lp = (uint32 *)(ROMBaseHost + base);		// Don't modify DEC
 	lp[0] = htonl(0x3be00000);					// li	r31,0
-#if 1
 	lp[3] = htonl(POWERPC_NOP);
 	lp[4] = htonl(POWERPC_NOP);
-#else
-	lp[3] = htonl(0x39000040);					// li	r8,0x40
-	lp[4] = htonl(0x990600e4);					// stb	r8,0xe4(r6)
-#endif
 
 	static const uint8 restore_fpu_caller_dat[] = {0x81, 0x06, 0x00, 0xf4, 0x81, 0x46, 0x00, 0xfc, 0x7d, 0x09, 0x03, 0xa6, 0x40};
 	if ((base = find_rom_data(0x310000, 0x314000, restore_fpu_caller_dat, sizeof(restore_fpu_caller_dat))) == 0) return false;

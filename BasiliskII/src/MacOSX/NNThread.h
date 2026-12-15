@@ -8,38 +8,16 @@
 //  Public Domain. No rights reserved.
 //
 
-// Define what flavour of threading to use:
-#define USE_NSTHREAD
-//#define USE_PTHREAD
-
 #import <Cocoa/Cocoa.h>
 
 #import <mach/mach.h>
 #import <mach/kern_return.h>
-
-#ifdef USE_PTHREAD
-#include <pthread.h>
-
-struct pthreadArgs		// This duplicates most of the stuff in the NNThread object
-{
-	id					*object;
-	SEL					*sel;
-
-	NSAutoreleasePool	*pool;	
-	BOOL				allocPool,
-						*completed;
-};
-#endif
 
 @interface NNThread : NSObject
 {
 	id					object;
 	SEL					sel;
 	thread_t			machThread;
-#ifdef USE_PTHREAD
-	pthread_t			pThread;
-	struct pthreadArgs	pthreadArgs;
-#endif
 	NSAutoreleasePool	*pool;
 	BOOL				allocPool,
 						completed,

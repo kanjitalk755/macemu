@@ -614,11 +614,6 @@ static inline bool do_float_equals(float a, float b, float tolerance)
 	return false;
 }
 
-static inline bool float_equals(float a, float b)
-{
-	return do_float_equals(a, b, 3 * std::numeric_limits<float>::epsilon());
-}
-
 static bool vector_equals(char type, vector_t const & a, vector_t const & b)
 {
 	// the vector is in ppc big endian format

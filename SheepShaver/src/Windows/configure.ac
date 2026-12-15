@@ -232,8 +232,7 @@ AS_IF([test  "x$with_bincue" = "xyes" ], [have_bincue=yes], [have_bincue=no])
 AS_IF([test  "x$have_bincue" = "xyes" ], [
    DEFINES="$DEFINES -DBINCUE"
    CPPFLAGS="$CPPFLAGS -DBINCUE"
-   AC_SUBST(USE_BINCUE, yes)
-], [AC_SUBST(USE_BINCUE, no)])
+])
 
 dnl BINCUE overrides
 if [[ "x$have_bincue" = "xyes" ]]; then
@@ -300,9 +299,6 @@ if [[ "x$WANT_JIT" = "xyes" ]]; then
   CPPFLAGS="$CPPFLAGS -DUSE_JIT"
 fi
 CPUSRCS="$CPUSRCS ../kpx_cpu/sheepshaver_glue.cpp ../kpx_cpu/ppc-dis.c"
-
-dnl Use the dummy prefs file.
-CPUSRCS="$CPUSRCS ../dummy/prefs_dummy.cpp"
 
 dnl We really want SDL for now
 if [[ "x$WANT_SDL_VERSION_MAJOR" = "x3" ]]; then

@@ -1017,7 +1017,6 @@ void HandleInterrupt(powerpc_registers *r)
 #if EMUL_TIME_STATS
 			const clock_t interrupt_start = clock();
 #endif
-#if 1
 			// Execute full 68k interrupt routine
 			M68kRegisters r;
 			uint32 old_r25 = ReadMacInt32(XLM_68K_R25);	// Save interrupt level
@@ -1033,16 +1032,6 @@ void HandleInterrupt(powerpc_registers *r)
 			BUILD_SHEEPSHAVER_PROCEDURE(proc);
 			Execute68k(proc, &r);
 			WriteMacInt32(XLM_68K_R25, old_r25);		// Restore interrupt level
-#else
-			// Only update cursor
-			if (HasMacStarted()) {
-				if (InterruptFlags & INTFLAG_VIA) {
-					ClearInterruptFlag(INTFLAG_VIA);
-					ADBInterrupt();
-					ExecuteNative(NATIVE_VIDEO_VBL);
-				}
-			}
-#endif
 #if EMUL_TIME_STATS
 			interrupt_time += (clock() - interrupt_start);
 #endif

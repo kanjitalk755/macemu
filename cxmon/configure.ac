@@ -6,7 +6,7 @@ AC_INIT([cxmon], [3.2], [cb@cebix.net], [cxmon])
 AC_CONFIG_SRCDIR([src/mon.cpp])
 AM_INIT_AUTOMAKE([1.12 foreign])
 
-AM_CONFIG_HEADER(config.h)
+AC_CONFIG_HEADERS([config.h])
 
 dnl Checks for programs.
 AC_PROG_CC
@@ -17,7 +17,6 @@ AC_PROG_INSTALL
 AC_PROG_RANLIB
 
 dnl Checks for header files.
-AC_HEADER_STDC
 AC_CHECK_HEADERS(unistd.h readline.h history.h readline/readline.h readline/history.h)
 
 dnl Checks for typedefs, structures, and compiler characteristics.
@@ -36,12 +35,13 @@ AC_SEARCH_LIBS([readline], [readline], [], [
 ])
 
 dnl Generate Makefile.
-AC_OUTPUT([
+AC_CONFIG_FILES([
 Makefile
 cxmon.spec
 src/Makefile
 src/disass/Makefile
 ])
+AC_OUTPUT
 
 dnl Print summary.
 echo "Configuration done. Now type \"make\"."

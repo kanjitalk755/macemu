@@ -308,41 +308,6 @@ static bool add_CGDirectDisplay_modes()
 	return true;
 }
 
-#ifdef CG_USE_ALPHA
-// memset() by long instead of byte
-
-static void memsetl (long *buffer, long	pattern, size_t length)
-{
-	long	*buf = (long *) buffer,
-			*end = buf + length/4;
-
-	while ( ++buf < end )
-		*buf = pattern;
-}
-
-// Sets the alpha channel in a image to full on, except for the corners
-
-static void mask_buffer (void *buffer, size_t width, size_t size)
-{
-	long	*bufl = (long *) buffer;
-	char	*bufc = (char *) buffer;
-
-
-	memsetl(bufl, 0xFF000000, size);
-
-
-	// Round upper-left corner
-				   *bufl = 0, *bufc+4 = 0;					// XXXXX
-	bufc += width, *bufc++ = 0, *bufc++ = 0, *bufc++ = 0;	// XXX
-	bufc += width, *bufc++ = 0, *bufc = 0;					// XX
-	bufc += width, *bufc = 0;								// X
-	bufc += width, *bufc = 0;								// X
-
-
-	NSLog(@"Masked buffer");
-}
-#endif
-
 // monitor_desc subclass for Mac OS X displays
 
 class OSX_monitor : public monitor_desc
@@ -523,11 +488,7 @@ OSX_monitor::init_window(const video_mode &mode)
 	}
 
 	imageRef = CGImageCreate(x, y, bpp, depth, bpr, colourSpace,
-  #ifdef CG_USE_ALPHA
-							 kCGImageAlphaPremultipliedFirst,
-  #else
 							 kCGImageAlphaNoneSkipFirst,
-  #endif
 							 provider,
 							 NULL, 	// colourMap translation table
 							 NO,	// shouldInterpolate colours?
@@ -542,17 +503,6 @@ OSX_monitor::init_window(const video_mode &mode)
 				 bitmap: offsetBuffer
 			 imageWidth: x
 			imageHeight: y];
-
-
-  #ifdef CG_USE_ALPHA
-	mask_buffer(the_buffer, x, the_buffer_size);
-
-/* Create an image mask with this call? */
-//CG_EXTERN CGImageRef
-//CGImageMaskCreate(size_t width, size_t height, size_t bitsPerComponent,
-//					size_t bitsPerPixel, size_t bytesPerRow,
-//					CGDataProviderRef provider, const float decode[], bool shouldInterpolate);
-  #endif
 
 	return true;
 }
@@ -876,11 +826,7 @@ OSX_monitor::set_palette(uint8 *pal, int num)
 	}
 
 	imageRef = CGImageCreate(x, y, bpp, depth, bpr, colourSpace,
-  #ifdef CG_USE_ALPHA
-							 kCGImageAlphaPremultipliedFirst,
-  #else
 							 kCGImageAlphaNoneSkipFirst,
-  #endif
 							 provider,
 							 NULL, 	// colourMap translation table
 							 NO,	// shouldInterpolate colours?

@@ -27,12 +27,6 @@
 // When both Basilisk II and OS X are set to 'Thousands', updating a 312x342
 // window happens at over 500fps under 10.2, and over 600fps on 10.3!
 
-/* When the BasiliskII video driver respects the alpha bits, set this to let us use */
-/* kCGImageAlphaPremultipliedFirst, and to have nice rounded corners on the screen. */
-//#define CG_USE_ALPHA
-/* At the moment, it writes in the full 32bits :-( */
-
-
 #define MIN_WIDTH	512
 #define MIN_HEIGHT	384
 #define MIN_HEIGHTC	342		// For classic emulation
