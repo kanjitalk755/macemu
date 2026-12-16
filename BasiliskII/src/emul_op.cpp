@@ -475,6 +475,14 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 
 					r->d[0] = 1;			// Flag: 68k interrupt routine executes VBLTasks etc.
 				}
+
+#ifdef SDL_REFRESH_AFTER_VBL
+				// Mac OS draws the cursor during DoVBLTask. Refresh and
+				// present now so the new cursor position shows up on this
+				// tick (and early boot screens still update before
+				// HasMacStarted() becomes true).
+				VideoRefresh();
+#endif
 			}
 
 			if (InterruptFlags & INTFLAG_1HZ) {

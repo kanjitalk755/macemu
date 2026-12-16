@@ -265,6 +265,20 @@ extern void VideoExit(void);
 
 extern void VideoQuitFullScreen(void);
 
+// SDL2/SDL3 Basilisk II builds with a separate tick timer can drain input
+// before DoVBLTask and refresh/present right after it on the emulator thread,
+// avoiding extra frames of latency from an unsynchronized redraw thread.
+#if defined(USE_SDL_VIDEO) && !defined(SHEEPSHAVER) && (defined(USE_PTHREADS_SERVICES) || defined(WIN32))
+#if defined(USE_SDL2) || defined(USE_SDL3)
+#define SDL_REFRESH_AFTER_VBL
+#else
+#include <SDL_version.h>
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+#define SDL_REFRESH_AFTER_VBL
+#endif
+#endif
+#endif
+
 extern void VideoInterrupt(void);
 extern void VideoRefresh(void);
 
