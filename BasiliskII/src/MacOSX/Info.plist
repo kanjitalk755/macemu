@@ -24,9 +24,7 @@
 	<string>????</string>
 	<key>NSHelpFile</key>
 	<string>README.txt</string>
-	<key>NSMainNibFile</key>
-	<string>MainMenu</string>
-	<key>NSPrincipalClass</key>
-	<string>Controller</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
 </dict>
 </plist>
