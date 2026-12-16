@@ -621,6 +621,11 @@ void powerpc_cpu::execute(uint32 entry)
 		if (bi != NULL)
 			goto pdi_execute;
 		for (;;) {
+			if (invalidated_cache) {
+				invalidated_cache = false;
+				if ((bi = my_block_cache.find(pc())) != NULL)
+					goto pdi_execute;
+			}
 #if PPC_PROFILE_COMPILE_TIME
 			compile_count++;
 			clock_t start_time;
@@ -670,10 +675,10 @@ void powerpc_cpu::execute(uint32 entry)
 					bi->di = decode_cache_p;
 					di = bi->di + blocklen;
 				}
-			} while ((ii->cflow & CFLOW_END_BLOCK) == 0);
+			} while ((ii->cflow & CFLOW_END_BLOCK) == 0 && ii->mnemo != PPC_I(ISYNC));
 			bi->end_pc = dpc;
-			bi->min_pc = dpc;
-			bi->max_pc = entry;
+			bi->min_pc = bi->pc;
+			bi->max_pc = dpc;
 			bi->size = di - bi->di;
 			my_block_cache.add_to_cl_list(bi);
 			my_block_cache.add_to_active_list(bi);

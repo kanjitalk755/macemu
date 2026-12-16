@@ -119,38 +119,22 @@ void block_cache< block_info, block_allocator >::clear()
 template< class block_info, template<class T> class block_allocator >
 void block_cache< block_info, block_allocator >::clear_range(uintptr start, uintptr end)
 {
-	if (!active)
+	if (!active || start >= end)
 		return;
 
-	entry *p, *q;
-	if (cacheline(start) < cacheline(end - 1)) {
-		// Optimize for short ranges flush
-		const int end_cl = cacheline(end - 1);
-		for (int cl = cacheline(start); cl <= end_cl; cl++) {
-			p = cache_tags[cl];
-			while (p) {
-				q = p;
-				p = p->next_same_cl;
-				if (q->intersect(start, end)) {
-					q->invalidate();
-					remove_from_cl_list(q);
-					remove_from_list(q);
-					delete_blockinfo(q);
-				}
-			}
-		}
-	}
-	else {
-		p = active;
-		while (p) {
-			q = p;
-			p = p->next;
-			if (q->intersect(start, end)) {
-				q->invalidate();
-				remove_from_cl_list(q);
-				remove_from_list(q);
-				delete_blockinfo(q);
-			}
+	// Walk active blocks rather than only cache_tags[cacheline(start)..cacheline(end-1)]:
+	// cache_tags is keyed by block start PC, so a hash-bucket scan misses blocks
+	// that start before 'start' and extend into [start, end), as well as ranges
+	// large enough to wrap around HASH_SIZE.
+	entry *p = active;
+	while (p) {
+		entry *q = p;
+		p = p->next;
+		if (q->intersect(start, end)) {
+			q->invalidate();
+			remove_from_cl_list(q);
+			remove_from_list(q);
+			delete_blockinfo(q);
 		}
 	}
 }
