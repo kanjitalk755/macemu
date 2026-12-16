@@ -19,16 +19,18 @@
  */
 
 #include "sysdeps.h"
-#include "main.h"
-#include "extfs.h"
-#include "extfs_defs.h"
-#include "posix_emu.h"
 
+#include <algorithm>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
+
+#include "main.h"
+#include "extfs.h"
+#include "extfs_defs.h"
+#include "posix_emu.h"
 
 
 #define DEBUG 0
@@ -336,14 +338,14 @@ uint32 get_rfork_size(const char *path)
 	if (fd < 0)
 		return 0;
 
-	// Get size
-	off_t size = lseek(fd, 0, SEEK_END);
-	
-	// Close file and return size
+	// Get size via fstat (my_fstat uses _fstat64 and clamps >=2 GB to 0x7fffffff)
+	struct stat st;
+	bool ok = (fstat(fd, &st) == 0 && st.st_size > 0);
 	close(fd);
-	if (size < 0)
+	if (!ok) {
 		return 0;
-	return (int64)size > (int64)0x7fffffff ? 0x7fffffffU : (uint32)size;
+	}
+	return static_cast<uint32>(std::min<int64>(st.st_size, 0x7fffffff));
 }
 
 int open_rfork(const char *path, int flag)

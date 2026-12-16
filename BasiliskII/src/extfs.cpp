@@ -34,6 +34,7 @@
 
 #include "sysdeps.h"
 
+#include <algorithm>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <string.h>
@@ -605,6 +606,11 @@ static FSItem *resolve_child_by_guest_name(FSItem *parent, const char *guest_nam
 	return match;
 }
 
+// Maximum fork size representable in Classic Mac OS (positive SInt32, allocation-block aligned)
+static const int64 EXTFS_MAX_FORK_SIZE = 0x7fffc000LL;
+// Maximum file position representable in Classic Mac OS (positive SInt32)
+static const int64 EXTFS_MAX_FPOS = 0x7fffffffLL;
+
 static void calc_fork_sizes(off_t raw_size, uint32 &logical_out, uint32 &physical_out)
 {
 	if (raw_size <= 0) {
@@ -613,10 +619,9 @@ static void calc_fork_sizes(off_t raw_size, uint32 &logical_out, uint32 &physica
 		return;
 	}
 	// Keep both logical and rounded physical sizes within positive SInt32 with logical <= physical
-	const uint32 max_aligned = 0x7fffc000U;
-	if ((int64)raw_size >= (int64)max_aligned) {
-		logical_out = max_aligned;
-		physical_out = max_aligned;
+	if ((int64)raw_size >= EXTFS_MAX_FORK_SIZE) {
+		logical_out = (uint32)EXTFS_MAX_FORK_SIZE;
+		physical_out = (uint32)EXTFS_MAX_FORK_SIZE;
 		return;
 	}
 	logical_out = (uint32)raw_size;
@@ -2060,6 +2065,31 @@ static int16 fs_make_fsspec(uint32 pb, uint32 dirID, uint32 vcb)
 	return (result == fnfErr) ? dirNFErr : result;
 }
 
+// True when open_rfork() failed only because no resource fork exists yet or the
+// host filesystem does not support resource forks (safe to treat as a 0-byte pseudo fork).
+static bool is_rfork_absent_errno(int err)
+{
+	if (err == 0 || err == ENOENT || err == ENOTDIR) {
+		return true;
+	}
+#ifdef ENOTSUP
+	if (err == ENOTSUP) {
+		return true;
+	}
+#endif
+#ifdef EOPNOTSUPP
+	if (err == EOPNOTSUPP) {
+		return true;
+	}
+#endif
+#ifdef ENOSYS
+	if (err == ENOSYS) {
+		return true;
+	}
+#endif
+	return false;
+}
+
 // Open file (data or resource fork)
 static int16 fs_open(uint32 pb, uint32 dirID, uint32 vcb, bool resource_fork)
 {
@@ -2086,10 +2116,14 @@ static int16 fs_open(uint32 pb, uint32 dirID, uint32 vcb, bool resource_fork)
 	if (!S_ISREG(base_st.st_mode))
 		return fnfErr;
 
-	// Convert ioPermssn to open() flag
+	// Convert ioPermssn to open() flag.
+	// Refuse write-open on host files larger than EXTFS_MAX_FORK_SIZE (~2 GB) so Mac apps
+	// seeing a clamped EOF cannot silently truncate or corrupt the host file.
+	const uint8 io_perm = ReadMacInt8(pb + ioPermssn);
 	int flag = 0;
-	bool write_ok = (access(full_path, W_OK) == 0);
-	switch (ReadMacInt8(pb + ioPermssn)) {
+	const bool oversized_data_fork = (!resource_fork && (int64)base_st.st_size > EXTFS_MAX_FORK_SIZE);
+	bool write_ok = (!oversized_data_fork && access(full_path, W_OK) == 0);
+	switch (io_perm) {
 		case fsCurPerm:		// Whatever is currently allowed
 			flag = write_ok ? O_RDWR : O_RDONLY;
 			break;
@@ -2104,6 +2138,9 @@ static int16 fs_open(uint32 pb, uint32 dirID, uint32 vcb, bool resource_fork)
 		default:
 			flag = O_RDWR;
 			break;
+	}
+	if (oversized_data_fork && (flag == O_WRONLY || flag == O_RDWR)) {
+		return permErr;
 	}
 
 	// Try to open and stat the fork
@@ -2120,24 +2157,71 @@ static int16 fs_open(uint32 pb, uint32 dirID, uint32 vcb, bool resource_fork)
 				errno = saved_errno;
 				return errno2oserr();
 			}
+			// Re-check actual fork size after open; if >2 GB, mark read-only and
+			// downgrade fsCurPerm to O_RDONLY (or reject explicit write opens).
+			if ((int64)st.st_size > EXTFS_MAX_FORK_SIZE) {
+				write_ok = false;
+				if (flag == O_WRONLY || flag == O_RDWR) {
+					close_rfork(full_path, fd);
+					if (io_perm != fsCurPerm) {
+						return permErr;
+					}
+					flag = O_RDONLY;
+					fd = open_rfork(full_path, flag);
+					if (fd < 0) {
+						return errno2oserr();
+					}
+					if (fstat(fd, &st) < 0) {
+						int saved_errno = errno;
+						close_rfork(full_path, fd);
+						errno = saved_errno;
+						return errno2oserr();
+					}
+				}
+			}
 		} else {
-			if (errno == EACCES || errno == EPERM || errno == EROFS || errno == ENOSPC || errno == EMFILE || errno == ENFILE || errno == EIO)
+			// Fall back to a 0-byte pseudo resource fork only when no fork exists or
+			// the host FS doesn't support them; propagate real OS errors.
+			if (!is_rfork_absent_errno(errno)) {
 				return errno2oserr();
-			if ((flag == O_WRONLY || flag == O_RDWR) && !write_ok)
+			}
+			if ((flag == O_WRONLY || flag == O_RDWR) && !write_ok) {
 				return permErr;
-			// Resource fork not supported on host filesystem or empty read-only fork: treat as 0-byte pseudo resource fork
+			}
 			st.st_size = 0;
 			st.st_mode = 0;
 		}
 	} else {
 		fd = open(full_path, flag);
-		if (fd < 0)
+		if (fd < 0) {
 			return errno2oserr();
+		}
 		if (fstat(fd, &st) < 0) {
 			int saved_errno = errno;
 			close(fd);
 			errno = saved_errno;
 			return errno2oserr();
+		}
+		// Re-check actual file size after open (guards against growth between stat and open).
+		if ((int64)st.st_size > EXTFS_MAX_FORK_SIZE) {
+			write_ok = false;
+			if (flag == O_WRONLY || flag == O_RDWR) {
+				close(fd);
+				if (io_perm != fsCurPerm) {
+					return permErr;
+				}
+				flag = O_RDONLY;
+				fd = open(full_path, flag);
+				if (fd < 0) {
+					return errno2oserr();
+				}
+				if (fstat(fd, &st) < 0) {
+					int saved_errno = errno;
+					close(fd);
+					errno = saved_errno;
+					return errno2oserr();
+				}
+			}
 		}
 	}
 
@@ -2331,10 +2415,25 @@ static int16 fs_set_eof(uint32 pb)
 			return fnOpnErr;
 	}
 
-	// Truncate file
+	// Refuse truncating a host file already larger than EXTFS_MAX_FORK_SIZE (prevents
+	// silently truncating >2 GB host files when a Mac app writes back a clamped EOF),
+	// and refuse extending a fork beyond EXTFS_MAX_FORK_SIZE.
 	uint32 size = ReadMacInt32(pb + ioMisc);
-	if (ftruncate(fd, (off_t)size) < 0)
+	if ((int64)size > EXTFS_MAX_FORK_SIZE) {
+		return dskFulErr;
+	}
+	struct stat st;
+	if (fstat(fd, &st) < 0) {
 		return errno2oserr();
+	}
+	if ((int64)st.st_size > EXTFS_MAX_FORK_SIZE) {
+		return wrPermErr;
+	}
+
+	// Truncate file
+	if (ftruncate(fd, (off_t)size) < 0) {
+		return errno2oserr();
+	}
 
 	// Adjust FCBs
 	uint32 file_log, file_phy;
@@ -2346,6 +2445,23 @@ static int16 fs_set_eof(uint32 pb)
 	Execute68k(fs_data + fsAdjustEOF, &r);
 	D(bug("  UTAdjustEOF() returned %d\n", r.d[0]));
 	return noErr;
+}
+
+static bool query_clamped_fpos(int fd, uint32 &pos_out)
+{
+	errno = 0;
+	off_t raw_pos = lseek(fd, 0, SEEK_CUR);
+	if (raw_pos < 0) {
+#ifdef EOVERFLOW
+		if (errno == EOVERFLOW) {
+			pos_out = (uint32)EXTFS_MAX_FPOS;
+			return true;
+		}
+#endif
+		return false;
+	}
+	pos_out = static_cast<uint32>(std::min<int64>(raw_pos, EXTFS_MAX_FPOS));
+	return true;
 }
 
 // Query current file position
@@ -2373,13 +2489,48 @@ static int16 fs_get_fpos(uint32 pb)
 	}
 
 	// Get file position
-	off_t raw_pos = lseek(fd, 0, SEEK_CUR);
-	if (raw_pos < 0)
+	uint32 pos = 0;
+	if (!query_clamped_fpos(fd, pos)) {
 		return ioErr;
-	uint32 pos = ((int64)raw_pos > (int64)0x7fffffff) ? 0x7fffffffU : (uint32)raw_pos;
+	}
 	WriteMacInt32(fcb + fcbCrPs, pos);
 	WriteMacInt32(pb + ioPosOffset, pos);
 	return noErr;
+}
+
+// Seek relative to clamped logical EOF so fsFromLEOF stays consistent with fcbEOF on >2 GB files
+static bool seek_from_leof(int fd, int32 offset)
+{
+	struct stat st;
+	if (fstat(fd, &st) < 0) {
+		return false;
+	}
+	int64 leof = std::min<int64>(st.st_size, EXTFS_MAX_FORK_SIZE);
+	int64 target = leof + (int64)offset;
+	if (target < 0 || target > EXTFS_MAX_FPOS) {
+		return false;
+	}
+	return lseek(fd, (off_t)target, SEEK_SET) >= 0;
+}
+
+// Seek relative to current mark without allowing 64-bit hosts to seek past EXTFS_MAX_FPOS
+static bool seek_from_mark(int fd, int32 offset)
+{
+#ifdef WIN32
+	// my_lseek already uses _lseeki64, bounds results to [0, EXTFS_MAX_FPOS], and allows
+	// backward seeks from >EXTFS_MAX_FPOS back into range without failing on SEEK_CUR(0).
+	return lseek(fd, (off_t)offset, SEEK_CUR) >= 0;
+#else
+	off_t cur = lseek(fd, 0, SEEK_CUR);
+	if (cur < 0) {
+		return false;
+	}
+	int64 target = (int64)cur + (int64)offset;
+	if (target < 0 || target > EXTFS_MAX_FPOS) {
+		return false;
+	}
+	return lseek(fd, (off_t)target, SEEK_SET) >= 0;
+#endif
 }
 
 // Set current file position
@@ -2409,18 +2560,20 @@ static int16 fs_set_fpos(uint32 pb)
 				return posErr;
 			break;
 		case fsFromLEOF:
-			if (lseek(fd, (off_t)(int32)ReadMacInt32(pb + ioPosOffset), SEEK_END) < 0)
+			if (!seek_from_leof(fd, (int32)ReadMacInt32(pb + ioPosOffset))) {
 				return posErr;
+			}
 			break;
 		case fsFromMark:
-			if (lseek(fd, (off_t)(int32)ReadMacInt32(pb + ioPosOffset), SEEK_CUR) < 0)
+			if (!seek_from_mark(fd, (int32)ReadMacInt32(pb + ioPosOffset))) {
 				return posErr;
+			}
 			break;
 		default:
 			break;
 	}
-	off_t raw_pos = lseek(fd, 0, SEEK_CUR);
-	uint32 pos = (raw_pos > 0) ? (((int64)raw_pos > (int64)0x7fffffff) ? 0x7fffffffU : (uint32)raw_pos) : 0;
+	uint32 pos = 0;
+	query_clamped_fpos(fd, pos);
 	WriteMacInt32(fcb + fcbCrPs, pos);
 	WriteMacInt32(pb + ioPosOffset, pos);
 	return noErr;
@@ -2465,13 +2618,13 @@ static int16 prepare_fcb_io(uint32 pb, bool is_write, uint32 &out_fcb, int &out_
 			}
 			break;
 		case fsFromLEOF:
-			if (lseek(fd, (off_t)(int32)ReadMacInt32(pb + ioPosOffset), SEEK_END) < 0) {
+			if (!seek_from_leof(fd, (int32)ReadMacInt32(pb + ioPosOffset))) {
 				WriteMacInt32(pb + ioActCount, 0);
 				return posErr;
 			}
 			break;
 		case fsFromMark:
-			if (lseek(fd, (off_t)(int32)ReadMacInt32(pb + ioPosOffset), SEEK_CUR) < 0) {
+			if (!seek_from_mark(fd, (int32)ReadMacInt32(pb + ioPosOffset))) {
 				WriteMacInt32(pb + ioActCount, 0);
 				return posErr;
 			}
@@ -2495,8 +2648,8 @@ static int16 prepare_fcb_io(uint32 pb, bool is_write, uint32 &out_fcb, int &out_
 static void finish_fcb_pos(uint32 pb, uint32 fcb, int fd, ssize_t actual)
 {
 	WriteMacInt32(pb + ioActCount, actual >= 0 ? (uint32)actual : 0);
-	off_t raw_pos = lseek(fd, 0, SEEK_CUR);
-	uint32 pos = (raw_pos > 0) ? (((int64)raw_pos > (int64)0x7fffffff) ? 0x7fffffffU : (uint32)raw_pos) : 0;
+	uint32 pos = 0;
+	query_clamped_fpos(fd, pos);
 	WriteMacInt32(fcb + fcbCrPs, pos);
 	WriteMacInt32(pb + ioPosOffset, pos);
 }
@@ -2535,6 +2688,28 @@ static int16 fs_write(uint32 pb)
 	int16 prep_err = prepare_fcb_io(pb, true, fcb, fd, req_count, buf_addr);
 	if (prep_err != noErr || fd < 0)
 		return prep_err;
+
+	// Refuse writes to files that grew >2 GB externally, and refuse extending
+	// a fork beyond EXTFS_MAX_FORK_SIZE (~2 GB) where Classic Mac OS EOF clamps.
+	struct stat pre_st;
+	if (fstat(fd, &pre_st) < 0) {
+		int saved_errno = errno;
+		finish_fcb_pos(pb, fcb, fd, 0);
+		errno = saved_errno;
+		return errno2oserr();
+	}
+	if ((int64)pre_st.st_size > EXTFS_MAX_FORK_SIZE) {
+		finish_fcb_pos(pb, fcb, fd, 0);
+		return wrPermErr;
+	}
+	if (req_count > 0) {
+		off_t cur_pos = lseek(fd, 0, SEEK_CUR);
+		int64 new_pos = (int64)cur_pos + (int64)req_count;
+		if (cur_pos < 0 || new_pos > EXTFS_MAX_FORK_SIZE) {
+			finish_fcb_pos(pb, fcb, fd, 0);
+			return dskFulErr;
+		}
+	}
 
 	ssize_t actual = 0;
 	int16 write_err = noErr;

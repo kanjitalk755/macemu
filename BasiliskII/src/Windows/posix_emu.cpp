@@ -1145,8 +1145,9 @@ long my_lseek( int fd, long offset, int origin )
 	if (result < 0) {
 		my_errno = errno;
 	} else if (result > maximum) {
-		if (prev >= 0 && prev <= maximum)
+		if (prev >= 0) {
 			_lseeki64( fd, prev, SEEK_SET );
+		}
 		my_errno = EOVERFLOW;
 	} else {
 		my_errno = 0;
