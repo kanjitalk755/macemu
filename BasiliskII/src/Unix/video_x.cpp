@@ -41,9 +41,7 @@
 
 #include <algorithm>
 
-#ifdef HAVE_PTHREADS
-# include <pthread.h>
-#endif
+#include <pthread.h>
 
 #ifdef ENABLE_XF86_DGA
 # include <X11/extensions/Xxf86dga.h>
@@ -98,12 +96,10 @@ static uint8 *the_buffer_copy = NULL;				// Copy of Mac frame buffer (for refres
 static uint32 the_buffer_size;						// Size of allocated the_buffer
 
 static bool redraw_thread_active = false;			// Flag: Redraw thread installed
-#ifdef HAVE_PTHREADS
 static pthread_attr_t redraw_thread_attr;			// Redraw thread attributes
 static volatile bool redraw_thread_cancel;			// Flag: Cancel Redraw thread
 static volatile bool redraw_thread_cancel_ack;		// Flag: Acknowledge for redraw thread cancellation
 static pthread_t redraw_thread;						// Redraw thread
-#endif
 
 static bool has_dga = false;						// Flag: Video DGA capable
 static bool has_vidmode = false;					// Flag: VidMode extension available
@@ -162,24 +158,14 @@ static int num_x_video_modes;
 #endif
 
 // Mutex to protect palette
-#ifdef HAVE_PTHREADS
 static pthread_mutex_t x_palette_lock = PTHREAD_MUTEX_INITIALIZER;
 #define LOCK_PALETTE pthread_mutex_lock(&x_palette_lock)
 #define UNLOCK_PALETTE pthread_mutex_unlock(&x_palette_lock)
-#else
-#define LOCK_PALETTE
-#define UNLOCK_PALETTE
-#endif
 
 // Mutex to protect frame buffer
-#ifdef HAVE_PTHREADS
 static pthread_mutex_t frame_buffer_lock = PTHREAD_MUTEX_INITIALIZER;
 #define LOCK_FRAME_BUFFER pthread_mutex_lock(&frame_buffer_lock);
 #define UNLOCK_FRAME_BUFFER pthread_mutex_unlock(&frame_buffer_lock);
-#else
-#define LOCK_FRAME_BUFFER
-#define UNLOCK_FRAME_BUFFER
-#endif
 
 // Variables for non-VOSF incremental refresh
 static const int sm_uptd[] = {4,1,6,3,0,5,2,7};

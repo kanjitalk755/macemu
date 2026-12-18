@@ -270,7 +270,7 @@ uint64 GetTicks_usec(void)
 #define SELECT_SETS_REMAINING
 #elif defined(__FreeBSD__) || defined(__sun__) || (defined(__MACH__) && defined(__APPLE__))
 #define USE_NANOSLEEP
-#elif defined(HAVE_PTHREADS) && defined(sgi)
+#elif defined(sgi)
 // SGI pthreads has a bug when using pthreads+signals+nanosleep,
 // so instead of using nanosleep, wait on a CV which is never signalled.
 #include <pthread.h>
@@ -343,7 +343,6 @@ void Delay_usec(uint64 usec)
  *  Suspend emulator thread, virtual CPU in idle mode
  */
 
-#ifdef HAVE_PTHREADS
 #if defined(HAVE_PTHREAD_COND_INIT)
 #define IDLE_USES_COND_WAIT 1
 static pthread_mutex_t idle_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -362,7 +361,6 @@ static pthread_mutex_t idle_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 static sem_t idle_sem;
 static int idle_sem_ok = -1;
-#endif
 #endif
 
 void idle_wait(void)

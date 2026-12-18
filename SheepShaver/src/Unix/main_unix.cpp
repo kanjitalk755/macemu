@@ -198,8 +198,6 @@ int64 TimebaseSpeed;	// Timebase clock speed (Hz)
 uint8 *RAMBaseHost;		// Base address of Mac RAM (host address space)
 uint8 *ROMBaseHost;		// Base address of Mac ROM (host address space)
 uint32 ROMEnd;
-// vde switch variable
-char* vde_sock;
 
 #if defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK)
 uint8 gZeroPage[0x3000], gKernelData[0x2000];
@@ -1516,118 +1514,6 @@ static void *tick_func(void *arg)
 	D(bug("%lld ticks in %lld usec = %f ticks/sec\n", ticks, end - start, ticks * 1000000.0 / (end - start)));
 	return NULL;
 }
-
-
-/*
- *  Pthread configuration
- */
-
-void Set_pthread_attr(pthread_attr_t *attr, int priority)
-{
-#ifdef HAVE_PTHREADS
-	pthread_attr_init(attr);
-#if defined(_POSIX_THREAD_PRIORITY_SCHEDULING)
-	// Some of these only work for superuser
-	if (geteuid() == 0) {
-		pthread_attr_setinheritsched(attr, PTHREAD_EXPLICIT_SCHED);
-		pthread_attr_setschedpolicy(attr, SCHED_FIFO);
-		struct sched_param fifo_param;
-		fifo_param.sched_priority = ((sched_get_priority_min(SCHED_FIFO) + 
-					      sched_get_priority_max(SCHED_FIFO)) / 2 +
-					     priority);
-		pthread_attr_setschedparam(attr, &fifo_param);
-	}
-	if (pthread_attr_setscope(attr, PTHREAD_SCOPE_SYSTEM) != 0) {
-#ifdef PTHREAD_SCOPE_BOUND_NP
-	    // If system scope is not available (eg. we're not running
-	    // with CAP_SCHED_MGT capability on an SGI box), try bound
-	    // scope.  It exposes pthread scheduling to the kernel,
-	    // without setting realtime priority.
-	    pthread_attr_setscope(attr, PTHREAD_SCOPE_BOUND_NP);
-#endif
-	}
-#endif
-#endif
-}
-
-
-/*
- *  Mutexes
- */
-
-#ifdef HAVE_PTHREADS
-
-struct B2_mutex {
-	B2_mutex() { 
-	    pthread_mutexattr_t attr;
-	    pthread_mutexattr_init(&attr);
-	    // Initialize the mutex for priority inheritance --
-	    // required for accurate timing.
-#if defined(HAVE_PTHREAD_MUTEXATTR_SETPROTOCOL) && !defined(__CYGWIN__)
-	    pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);
-#endif
-#if defined(HAVE_PTHREAD_MUTEXATTR_SETTYPE) && defined(PTHREAD_MUTEX_NORMAL)
-	    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_NORMAL);
-#endif
-#ifdef HAVE_PTHREAD_MUTEXATTR_SETPSHARED
-	    pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_PRIVATE);
-#endif
-	    pthread_mutex_init(&m, &attr);
-	    pthread_mutexattr_destroy(&attr);
-	}
-	~B2_mutex() { 
-	    pthread_mutex_trylock(&m); // Make sure it's locked before
-	    pthread_mutex_unlock(&m);  // unlocking it.
-	    pthread_mutex_destroy(&m);
-	}
-	pthread_mutex_t m;
-};
-
-B2_mutex *B2_create_mutex(void)
-{
-	return new B2_mutex;
-}
-
-void B2_lock_mutex(B2_mutex *mutex)
-{
-	pthread_mutex_lock(&mutex->m);
-}
-
-void B2_unlock_mutex(B2_mutex *mutex)
-{
-	pthread_mutex_unlock(&mutex->m);
-}
-
-void B2_delete_mutex(B2_mutex *mutex)
-{
-	delete mutex;
-}
-
-#else
-
-struct B2_mutex {
-	int dummy;
-};
-
-B2_mutex *B2_create_mutex(void)
-{
-	return new B2_mutex;
-}
-
-void B2_lock_mutex(B2_mutex *mutex)
-{
-}
-
-void B2_unlock_mutex(B2_mutex *mutex)
-{
-}
-
-void B2_delete_mutex(B2_mutex *mutex)
-{
-	delete mutex;
-}
-
-#endif
 
 
 /*

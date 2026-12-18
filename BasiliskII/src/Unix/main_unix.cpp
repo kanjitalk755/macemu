@@ -37,9 +37,7 @@
 # include <X11/Xlib.h>
 #endif
 
-#ifdef HAVE_PTHREADS
-# include <pthread.h>
-#endif
+#include <pthread.h>
 
 #if REAL_ADDRESSING || DIRECT_ADDRESSING
 # include <sys/mman.h>
@@ -142,7 +140,6 @@ X11_LOCK_TYPE x_display_lock = X11_LOCK_INIT;		// X11 display lock
 
 static uint8 last_xpram[XPRAM_SIZE];				// Buffer for monitoring XPRAM changes
 
-#ifdef HAVE_PTHREADS
 #if !EMULATED_68K
 static pthread_t emul_thread;						// Handle of MacOS emulation thread (main thread)
 #endif
@@ -161,13 +158,6 @@ static pthread_mutex_t intflag_lock = PTHREAD_MUTEX_INITIALIZER;	// Mutex to pro
 #define LOCK_INTFLAGS pthread_mutex_lock(&intflag_lock)
 #define UNLOCK_INTFLAGS pthread_mutex_unlock(&intflag_lock)
 
-#else
-
-#define LOCK_INTFLAGS
-#define UNLOCK_INTFLAGS
-
-#endif
-
 #if !EMULATED_68K
 #define SIG_IRQ SIGUSR1
 static struct sigaction sigirq_sa;	// Virtual 68k interrupt signal
@@ -179,15 +169,6 @@ uint16 EmulatedSR;					// Emulated bits of SR (supervisor bit and interrupt mask
 #if USE_SCRATCHMEM_SUBTERFUGE
 uint8 *ScratchMem = NULL;			// Scratch memory for Mac ROM writes
 #endif
-
-#if !defined(HAVE_PTHREADS)
-static struct sigaction timer_sa;	// sigaction used for timer
-
-#if defined(HAVE_TIMER_CREATE) && defined(_POSIX_REALTIME_SIGNALS)
-#define SIG_TIMER SIGRTMIN
-static timer_t timer;				// 60Hz timer
-#endif
-#endif // !HAVE_PTHREADS
 
 #ifdef ENABLE_MON
 static struct sigaction sigint_sa;	// sigaction for SIGINT handler
@@ -204,15 +185,11 @@ static bool lm_area_mapped = false;	// Flag: Low Memory area mmap()ped
 // Prototypes
 static void *xpram_func(void *arg);
 static void *tick_func(void *arg);
-static void one_tick(...);
 #if !EMULATED_68K
 static void sigirq_handler(int sig, int code, struct sigcontext *scp);
 static void sigill_handler(int sig, int code, struct sigcontext *scp);
 extern "C" void EmulOpTrampoline(void);
 #endif
-
-// vde switch variable
-char* vde_sock;
 
 /*
  *  Ersatz functions
@@ -726,10 +703,8 @@ int main(int argc, char **argv)
 	// (Virtual) supervisor mode, disable interrupts
 	EmulatedSR = 0x2700;
 
-#ifdef HAVE_PTHREADS
 	// Get handle of main thread
 	emul_thread = pthread_self();
-#endif
 
 	// Create and install stack for signal handlers
 	sig_stack = malloc(SIG_STACK_SIZE);
@@ -787,9 +762,7 @@ int main(int argc, char **argv)
 	sigaction(SIGTSTP, &sigstpsa, NULL);
 #endif
 
-#if defined(HAVE_PTHREADS)
-
-	// POSIX threads available, start 60Hz thread
+	// Start 60Hz thread
 	Set_pthread_attr(&tick_thread_attr, 0);
 	tick_thread_active = (pthread_create(&tick_thread, &tick_thread_attr, tick_func, NULL) == 0);
 	if (!tick_thread_active) {
@@ -799,64 +772,10 @@ int main(int argc, char **argv)
 	}
 	D(bug("60Hz thread started\n"));
 
-#elif defined(HAVE_TIMER_CREATE) && defined(_POSIX_REALTIME_SIGNALS)
-
-	// POSIX.4 timers and real-time signals available, start 60Hz timer
-	sigemptyset(&timer_sa.sa_mask);
-	timer_sa.sa_sigaction = (void (*)(int, siginfo_t *, void *))one_tick;
-	timer_sa.sa_flags = SA_SIGINFO | SA_RESTART;
-	if (sigaction(SIG_TIMER, &timer_sa, NULL) < 0) {
-		snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), "SIG_TIMER", strerror(errno));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-	struct sigevent timer_event;
-	timer_event.sigev_notify = SIGEV_SIGNAL;
-	timer_event.sigev_signo = SIG_TIMER;
-	if (timer_create(CLOCK_REALTIME, &timer_event, &timer) < 0) {
-		snprintf(str, sizeof(str), GetString(STR_TIMER_CREATE_ERR), strerror(errno));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-	struct itimerspec req;
-	req.it_value.tv_sec = 0;
-	req.it_value.tv_nsec = 16625000;
-	req.it_interval.tv_sec = 0;
-	req.it_interval.tv_nsec = 16625000;
-	if (timer_settime(timer, 0, &req, NULL) < 0) {
-		snprintf(str, sizeof(str), GetString(STR_TIMER_SETTIME_ERR), strerror(errno));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-	D(bug("60Hz timer started\n"));
-
-#else
-
-	// Start 60Hz timer
-	sigemptyset(&timer_sa.sa_mask);		// Block virtual 68k interrupts during SIGARLM handling
-#if !EMULATED_68K
-	sigaddset(&timer_sa.sa_mask, SIG_IRQ);
-#endif
-	timer_sa.sa_handler = one_tick;
-	timer_sa.sa_flags = SA_ONSTACK | SA_RESTART;
-	if (sigaction(SIGALRM, &timer_sa, NULL) < 0) {
-		snprintf(str, sizeof(str), GetString(STR_SIG_INSTALL_ERR), "SIGALRM", strerror(errno));
-		ErrorAlert(str);
-		QuitEmulator();
-	}
-	struct itimerval req;
-	req.it_interval.tv_sec = req.it_value.tv_sec = 0;
-	req.it_interval.tv_usec = req.it_value.tv_usec = 16625;
-	setitimer(ITIMER_REAL, &req, NULL);
-
-#endif
-
-#ifdef USE_PTHREADS_SERVICES
 	// Start XPRAM watchdog thread
 	memcpy(last_xpram, XPRAM, XPRAM_SIZE);
 	xpram_thread_active = (pthread_create(&xpram_thread, NULL, xpram_func, NULL) == 0);
 	D(bug("XPRAM thread started\n"));
-#endif
 
 	// Start 68k and jump to ROM boot routine
 	D(bug("Starting emulation...\n"));
@@ -880,7 +799,6 @@ void QuitEmulator(void)
 	Exit680x0();
 #endif
 
-#if defined(USE_PTHREADS_SERVICES)
 	// Stop 60Hz thread
 	if (tick_thread_active) {
 		tick_thread_cancel = true;
@@ -889,17 +807,7 @@ void QuitEmulator(void)
 #endif
 		pthread_join(tick_thread, NULL);
 	}
-#elif defined(HAVE_TIMER_CREATE) && defined(_POSIX_REALTIME_SIGNALS)
-	// Stop 60Hz timer
-	timer_delete(timer);
-#else
-	struct itimerval req;
-	req.it_interval.tv_sec = req.it_value.tv_sec = 0;
-	req.it_interval.tv_usec = req.it_value.tv_usec = 0;
-	setitimer(ITIMER_REAL, &req, NULL);
-#endif
 
-#ifdef USE_PTHREADS_SERVICES
 	// Stop XPRAM watchdog thread
 	if (xpram_thread_active) {
 		xpram_thread_cancel = true;
@@ -908,7 +816,6 @@ void QuitEmulator(void)
 #endif
 		pthread_join(xpram_thread, NULL);
 	}
-#endif
 
 	// Deinitialize everything
 	ExitAll();
@@ -1007,118 +914,6 @@ static void sigstp_handler(int sig)
 #endif
 
 
-#ifdef HAVE_PTHREADS
-/*
- *  Pthread configuration
- */
-
-void Set_pthread_attr(pthread_attr_t *attr, int priority)
-{
-	pthread_attr_init(attr);
-#if defined(_POSIX_THREAD_PRIORITY_SCHEDULING)
-	// Some of these only work for superuser
-	if (geteuid() == 0) {
-		pthread_attr_setinheritsched(attr, PTHREAD_EXPLICIT_SCHED);
-		pthread_attr_setschedpolicy(attr, SCHED_FIFO);
-		struct sched_param fifo_param;
-		fifo_param.sched_priority = ((sched_get_priority_min(SCHED_FIFO) + 
-					      sched_get_priority_max(SCHED_FIFO)) / 2 +
-					     priority);
-		pthread_attr_setschedparam(attr, &fifo_param);
-	}
-	if (pthread_attr_setscope(attr, PTHREAD_SCOPE_SYSTEM) != 0) {
-#ifdef PTHREAD_SCOPE_BOUND_NP
-	    // If system scope is not available (eg. we're not running
-	    // with CAP_SCHED_MGT capability on an SGI box), try bound
-	    // scope.  It exposes pthread scheduling to the kernel,
-	    // without setting realtime priority.
-	    pthread_attr_setscope(attr, PTHREAD_SCOPE_BOUND_NP);
-#endif
-	}
-#endif
-}
-#endif // HAVE_PTHREADS
-
-
-/*
- *  Mutexes
- */
-
-#ifdef HAVE_PTHREADS
-
-struct B2_mutex {
-	B2_mutex() { 
-	    pthread_mutexattr_t attr;
-	    pthread_mutexattr_init(&attr);
-	    // Initialize the mutex for priority inheritance --
-	    // required for accurate timing.
-#if defined(HAVE_PTHREAD_MUTEXATTR_SETPROTOCOL) && !defined(__CYGWIN__)
-	    pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);
-#endif
-#if defined(HAVE_PTHREAD_MUTEXATTR_SETTYPE) && defined(PTHREAD_MUTEX_NORMAL)
-	    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_NORMAL);
-#endif
-#ifdef HAVE_PTHREAD_MUTEXATTR_SETPSHARED
-	    pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_PRIVATE);
-#endif
-	    pthread_mutex_init(&m, &attr);
-	    pthread_mutexattr_destroy(&attr);
-	}
-	~B2_mutex() { 
-	    pthread_mutex_trylock(&m); // Make sure it's locked before
-	    pthread_mutex_unlock(&m);  // unlocking it.
-	    pthread_mutex_destroy(&m);
-	}
-	pthread_mutex_t m;
-};
-
-B2_mutex *B2_create_mutex(void)
-{
-	return new B2_mutex;
-}
-
-void B2_lock_mutex(B2_mutex *mutex)
-{
-	pthread_mutex_lock(&mutex->m);
-}
-
-void B2_unlock_mutex(B2_mutex *mutex)
-{
-	pthread_mutex_unlock(&mutex->m);
-}
-
-void B2_delete_mutex(B2_mutex *mutex)
-{
-	delete mutex;
-}
-
-#else
-
-struct B2_mutex {
-	int dummy;
-};
-
-B2_mutex *B2_create_mutex(void)
-{
-	return new B2_mutex;
-}
-
-void B2_lock_mutex(B2_mutex *mutex)
-{
-}
-
-void B2_unlock_mutex(B2_mutex *mutex)
-{
-}
-
-void B2_delete_mutex(B2_mutex *mutex)
-{
-	delete mutex;
-}
-
-#endif
-
-
 /*
  *  Interrupt flags (must be handled atomically!)
  */
@@ -1144,11 +939,7 @@ void ClearInterruptFlag(uint32 flag)
 #if !EMULATED_68K
 void TriggerInterrupt(void)
 {
-#if defined(HAVE_PTHREADS)
 	pthread_kill(emul_thread, SIG_IRQ);
-#else
-	raise(SIG_IRQ);
-#endif
 }
 
 void TriggerNMI(void)
@@ -1170,7 +961,6 @@ static void xpram_watchdog(void)
 	}
 }
 
-#ifdef USE_PTHREADS_SERVICES
 static void *xpram_func(void *arg)
 {
 	while (!xpram_thread_cancel) {
@@ -1180,7 +970,6 @@ static void *xpram_func(void *arg)
 	}
 	return NULL;
 }
-#endif
 
 
 /*
@@ -1194,33 +983,15 @@ static void one_second(void)
 
 	SetInterruptFlag(INTFLAG_1HZ);
 	TriggerInterrupt();
-
-#ifndef USE_PTHREADS_SERVICES
-	static int second_counter = 0;
-	if (++second_counter > 60) {
-		second_counter = 0;
-		xpram_watchdog();
-	}
-#endif
 }
 
-static void one_tick(...)
+static void one_tick(void)
 {
 	static int tick_counter = 0;
 	if (++tick_counter > 60) {
 		tick_counter = 0;
 		one_second();
 	}
-
-#ifndef USE_PTHREADS_SERVICES
-	// Threads not used to trigger interrupts, perform video refresh from here
-	VideoRefresh();
-#endif
-
-#ifndef HAVE_PTHREADS
-	// No threads available, perform networking from here
-	SetInterruptFlag(INTFLAG_ETHER);
-#endif
 
 	// Trigger 60Hz interrupt
 	if (ROMVersion != ROM_VERSION_CLASSIC || HasMacStarted()) {
@@ -1229,7 +1000,6 @@ static void one_tick(...)
 	}
 }
 
-#ifdef USE_PTHREADS_SERVICES
 bool tick_inhibit;
 static void *tick_func(void *arg)
 {
@@ -1253,7 +1023,6 @@ static void *tick_func(void *arg)
 #endif
 	return NULL;
 }
-#endif
 
 
 #if !EMULATED_68K

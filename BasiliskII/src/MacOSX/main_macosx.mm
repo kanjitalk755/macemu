@@ -28,9 +28,7 @@
 #define PTHREADS	// Why is this here?
 #include "sysdeps.h"
 
-#ifdef HAVE_PTHREADS
-# include <pthread.h>
-#endif
+#include <pthread.h>
 
 #if REAL_ADDRESSING || DIRECT_ADDRESSING
 # include <sys/mman.h>
@@ -86,18 +84,9 @@ bool TwentyFourBitAddressing;
 
 // Global variables
 
-#ifdef HAVE_PTHREADS
-
 static pthread_mutex_t intflag_lock = PTHREAD_MUTEX_INITIALIZER;	// Mutex to protect InterruptFlags
 #define LOCK_INTFLAGS pthread_mutex_lock(&intflag_lock)
 #define UNLOCK_INTFLAGS pthread_mutex_unlock(&intflag_lock)
-
-#else
-
-#define LOCK_INTFLAGS
-#define UNLOCK_INTFLAGS
-
-#endif
 
 #if USE_SCRATCHMEM_SUBTERFUGE
 uint8 *ScratchMem = NULL;			// Scratch memory for Mac ROM writes
@@ -562,118 +551,6 @@ static void sigint_handler(...)
 	mon(3, arg);
 	QuitEmulator();
 }
-#endif
-
-
-#ifdef HAVE_PTHREADS
-/*
- *  Pthread configuration
- */
-
-void Set_pthread_attr(pthread_attr_t *attr, int priority)
-{
-	pthread_attr_init(attr);
-#if defined(_POSIX_THREAD_PRIORITY_SCHEDULING)
-	// Some of these only work for superuser
-	if (geteuid() == 0) {
-		pthread_attr_setinheritsched(attr, PTHREAD_EXPLICIT_SCHED);
-		pthread_attr_setschedpolicy(attr, SCHED_FIFO);
-		struct sched_param fifo_param;
-		fifo_param.sched_priority = ((sched_get_priority_min(SCHED_FIFO)
-									 + sched_get_priority_max(SCHED_FIFO))
-									 / 2 + priority);
-		pthread_attr_setschedparam(attr, &fifo_param);
-	}
-	if (pthread_attr_setscope(attr, PTHREAD_SCOPE_SYSTEM) != 0) {
-#ifdef PTHREAD_SCOPE_BOUND_NP
-	    // If system scope is not available (eg. we're not running
-	    // with CAP_SCHED_MGT capability on an SGI box), try bound
-	    // scope.  It exposes pthread scheduling to the kernel,
-	    // without setting realtime priority.
-	    pthread_attr_setscope(attr, PTHREAD_SCOPE_BOUND_NP);
-#endif
-	}
-#endif
-}
-#endif // HAVE_PTHREADS
-
-
-/*
- *  Mutexes
- */
-
-#ifdef HAVE_PTHREADS
-
-struct B2_mutex {
-	B2_mutex() {
-		pthread_mutexattr_t attr;
-		pthread_mutexattr_init(&attr);
-		// Initialize the mutex for priority inheritance --
-		// required for accurate timing.
-#ifdef HAVE_PTHREAD_MUTEXATTR_SETPROTOCOL
-		pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);
-#endif
-#if defined(HAVE_PTHREAD_MUTEXATTR_SETTYPE) && defined(PTHREAD_MUTEX_NORMAL)
-		pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_NORMAL);
-#endif
-#ifdef HAVE_PTHREAD_MUTEXATTR_SETPSHARED
-		pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_PRIVATE);
-#endif
-		pthread_mutex_init(&m, &attr);
-		pthread_mutexattr_destroy(&attr);
-	}
-	~B2_mutex() {
-		pthread_mutex_trylock(&m);	// Make sure it's locked before
-		pthread_mutex_unlock(&m);	// unlocking it.
-		pthread_mutex_destroy(&m);
-	}
-	pthread_mutex_t m;
-};
-
-B2_mutex *B2_create_mutex(void)
-{
-	return new B2_mutex;
-}
-
-void B2_lock_mutex(B2_mutex *mutex)
-{
-	pthread_mutex_lock(&mutex->m);
-}
-
-void B2_unlock_mutex(B2_mutex *mutex)
-{
-	pthread_mutex_unlock(&mutex->m);
-}
-
-void B2_delete_mutex(B2_mutex *mutex)
-{
-	delete mutex;
-}
-
-#else
-
-struct B2_mutex {
-	int dummy;
-};
-
-B2_mutex *B2_create_mutex(void)
-{
-	return new B2_mutex;
-}
-
-void B2_lock_mutex(B2_mutex *mutex)
-{
-}
-
-void B2_unlock_mutex(B2_mutex *mutex)
-{
-}
-
-void B2_delete_mutex(B2_mutex *mutex)
-{
-	delete mutex;
-}
-
 #endif
 
 

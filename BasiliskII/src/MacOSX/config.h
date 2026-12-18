@@ -382,9 +382,6 @@
 /* Define to 1 if you have the `powl' function. */
 #define HAVE_POWL 1
 
-/* Define if pthreads are available. */
-#define HAVE_PTHREADS 1
-
 /* Define to 1 if you have the `pthread_cancel' function. */
 #define HAVE_PTHREAD_CANCEL 1
 

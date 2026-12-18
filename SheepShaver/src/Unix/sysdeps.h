@@ -46,9 +46,7 @@
 #include <signal.h>
 #include <errno.h>
 
-#ifdef HAVE_PTHREADS
-# include <pthread.h>
-#endif
+#include <pthread.h>
 
 #ifdef HAVE_FCNTL_H
 # include <fcntl.h>
@@ -377,7 +375,7 @@ typedef volatile int spinlock_t;
 
 static const spinlock_t SPIN_LOCK_UNLOCKED = 0;
 
-#if defined(HAVE_TEST_AND_SET) && defined(HAVE_PTHREADS)
+#if defined(HAVE_TEST_AND_SET)
 // There is nothing to lock if we are not in an multithreaded environment
 #define HAVE_SPINLOCKS 1
 static inline void spin_lock(spinlock_t *lock)
@@ -427,10 +425,10 @@ typedef struct timeval tm_time_t;
 #define C4X_FLOAT_FORMAT 4
 
 // High-precision timing
-#if defined(HAVE_PTHREADS) && defined(HAVE_CLOCK_NANOSLEEP)
+#if defined(HAVE_CLOCK_NANOSLEEP)
 #define PRECISE_TIMING 1
 #define PRECISE_TIMING_POSIX 1
-#elif defined(HAVE_PTHREADS) && defined(__MACH__)
+#elif defined(__MACH__)
 #define PRECISE_TIMING 1
 #define PRECISE_TIMING_MACH 1
 #endif
@@ -439,10 +437,8 @@ typedef struct timeval tm_time_t;
 extern uint64 GetTicks_usec(void);
 extern void Delay_usec(uint64 usec);
 
-#ifdef HAVE_PTHREADS
 // Setup pthread attributes
 extern void Set_pthread_attr(pthread_attr_t *attr, int priority);
-#endif
 
 // Various definitions
 typedef struct rgb_color {
@@ -453,23 +449,11 @@ typedef struct rgb_color {
 } rgb_color;
 
 // X11 display fast locks
-#if defined(HAVE_PTHREADS)
 #define X11_LOCK_TYPE pthread_mutex_t
 #define X11_LOCK_INIT PTHREAD_MUTEX_INITIALIZER
 #define XDisplayLock() pthread_mutex_lock(&x_display_lock);
 #define XDisplayUnlock() pthread_mutex_unlock(&x_display_lock);
-#elif defined(HAVE_SPINLOCKS)
-#define X11_LOCK_TYPE spinlock_t
-#define X11_LOCK_INIT SPIN_LOCK_UNLOCKED
-#define XDisplayLock() spin_lock(&x_display_lock)
-#define XDisplayUnlock() spin_unlock(&x_display_lock)
-#else
-#define XDisplayLock()
-#define XDisplayUnlock()
-#endif
-#ifdef X11_LOCK_TYPE
 extern X11_LOCK_TYPE x_display_lock;
-#endif
 
 // Macro for calling MacOS routines
 #define CallMacOS(type, tvect) call_macos((uintptr)tvect)

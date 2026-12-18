@@ -24,9 +24,7 @@
 
 #include "sysdeps.h"
 
-#ifdef HAVE_PTHREADS
-# include <pthread.h>
-#endif
+#include <pthread.h>
 
 #include <adb.h>
 #include <cpu_emulation.h>

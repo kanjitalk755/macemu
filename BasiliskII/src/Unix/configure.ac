@@ -402,14 +402,10 @@ AS_IF([test  "x$have_libvhd" = "xyes" ], [
 
 
 
-dnl We want pthreads. Try libpthread first, then npth, then libc_r (FreeBSD), then PTL.
-HAVE_PTHREADS=no
-AC_SEARCH_LIBS([pthread_create], [pthread npth c_r PTL], [
-  HAVE_PTHREADS=yes
+dnl We require pthreads. Try libpthread first, then npth, then libc_r (FreeBSD), then PTL.
+AC_SEARCH_LIBS([pthread_create], [pthread npth c_r PTL], [], [
+  AC_MSG_ERROR([You need POSIX threads (pthreads) to build Basilisk II.])
 ])
-if [[ "x$HAVE_PTHREADS" = "xyes" ]]; then
-  AC_DEFINE(HAVE_PTHREADS, 1, [Define if pthreads are available.])
-fi
 AC_CHECK_FUNCS(pthread_cond_init)
 AC_CHECK_FUNCS(pthread_cancel pthread_testcancel)
 AC_CHECK_FUNCS(pthread_mutexattr_setprotocol)
@@ -419,9 +415,7 @@ AC_CHECK_FUNCS(pthread_mutexattr_setpshared)
 dnl If POSIX.4 semaphores are not available, we emulate them with pthread mutexes.
 SEMSRC=
 AC_CHECK_FUNCS(sem_init, , [
-  if test "x$HAVE_PTHREADS" = "xyes"; then
-    SEMSRC=posix_sem.cpp
-  fi
+  SEMSRC=posix_sem.cpp
 ])
 
 dnl We use DGA (XFree86 or fbdev) if possible.
@@ -931,13 +925,6 @@ if [[ "x$HAVE_M68K" = "xyes" -a "x$CAN_NATIVE_M68K" = "xyes" ]]; then
   WANT_NATIVE_M68K=yes
 fi
 
-if [[ "x$HAVE_PTHREADS" = "xno" ]]; then
-  dnl Serial, ethernet and audio support needs pthreads
-  AC_MSG_WARN([You don't have pthreads, disabling serial, ethernet and audio support.])
-  SERIALSRC=../dummy/serial_dummy.cpp
-  ETHERSRC=../dummy/ether_dummy.cpp
-  AUDIOSRC=../dummy/audio_dummy.cpp
-fi
 SYSSRCS="$VIDEOSRCS $EXTFSSRC $SERIALSRC $ETHERSRC $SCSISRC $AUDIOSRC $SEMSRC $UISRCS $MONSRCS $EXTRASYSSRCS"
 
 dnl Define a macro that translates a yesno-variable into a C macro definition
