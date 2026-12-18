@@ -21,13 +21,7 @@
 #ifndef JIT_TARGET_CACHE_H
 #define JIT_TARGET_CACHE_H
 
-#if defined __sgi
-#include <sys/cachectl.h>
-static inline void flush_icache_range(unsigned long start, unsigned long stop)
-{
-	cacheflush((void *)start, stop - start, BCACHE);
-}
-#elif defined __GNUC__
+#if defined __GNUC__
 #error "FIXME: implement assembly code for code cache invalidation"
 #endif
 

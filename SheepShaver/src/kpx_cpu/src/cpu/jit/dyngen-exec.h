@@ -145,13 +145,6 @@ extern int __op_jmp0, __op_jmp1;
 #if defined(__i386__)
 #define ASM_OP_EXEC_RETURN_INSN "0x0f,0xa6,0xf0"
 #endif
-#elif defined __sgi && defined __mips
-#define ASM_DATA_SECTION		".data\n"
-#define ASM_PREVIOUS_SECTION	".text\n"
-#define ASM_GLOBAL				".globl"
-#define ASM_NAME(NAME)			#NAME
-#define ASM_SIZE(NAME)			""
-#define ASM_LONG				".word"
 #else
 #define ASM_DATA_SECTION		".section \".data\"\n"
 #define ASM_PREVIOUS_SECTION	".previous\n"

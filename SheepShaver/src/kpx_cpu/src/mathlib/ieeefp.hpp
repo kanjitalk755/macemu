@@ -32,7 +32,7 @@
 #if defined(__i386__)
 #include "mathlib/ieeefp-i386.hpp"
 #endif
-#if defined(__mips__) || (defined(sgi) && defined(mips))
+#if defined(__mips__)
 #include "mathlib/ieeefp-mips.hpp"
 #endif
 

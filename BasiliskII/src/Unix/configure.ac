@@ -774,23 +774,6 @@ dnl Needed for SDL2
     CXXFLAGS="$CXXFLAGS -std=c++11"
   fi
   ;;
-irix*)
-  AUDIOSRC=Irix/audio_irix.cpp
-  EXTRASYSSRCS=Irix/unaligned.c
-  LIBS="$LIBS -laudio"
-  WANT_ESD=no
-
-  dnl Check if our compiler supports -IPA (MIPSPro)
-  HAVE_IPA=no
-  ocflags="$CFLAGS"
-  CFLAGS=`echo "$CFLAGS -IPA" | sed -e "s/-g//g"`
-  AC_MSG_CHECKING(if "-IPA" works)
-  dnl Do a test compile of an empty function
-  AC_TRY_COMPILE([#if defined __GNUC__
-                  # error GCC does not support IPA yet
-                  #endif],, [AC_MSG_RESULT(yes); HAVE_IPA=yes], AC_MSG_RESULT(no))
-  CFLAGS="$ocflags"
-  ;;
 darwin*)
   ETHERSRC=ether_unix.cpp
   if [[ "x$ac_cv_framework_IOKit" = "xyes" -a "x$ac_cv_framework_CoreFoundation" = "xyes" ]]; then
@@ -1896,14 +1879,6 @@ dnl UAE CPU sources for all non-m68k-native architectures.
 if [[ "x$WANT_NATIVE_M68K" = "xno" ]]; then
   CPUINCLUDES="-I$UAE_PATH"
   CPUSRCS="$UAE_PATH/basilisk_glue.cpp $UAE_PATH/memory.cpp $UAE_PATH/newcpu.cpp $UAE_PATH/readcpu.cpp $FPUSRCS cpustbl.cpp cpudefs.cpp $CPUSRCS $JITSRCS"
-fi
-
-dnl Or if we have -IPA (MIPSPro compilers)
-if [[ "x$HAVE_IPA" = "xyes" ]]; then
-  CFLAGS="`echo $CFLAGS | sed -e 's/-g//g'` -O3 -OPT:Olimit=0 -IPA"
-  CXXFLAGS="`echo $CXXFLAGS | sed -e 's/-g//g'` -O3 -OPT:Olimit=0 -IPA"
-  CXXFLAGS="-LANG:std $CXXFLAGS"
-  LDFLAGS="$LDFLAGS -O3 -OPT:Olimit=0 -IPA"
 fi
 
 CFLAGS="$CFLAGS -fwrapv"

@@ -46,7 +46,7 @@
 #include _JIT_MAKE_HEADER(x86,_JIT_HEADER)
 #elif defined(__powerpc__) || defined(__ppc__)
 #include _JIT_MAKE_HEADER(ppc,_JIT_HEADER)
-#elif defined(__mips__) || (defined __sgi && defined __mips)
+#elif defined(__mips__)
 #include _JIT_MAKE_HEADER(mips,_JIT_HEADER)
 #else
 #error "Unknown architecture, please submit bug report"

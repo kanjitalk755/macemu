@@ -1506,15 +1506,7 @@ void Set_pthread_attr(pthread_attr_t *attr, int priority)
 					     priority);
 		pthread_attr_setschedparam(attr, &fifo_param);
 	}
-	if (pthread_attr_setscope(attr, PTHREAD_SCOPE_SYSTEM) != 0) {
-#ifdef PTHREAD_SCOPE_BOUND_NP
-		// If system scope is not available (eg. we're not running
-		// with CAP_SCHED_MGT capability on an SGI box), try bound
-		// scope.  It exposes pthread scheduling to the kernel,
-		// without setting realtime priority.
-		pthread_attr_setscope(attr, PTHREAD_SCOPE_BOUND_NP);
-#endif
-	}
+	pthread_attr_setscope(attr, PTHREAD_SCOPE_SYSTEM);
 #endif
 }
 

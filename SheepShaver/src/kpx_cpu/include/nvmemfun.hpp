@@ -56,12 +56,6 @@ struct nv_binary_function {
 #define MEM_FUN_OFFSET 0 /* GNU C++ ABI v3 */
 #endif
 
-#if defined __EDG__  && defined __sgi
-#define HAVE_FAST_NV_MEM_FUN 1
-#define MEM_FUN_WORDS  3
-#define MEM_FUN_OFFSET 2
-#endif
-
 #if HAVE_FAST_NV_MEM_FUN
 
 #if defined(__MINGW32__) && !defined(__aarch64__) && !defined(_M_ARM64)

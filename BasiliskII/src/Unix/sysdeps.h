@@ -365,28 +365,11 @@ static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {*a = v;}
 
 #else /* CPU_CAN_ACCESS_UNALIGNED */
 
-#ifdef sgi
-/* The SGI MIPSPro compilers can do unaligned accesses given enough hints.
- * They will automatically inline these routines. */
-#ifdef __cplusplus
-extern "C" { /* only the C compiler does unaligned accesses */
-#endif
-extern uae_u32 do_get_mem_long(uae_u32 *a);
-extern uae_u32 do_get_mem_word(uae_u16 *a);
-extern void do_put_mem_long(uae_u32 *a, uae_u32 v);
-extern void do_put_mem_word(uae_u16 *a, uae_u32 v);
-#ifdef __cplusplus
-}
-#endif
-
-#else /* sgi */
-
 /* Big-endian CPUs which can not do unaligned accesses (this is not the most efficient way to do this...) */
 static inline uae_u32 do_get_mem_long(uae_u32 *a) {uint8 *b = (uint8 *)a; return (b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3];}
 static inline uae_u32 do_get_mem_word(uae_u16 *a) {uint8 *b = (uint8 *)a; return (b[0] << 8) | b[1];}
 static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 24; b[1] = v >> 16; b[2] = v >> 8; b[3] = v;}
 static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {uint8 *b = (uint8 *)a; b[0] = v >> 8; b[1] = v;}
-#endif /* sgi */
 
 #endif /* CPU_CAN_ACCESS_UNALIGNED */
 

@@ -241,10 +241,6 @@ int inet_aton _P((const char *cp, struct in_addr *ia));
 #define PRAGMA_PACK_SUPPORTED 1
 #define PACK_RESET
 #define PACKED__
-#elif defined __sgi
-#define PRAGMA_PACK_SUPPORTED 1
-#define PACK_RESET 0
-#define PACKED__
 #else
 #error "Packed attribute or pragma shall be supported"
 #endif
