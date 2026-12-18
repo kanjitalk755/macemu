@@ -28,6 +28,7 @@
 #include <stdio.h>
 
 #include "sysdeps.h"
+#include "emu_mode.h"
 #include "cpu_emulation.h"
 #include "main.h"
 #include "macos_util.h"
@@ -41,7 +42,9 @@
 
 
 // Global variables
+#ifndef CHAMELEON_UNIFIED
 SERDPort *the_serd_port[2];
+#endif
 
 
 /*
@@ -242,6 +245,7 @@ static void serial_irq(SERDPort *p)
 	}
 }
 
+B2_NS_BEGIN
 void SerialInterrupt(void)
 {
 	D(bug("SerialIRQ\n"));
@@ -249,3 +253,4 @@ void SerialInterrupt(void)
 	serial_irq(the_serd_port[0]);
 	serial_irq(the_serd_port[1]);
 }
+B2_NS_END

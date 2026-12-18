@@ -397,7 +397,12 @@ void ADBInterrupt(void)
 
 		// Update mouse position (absolute)
 		if (mx != old_mouse_x || my != old_mouse_y) {
-#ifdef POWERPC_ROM
+#ifdef CHAMELEON_UNIFIED
+			if (g_emu.adb_move_mouse_abs) {
+				g_emu.adb_move_mouse_abs(mx, my, mouse_base);
+			} else
+#endif
+#if defined(POWERPC_ROM) && !defined(CHAMELEON_UNIFIED)
 			static const uint8 proc_template[] = {
 				0x2f, 0x08,		// move.l a0,-(sp)
 				0x2f, 0x00,		// move.l d0,-(sp)
@@ -412,11 +417,13 @@ void ADBInterrupt(void)
 			r.d[1] = my;
 			Execute68k(proc, &r);
 #else
-			WriteMacInt16(0x82a, mx);
-			WriteMacInt16(0x828, my);
-			WriteMacInt16(0x82e, mx);
-			WriteMacInt16(0x82c, my);
-			WriteMacInt8(0x8ce, ReadMacInt8(0x8cf));	// CrsrCouple -> CrsrNew
+			{
+				WriteMacInt16(0x82a, mx);
+				WriteMacInt16(0x828, my);
+				WriteMacInt16(0x82e, mx);
+				WriteMacInt16(0x82c, my);
+				WriteMacInt8(0x8ce, ReadMacInt8(0x8cf));	// CrsrCouple -> CrsrNew
+			}
 #endif
 			old_mouse_x = mx;
 			old_mouse_y = my;

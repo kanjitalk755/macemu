@@ -50,7 +50,10 @@
 #define DEBUG 0
 #include "debug.h"
 
+SS_NS_USING
+SS_NS_BEGIN
 extern bool tick_inhibit;
+SS_NS_END
 
 void PlayStartupSound();
 

@@ -2647,7 +2647,13 @@ sigsegv_address_t sigsegv_get_fault_instruction_address(sigsegv_info_t *SIP)
 #endif
 
 EXTERN uint8_t gZeroPage[0x3000], gKernelData[0x2000];
+#ifdef CHAMELEON_UNIFIED
+#include "emu_mode.h"
+namespace ss { extern uint32_t RAMBase, ROMBase, ROMEnd; }
+using namespace ss;
+#else
 EXTERN uint32_t RAMBase, ROMBase, ROMEnd;
+#endif
 
 template<typename T> T safeLoad(uint32_t a) {
 	if (a < 0x3000) return *(T *)&gZeroPage[a];
@@ -2661,23 +2667,12 @@ template<typename T> void safeStore(uint32_t a, T d) {
 	else if (a >= RAMBase && a < ROMBase) *(T *)(uint64_t)a = d;
 }
 
-#endif
-
-// This function handles the badaccess to memory.
-// It is called from the signal handler or the exception handler.
-static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
+static bool handle_sheepshaver_mach_x86_64_access(sigsegv_info_t *SIP)
 {
-	sigsegv_info_t SI;
-	SI.addr = (sigsegv_address_t)(sigsegv_uintptr_t)SIGSEGV_FAULT_ADDRESS_FAST;
-	SI.pc = (sigsegv_address_t)(sigsegv_uintptr_t)SIGSEGV_FAULT_INSTRUCTION_FAST;
-#ifdef HAVE_MACH_EXCEPTIONS
-	SI.thread = thread;
-	SI.has_exc_state = false;
-	SI.has_thr_state = false;
+#ifdef CHAMELEON_UNIFIED
+	if (!IsPPCMode())
+		return false;
 #endif
-	sigsegv_info_t * const SIP = &SI;
-
-#if defined(HAVE_MACH_EXCEPTIONS) && (defined(SHEEPSHAVER) || defined(EMULATED_PPC)) && defined(__APPLE__) && defined(__x86_64__)
 	if (!SIP->has_thr_state)
 		mach_get_thread_state(SIP);
 	x86_thread_state64_t *ts = &SIP->thr_state;
@@ -2736,6 +2731,28 @@ static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
 			}
 			break;
 	}
+	return false;
+}
+
+#endif
+
+// This function handles the badaccess to memory.
+// It is called from the signal handler or the exception handler.
+static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
+{
+	sigsegv_info_t SI;
+	SI.addr = (sigsegv_address_t)(sigsegv_uintptr_t)SIGSEGV_FAULT_ADDRESS_FAST;
+	SI.pc = (sigsegv_address_t)(sigsegv_uintptr_t)SIGSEGV_FAULT_INSTRUCTION_FAST;
+#ifdef HAVE_MACH_EXCEPTIONS
+	SI.thread = thread;
+	SI.has_exc_state = false;
+	SI.has_thr_state = false;
+#endif
+	sigsegv_info_t * const SIP = &SI;
+
+#if defined(HAVE_MACH_EXCEPTIONS) && (defined(SHEEPSHAVER) || defined(EMULATED_PPC)) && defined(__APPLE__) && defined(__x86_64__)
+	if (handle_sheepshaver_mach_x86_64_access(SIP))
+		return true;
 #endif
 	// Call user's handler and reinstall the global handler, if required
 	switch (SIGSEGV_FAULT_HANDLER_INVOKE(SIP)) {

@@ -21,8 +21,10 @@
 #include "sysdeps.h"
 #include "prefs.h"
 #include "prefs_editor.h"
+#include "user_strings.h"
 #include "xpram.h"
 
+#include "emu_mode.h"
 #include "imgui_backend.h"
 #include "imgui_file_dialog.h"
 #include "imgui_prefs_ui.h"
@@ -34,13 +36,8 @@
 
 bool PrefsEditor(void)
 {
-#ifdef SHEEPSHAVER
-	constexpr VmArch kArch = VmArch::PPC;
-	const char *kTitle = "SheepShaver Preferences";
-#else
-	constexpr VmArch kArch = VmArch::M68k;
-	const char *kTitle = "Basilisk II Preferences";
-#endif
+	const VmArch kArch = IsPPCMode() ? VmArch::PPC : VmArch::M68k;
+	const char *kTitle = GetString(STR_PREFS_TITLE);
 
 	ImGuiBackend backend;
 	ImGuiBackendConfig cfg;
@@ -116,14 +113,14 @@ bool PrefsEditor(void)
 	PrefsPanelCallbacks callbacks;
 	callbacks.is_dark_theme = (backend.GetTheme() == ImGuiTheme::Dark);
 	callbacks.on_zap_pram = [doc]() {
-#ifndef SHEEPSHAVER
-		std::string custom_xpram = doc->GetString("xpram");
-		if (!custom_xpram.empty()) {
-			PrefsReplaceString("xpram", custom_xpram.c_str());
-		} else {
-			PrefsRemoveItem("xpram");
+		if (!IsPPCMode()) {
+			std::string custom_xpram = doc->GetString("xpram");
+			if (!custom_xpram.empty()) {
+				PrefsReplaceString("xpram", custom_xpram.c_str());
+			} else {
+				PrefsRemoveItem("xpram");
+			}
 		}
-#endif
 		ZapPRAM();
 	};
 	callbacks.on_toggle_theme = [&backend, &callbacks]() {

@@ -21,6 +21,10 @@
 #ifndef ROM_PATCHES_H
 #define ROM_PATCHES_H
 
+#include "emu_mode.h"
+
+SS_NS_BEGIN
+
 // ROM types
 enum {
 	ROMTYPE_TNT,
@@ -38,5 +42,7 @@ extern void InstallDrivers(void);
 
 extern void AddSifter(uint32 type, int16 id);
 extern bool FindSifter(uint32 type, int16 id);
+
+SS_NS_END
 
 #endif

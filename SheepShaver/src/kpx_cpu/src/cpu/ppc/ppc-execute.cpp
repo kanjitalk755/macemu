@@ -1149,8 +1149,12 @@ void powerpc_cpu::execute_mfspr(uint32 opcode)
 #ifdef SHEEPSHAVER
 	case powerpc_registers::SPR_SDR1:	d = 0xdead001f;	break;
 	case powerpc_registers::SPR_PVR: {
+#ifdef CHAMELEON_UNIFIED
+		d = SS_NS PVR;
+#else
 		extern uint32 PVR;
 		d = PVR;
+#endif
 		break;
 	}
 	default: d = 0;
@@ -1208,7 +1212,7 @@ static inline uint64 get_tb_ticks(void)
 {
 	uint64 ticks;
 #ifdef SHEEPSHAVER
-	const uint32 TBFreq = TimebaseSpeed;
+	const uint32 TBFreq = SS_NS TimebaseSpeed;
 	ticks = muldiv64(GetTicks_usec(), TBFreq, 1000000);
 #else
 	const uint32 TBFreq = 25 * 1000 * 1000; // 25 MHz

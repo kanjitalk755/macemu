@@ -55,6 +55,7 @@ links:
 	       bincue.cpp include/bincue.h \
 	       include/adb.h include/audio.h include/audio_defs.h \
 	       include/cdrom.h include/clip.h include/debug.h include/disk.h \
+	       include/emu_mode.h \
 	       include/extfs.h include/extfs_defs.h include/pict.h \
 	       include/prefs.h include/scsi.h include/serial.h include/prefs_editor.h \
 	       include/serial_defs.h include/sony.h include/sys.h \

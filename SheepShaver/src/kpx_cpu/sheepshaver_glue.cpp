@@ -65,6 +65,8 @@ extern "C" {
 #include "dis-asm.h"
 }
 
+SS_NS_USING
+
 // Emulation time statistics
 #ifndef EMUL_TIME_STATS
 #define EMUL_TIME_STATS 0
@@ -92,7 +94,11 @@ static void enter_mon(void)
 }
 
 // From main_*.cpp
+#ifdef CHAMELEON_UNIFIED
+namespace ss { extern uintptr SignalStackBase(); }
+#else
 extern uintptr SignalStackBase();
+#endif
 
 // From rsrc_patches.cpp
 extern "C" void check_load_invoc(uint32 type, int16 id, uint32 h);
@@ -729,11 +735,13 @@ inline void sheepshaver_cpu::get_resource(uint32 old_get_resource)
 // PowerPC CPU emulator
 static sheepshaver_cpu *ppc_cpu = NULL;
 
+SS_NS_BEGIN
 void FlushCodeCache(uintptr start, uintptr end)
 {
 	D(bug("FlushCodeCache(%08x, %08x)\n", start, end));
 	ppc_cpu->invalidate_cache_range(start, end);
 }
+SS_NS_END
 
 // Dump PPC registers
 static void dump_registers(void)
@@ -953,6 +961,7 @@ void emul_ppc(uint32 entry)
  *  Handle PowerPC interrupt
  */
 
+SS_NS_BEGIN
 void TriggerInterrupt(void)
 {
 	idle_resume();
@@ -964,6 +973,7 @@ void TriggerInterrupt(void)
 	  ppc_cpu->trigger_interrupt();
 #endif
 }
+SS_NS_END
 
 void HandleInterrupt(powerpc_registers *r)
 {
@@ -1194,6 +1204,7 @@ void sheepshaver_cpu::execute_native_op(uint32 selector)
  *  r->a[7] is unused, the routine runs on the caller's stack
  */
 
+SS_NS_BEGIN
 void Execute68k(uint32 pc, M68kRegisters *r)
 {
 	ppc_cpu->execute_68k(pc, r);
@@ -1212,6 +1223,7 @@ void Execute68kTrap(uint16 trap, M68kRegisters *r)
 	WriteMacInt16(proc + 2, M68K_RTS);
 	Execute68k(proc, r);
 }
+SS_NS_END
 
 /*
  *  Call MacOS PPC code

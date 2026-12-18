@@ -307,7 +307,7 @@ void PlatformApplySelfSandbox(const PlatformLaunchContext &ctx,
 	};
 
 	std::vector<std::string> exec_args;
-	exec_args.reserve(ctx.orig_argv.size() + 7);
+	exec_args.reserve(ctx.orig_argv.size() + 9);
 	exec_args.push_back(kMacSandboxExecPath);
 	exec_args.push_back("-p");
 	exec_args.push_back(std::move(profile));

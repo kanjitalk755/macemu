@@ -257,6 +257,7 @@ void ExitAll(void)
  *  Display error/warning alert given the message string ID
  */
 
+#ifndef CHAMELEON_UNIFIED
 void ErrorAlert(int string_id)
 {
 	ErrorAlert(GetString(string_id));
@@ -266,3 +267,4 @@ void WarningAlert(int string_id)
 {
 	WarningAlert(GetString(string_id));
 }
+#endif

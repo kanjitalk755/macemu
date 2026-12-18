@@ -110,6 +110,9 @@ using std::map;
 
 #define DEBUG 0
 #include "debug.h"
+#include "emu_mode.h"
+
+SS_NS_BEGIN
 
 #define STATISTICS 0
 #define MONITOR 0
@@ -992,12 +995,20 @@ void ether_stop_udp_thread(void)
  */
 
 #ifdef HAVE_SLIRP
+#ifndef CHAMELEON_UNIFIED
 int slirp_can_output(void)
 {
 	return 1;
 }
+#endif
 
+#ifdef CHAMELEON_SS_CORE
+extern "C" void ss_slirp_output(const uint8 *packet, int len)
+#elif defined(CHAMELEON_UNIFIED)
+extern "C" void b2_slirp_output(const uint8 *packet, int len)
+#else
 void slirp_output(const uint8 *packet, int len)
+#endif
 {
 	if (write(slirp_output_fd, packet, len) < 0) {}
 }
@@ -1051,6 +1062,7 @@ void *slirp_receive_func(void *arg)
 	return NULL;
 }
 #else
+#ifndef CHAMELEON_UNIFIED
 int slirp_can_output(void)
 {
 	return 0;
@@ -1059,6 +1071,7 @@ int slirp_can_output(void)
 void slirp_output(const uint8 *packet, int len)
 {
 }
+#endif
 #endif
 
 
@@ -1435,3 +1448,5 @@ static int read_packet()
 }
 
 #endif
+
+SS_NS_END

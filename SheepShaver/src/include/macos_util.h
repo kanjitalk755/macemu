@@ -348,6 +348,9 @@ struct SheepRoutineDescriptor
 };
 
 
+#include "emu_mode.h"
+
+SS_NS_BEGIN
 // Functions
 extern void MacOSUtilReset(void);
 extern void Enqueue(uint32 elem, uint32 list);			// Enqueue QElem to list
@@ -362,6 +365,7 @@ extern uint32 TimeToMacTime(time_t t);					// Convert time_t value to MacOS time
 extern time_t MacTimeToTime(uint32 t);				// Convert MacOS time to time_t value
 extern uint32 Mac_sysalloc(uint32 size);				// Allocate block in MacOS system heap zone
 extern void Mac_sysfree(uint32 addr);					// Release block occupied by the nonrelocatable block p
+SS_NS_END
 
 // Construct four-character-code from string
 #define FOURCC(a,b,c,d) (((uint32)(a) << 24) | ((uint32)(b) << 16) | ((uint32)(c) << 8) | (uint32)(d))

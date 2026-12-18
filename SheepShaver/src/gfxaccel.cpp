@@ -32,6 +32,8 @@
 #define DEBUG 0
 #include "debug.h"
 
+SS_NS_BEGIN
+
 
 /*
  *	Utility functions
@@ -506,3 +508,5 @@ void VideoInstallAccel(void)
 	}
 #endif
 }
+
+SS_NS_END

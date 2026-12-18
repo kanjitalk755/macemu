@@ -36,6 +36,8 @@
 #define DEBUG 0
 #include "debug.h"
 
+SS_NS_BEGIN
+
 
 // Function pointers
 typedef long (*cu_ptr)(void *, uint32);
@@ -470,3 +472,5 @@ void Mac_sysfree(uint32 addr)
 {
 	DisposePtr(addr);
 }
+
+SS_NS_END

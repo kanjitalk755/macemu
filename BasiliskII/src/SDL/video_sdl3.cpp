@@ -80,6 +80,13 @@
 void make_window_transparent(SDL_Window *window);
 void set_mouse_ignore(SDL_Window *window, int flag);
 
+#include "emu_mode.h"
+
+SS_NS_BEGIN
+#ifdef CHAMELEON_SS_CORE
+using ::ErrorAlert;
+#endif
+
 // Supported video modes
 using std::vector;
 static vector<VIDEO_MODE> VideoModes;
@@ -205,7 +212,9 @@ static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event);
 static bool is_fullscreen(SDL_Window *);
 
 // From sys_unix.cpp
+SS_NS_END
 extern void SysMountFirstFloppy(void);
+SS_NS_BEGIN
 
 
 /*
@@ -364,7 +373,7 @@ typedef int video_depth;
 // 1, 2, 4 and 8 bit depths use a color palette
 static inline bool IsDirectMode(VIDEO_MODE const & mode)
 {
-	return IsDirectMode(mode.viAppleMode);
+	return ::IsDirectMode(mode.viAppleMode);
 }
 
 // Abstract base class representing one (possibly virtual) monitor
@@ -3036,5 +3045,7 @@ void video_set_dirty_area(int x, int y, int w, int h)
 	// XXX handle dirty bounding boxes for non-VOSF modes
 }
 #endif
+
+SS_NS_END
 
 #endif	// ends: SDL version check

@@ -29,7 +29,11 @@
 
 
 // Global variables
+#ifndef CHAMELEON_UNIFIED
 SERDPort *the_serd_port[2];
+#endif
+
+SS_NS_USING
 
 // Function pointers from imported functions
 typedef int16 (*iocic_ptr)(uint32, int16);
@@ -285,6 +289,7 @@ int16 SerialClose(uint32 pb, uint32 dce)
  *  Serial interrupt - Prime command completed, activate deferred tasks to call IODone
  */
 
+SS_NS_BEGIN
 void SerialInterrupt(void)
 {
 	D(bug("SerialIRQ\n"));
@@ -313,3 +318,4 @@ void SerialInterrupt(void)
 		}
 	}
 }
+SS_NS_END

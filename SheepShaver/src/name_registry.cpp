@@ -31,6 +31,8 @@
 #define DEBUG 0
 #include "debug.h"
 
+SS_NS_USING
+
 
 // Function pointers
 typedef int16 (*rcec_ptr)(const RegEntryID *, const char *, RegEntryID *);

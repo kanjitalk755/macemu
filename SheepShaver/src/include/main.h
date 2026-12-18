@@ -21,6 +21,10 @@
 #ifndef MAIN_H
 #define MAIN_H
 
+#include "emu_mode.h"
+
+SS_NS_BEGIN
+
 // Global variables
 extern void *TOC;				// TOC pointer
 extern void *R13;				// r13 register
@@ -30,6 +34,9 @@ extern uint32 PVR;				// Theoretical PVR
 extern int64 CPUClockSpeed;		// Processor clock speed (Hz)
 extern int64 BusClockSpeed;		// Bus clock speed (Hz)
 extern int64 TimebaseSpeed;		// Timebase clock speed (Hz)
+
+SS_NS_END
+
 extern char* vde_sock;					// vde switch variable
 
 #ifdef __BEOS__
@@ -40,10 +47,14 @@ extern system_info SysInfo;		// System information
 struct M68kRegisters {
 	uint32 d[8];
 	uint32 a[8];
+#if EMULATED_PPC
+	uint16 sr;
+#endif
 };
 
 
 // Functions
+SS_NS_BEGIN
 extern bool InitAll(const char *vmdir);
 extern void ExitAll(void);
 extern void Dump68kRegs(M68kRegisters *r);					// Dump 68k registers
@@ -51,6 +62,7 @@ extern void MakeExecutable(int dummy, uint32 start, uint32 length);	// Make code
 extern void PatchAfterStartup(void);						// Patches after system startup
 extern void ResetExtFSInstallGuard(void);					// Reset one-time ExtFS install guard on reboot
 extern void QuitEmulator(void);								// Quit emulator (must only be called from main thread)
+SS_NS_END
 extern void ErrorAlert(const char *text);					// Display error alert
 extern void WarningAlert(const char *text);					// Display warning alert
 extern bool ChoiceAlert(const char *text, const char *pos, const char *neg);	// Display choice alert
@@ -62,7 +74,7 @@ extern void B2_lock_mutex(B2_mutex *mutex);
 extern void B2_unlock_mutex(B2_mutex *mutex);
 extern void B2_delete_mutex(B2_mutex *mutex);
 
-// Interrupt flags
+// Interrupt flags (bit positions aligned with Basilisk II)
 enum {
 	INTFLAG_VIA = 1,	// 60.15Hz VBL
 	INTFLAG_SERIAL = 4,	// Serial driver
@@ -72,12 +84,14 @@ enum {
 	INTFLAG_ADB = 64	// ADB
 };
 
+SS_NS_BEGIN
 extern volatile uint32 InterruptFlags;						// Currently pending interrupts
 extern void SetInterruptFlag(uint32);
 extern void ClearInterruptFlag(uint32);
 extern void TriggerInterrupt(void);							// Trigger SIGUSR1 interrupt in emulator thread
 extern void DisableInterrupt(void);							// Disable SIGUSR1 interrupt (can be nested)
 extern void EnableInterrupt(void);							// Enable SIGUSR1 interrupt (can be nested)
+SS_NS_END
 
 // Array length
 #if __cplusplus >= 201103L || (_MSC_VER >= 1900 && defined __cplusplus)

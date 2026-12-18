@@ -1,6 +1,7 @@
 // vm_sandbox.cpp - Cross-platform OS process sandboxing shared implementation
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "emu_mode.h"
 #include "vm_sandbox.h"
 
 #include <cctype>
@@ -372,6 +373,7 @@ VmSandboxConfig BuildSelfSandboxConfig(const std::string &orig_cwd,
 	fs::path base_dir = has_vmdir ? Utf8ToFsPath(vmdir) : fs::current_path(ec);
 
 	if (!has_vmdir) {
+		const EmuConfigPaths &paths = GetEmuConfigPaths(is_ppc);
 		if (config_path && *config_path) {
 			fs::path cwd_base = !orig_cwd.empty() ? Utf8ToFsPath(orig_cwd) : base_dir;
 			std::string resolved_cfg = ResolvePrefPath(config_path, cwd_base);
@@ -380,7 +382,7 @@ VmSandboxConfig BuildSelfSandboxConfig(const std::string &orig_cwd,
 #ifdef __linux__
 				fs::path cfg_dir = Utf8ToFsPath(resolved_cfg).parent_path();
 				if (!cfg_dir.empty()) {
-					cfg.rw_paths.push_back(FsPathToUtf8(cfg_dir / (is_ppc ? ".sheepshaver_nvram" : ".basilisk_ii_xpram")));
+					cfg.rw_paths.push_back(FsPathToUtf8(cfg_dir / paths.xpram_file));
 				}
 #endif
 			}
@@ -393,12 +395,12 @@ VmSandboxConfig BuildSelfSandboxConfig(const std::string &orig_cwd,
 		}
 		std::string home = PlatformGetHomeDir();
 		if (!home.empty()) {
-			cfg.rw_paths.push_back(home + (is_ppc ? "/.sheepshaver_prefs" : "/.basilisk_ii_prefs"));
-			cfg.rw_paths.push_back(home + (is_ppc ? "/.sheepshaver_nvram" : "/.basilisk_ii_xpram"));
+			cfg.rw_paths.push_back(home + '/' + paths.prefs_file);
+			cfg.rw_paths.push_back(home + '/' + paths.xpram_file);
 #ifdef __linux__
 			const char *xdg = std::getenv("XDG_CONFIG_HOME");
 			std::string xdg_base = (xdg && *xdg) ? std::string(xdg) : (home + "/.config");
-			cfg.rw_paths.push_back(AppendDirHint(xdg_base + (is_ppc ? "/SheepShaver" : "/BasiliskII")));
+			cfg.rw_paths.push_back(AppendDirHint(xdg_base + '/' + paths.xdg_subdir));
 #endif
 		}
 	}

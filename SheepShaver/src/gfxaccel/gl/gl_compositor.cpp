@@ -24,7 +24,10 @@
 #define COMPOSITOR_LOG(...) GFX_DEBUG_EMIT("[compositor] ", __VA_ARGS__)
 #define COMPOSITOR_ERR(...) gfx_log_emit("[compositor ERROR] ", __VA_ARGS__)
 
+SS_NS_BEGIN
 extern SDL_Window *sdl_window;
+SS_NS_END
+SS_NS_USING
 static SDL_GLContext s_gl_ctx = NULL;
 static SDL_Window *s_gl_device_window = NULL;
 // Opaque sentinel so code that null-checks GfxSharedDevice() still works.

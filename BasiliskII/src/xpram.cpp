@@ -28,6 +28,7 @@
 #include "sysdeps.h"
 #include "xpram.h"
 
+SS_NS_BEGIN
 
 // Extended parameter RAM
 uint8 XPRAM[XPRAM_SIZE];
@@ -56,3 +57,5 @@ void XPRAMExit(void)
 	// Save XPRAM to settings file
 	SaveXPRAM();
 }
+
+SS_NS_END

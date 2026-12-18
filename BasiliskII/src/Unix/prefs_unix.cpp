@@ -24,11 +24,12 @@
 #include <string>
 using std::string;
 
+#include "emu_mode.h"
 #include "prefs.h"
 
 // Platform-specific preferences items
 prefs_desc platform_prefs_items[] = {
-#ifdef SHEEPSHAVER
+#if defined(SHEEPSHAVER) && !defined(CHAMELEON_UNIFIED)
 	{"ether", TYPE_STRING, false,          "device name of Mac ethernet adapter"},
 	{"etherconfig", TYPE_STRING, false,    "path of network config script"},
 	{"keycodes", TYPE_BOOLEAN, false,      "use keycodes rather than keysyms to decode keyboard"},
@@ -53,19 +54,7 @@ prefs_desc platform_prefs_items[] = {
 
 
 // Standard file names and paths
-#ifdef SHEEPSHAVER
-static const char PREFS_FILE_NAME[] = "/.sheepshaver_prefs";
 static const char XDG_PREFS_FILE_NAME[] = "/prefs";
-static const char XPRAM_FILE_NAME[] = "/.sheepshaver_nvram";
-static const char XDG_XPRAM_FILE_NAME[] = "/nvram";
-static const char XDG_CONFIG_SUBDIR[] = "/SheepShaver";
-#else
-static const char PREFS_FILE_NAME[] = "/.basilisk_ii_prefs";
-static const char XDG_PREFS_FILE_NAME[] = "/prefs";
-static const char XPRAM_FILE_NAME[] = "/.basilisk_ii_xpram";
-static const char XDG_XPRAM_FILE_NAME[] = "/xpram";
-static const char XDG_CONFIG_SUBDIR[] = "/BasiliskII";
-#endif
 
 // Prefs file name and path
 string UserPrefsPath;
@@ -76,11 +65,12 @@ string xpram_name;
 
 static string get_xdg_config_dir(void)
 {
+	const char *subdir = GetEmuConfigPaths().xdg_subdir;
 	char *env;
 	if (env = getenv("XDG_CONFIG_HOME"))
-		return string(env) + XDG_CONFIG_SUBDIR;
+		return string(env) + '/' + subdir;
 	if (env = getenv("HOME"))
-		return string(env) + "/.config" + XDG_CONFIG_SUBDIR;
+		return string(env) + "/.config/" + subdir;
 	return "";
 }
 
@@ -152,12 +142,13 @@ void LoadPrefs(const char* vmdir)
 {
 	home_dir = get_home_dir();
 	xdg_config_dir = get_xdg_config_dir();
+	const EmuConfigPaths &paths = GetEmuConfigPaths();
 
 	// vmdir was specified on the command line
 	if (vmdir)
 	{
 		prefs_name = string(vmdir) + XDG_PREFS_FILE_NAME;
-		xpram_name = string(vmdir) + XDG_XPRAM_FILE_NAME;
+		xpram_name = string(vmdir) + '/' + paths.xdg_xpram_file;
 		if (load_prefs_file(prefs_name, true))
 			return;
 	}
@@ -166,7 +157,7 @@ void LoadPrefs(const char* vmdir)
 	if (!UserPrefsPath.empty())
 	{
 		prefs_name = UserPrefsPath;
-		xpram_name = get_dir(&prefs_name) + XPRAM_FILE_NAME;
+		xpram_name = get_dir(&prefs_name) + '/' + paths.xpram_file;
 		if (load_prefs_file(prefs_name, true))
 			return;
 	}
@@ -174,8 +165,8 @@ void LoadPrefs(const char* vmdir)
 	// Load .basilisk_ii_prefs from $HOME if it exists
 	if (!home_dir.empty())
 	{
-		prefs_name = home_dir + PREFS_FILE_NAME;
-		xpram_name = home_dir + XPRAM_FILE_NAME;
+		prefs_name = home_dir + '/' + paths.prefs_file;
+		xpram_name = home_dir + '/' + paths.xpram_file;
 		if (load_prefs_file(prefs_name, false))
 			return;
 	}
@@ -184,7 +175,7 @@ void LoadPrefs(const char* vmdir)
 	if (!xdg_config_dir.empty())
 	{
 		prefs_name = xdg_config_dir + XDG_PREFS_FILE_NAME;
-		xpram_name = xdg_config_dir + XDG_XPRAM_FILE_NAME;
+		xpram_name = xdg_config_dir + '/' + paths.xdg_xpram_file;
 		if (load_prefs_file(prefs_name, false))
 			return;
 	}
@@ -260,11 +251,6 @@ void SavePrefs(void)
 
 
 // Prefs file name and path
-#ifdef SHEEPSHAVER
-static const char PREFS_FILE_NAME[] = ".sheepshaver_prefs";
-#else
-static const char PREFS_FILE_NAME[] = ".basilisk_ii_prefs";
-#endif
 string UserPrefsPath;
 static string prefs_path;
 
@@ -292,7 +278,7 @@ void LoadPrefs(const char *vmdir)
 		char *home = getenv("HOME");
 		if (home)
 			prefs_path = string(home) + '/';
-		prefs_path += PREFS_FILE_NAME;
+		prefs_path += GetEmuConfigPaths().prefs_file;
 	} else
 		prefs_path = UserPrefsPath;
 

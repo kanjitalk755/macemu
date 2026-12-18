@@ -35,6 +35,8 @@
 #include "ether.h"
 #include "macos_util.h"
 
+SS_NS_USING
+
 // Generate PowerPC thunks for GetResource() replacements?
 #define POWERPC_GET_RESOURCE_THUNKS 1
 

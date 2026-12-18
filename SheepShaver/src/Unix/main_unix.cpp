@@ -100,9 +100,6 @@
 #include "prefs.h"
 #include "prefs_editor.h"
 #include "vm_bundle.h"
-#ifdef ENABLE_IMGUI
-#include "launcher_app.h"
-#endif
 #include "vm_sandbox.h"
 #include "cpu_emulation.h"
 #include "emul_op.h"
@@ -181,6 +178,13 @@ const uint32 ROM_ALIGNMENT = 0x100000;		// ROM must be aligned to a 1MB boundary
 const uint32 SIG_STACK_SIZE = 0x10000;		// Size of signal stack
 
 
+#if defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK)
+uint8 gZeroPage[0x3000], gKernelData[0x2000];
+#endif
+
+extern std::string UserPrefsPath; // from prefs_unix.cpp
+SS_NS_BEGIN
+
 // Global variables (exported)
 #if !EMULATED_PPC
 void *TOC = NULL;		// Pointer to Thread Local Storage (r2)
@@ -198,10 +202,6 @@ int64 TimebaseSpeed;	// Timebase clock speed (Hz)
 uint8 *RAMBaseHost;		// Base address of Mac RAM (host address space)
 uint8 *ROMBaseHost;		// Base address of Mac ROM (host address space)
 uint32 ROMEnd;
-
-#if defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK)
-uint8 gZeroPage[0x3000], gKernelData[0x2000];
-#endif
 
 // Global variables
 #ifndef USE_SDL_VIDEO
@@ -249,11 +249,13 @@ static sigregs sigsegv_regs;				// Register dump when crashed
 static const char *crash_reason = NULL;		// Reason of the crash (SIGSEGV, SIGBUS, SIGILL)
 #endif
 
+SS_NS_END
 uint32  SheepMem::page_size;				// Size of a native page
 uintptr SheepMem::zero_page = 0;			// Address of ro page filled in with zeros
 uintptr SheepMem::base = 0x60000000;		// Address of SheepShaver data
 uintptr SheepMem::proc;						// Bottom address of SheepShave procedures
 uintptr SheepMem::data;						// Top of SheepShaver data (stack like storage)
+SS_NS_BEGIN
 
 
 // Prototypes
@@ -266,10 +268,12 @@ static void *emul_func(void *arg);
 static void *nvram_func(void *arg);
 static void *tick_func(void *arg);
 #if EMULATED_PPC
+SS_NS_END
 extern void emul_ppc(uint32 start);
 extern void init_emul_ppc(void);
 extern void exit_emul_ppc(void);
 sigsegv_return_t sigsegv_handler(sigsegv_info_t *sip);
+SS_NS_BEGIN
 #else
 extern "C" void sigusr2_handler_init(int sig, siginfo_t *sip, void *scp);
 extern "C" void sigusr2_handler(int sig, siginfo_t *sip, void *scp);
@@ -381,9 +385,6 @@ static void usage(const char *prg_name)
 	printf("Usage: %s [OPTION...]\n", prg_name);
 	printf("\nUnix options:\n");
 	printf("  --display STRING\n    X display to use\n");
-#ifdef ENABLE_IMGUI
-	printf("  --launcher\n    open the unified VM launcher\n");
-#endif
 	PrefsPrintUsage();
 	printf("\nBuild Date: %s\n", __DATE__);
 	exit(0);
@@ -753,15 +754,12 @@ static bool init_sdl()
 }
 #endif
 
-extern std::string UserPrefsPath; // from prefs_unix.cpp
-
+#ifdef CHAMELEON_UNIFIED
+int RunEmulator(int argc, char **argv)
+#else
 int main(int argc, char **argv)
-{
-#ifdef ENABLE_IMGUI
-	if (HasLauncherFlag(argc, argv)) {
-		return RunMacEmuLauncher(argc, argv);
-	}
 #endif
+{
 	PlatformLaunchContext launch_ctx = PlatformCaptureLaunchContext(argc, argv);
 	bool prefs_editor_ran = false;
 	char str[256];
@@ -2117,6 +2115,8 @@ rti:;
  *  Helpers to share 32-bit addressable data with MacOS
  */
 
+SS_NS_END
+SS_NS_USING
 bool SheepMem::Init(void)
 {
 	// Size of a native page
@@ -2168,6 +2168,7 @@ void SheepMem::Exit(void)
  *  Display error alert
  */
 
+#ifndef CHAMELEON_UNIFIED
 void ErrorAlert(const char *text)
 {
 	printf(GetString(STR_SHELL_ERROR_PREFIX), text);
@@ -2204,3 +2205,4 @@ bool ChoiceAlert(const char *text, const char *pos, const char *neg)
 	printf(GetString(STR_SHELL_WARNING_PREFIX), text);
 	return false;	//!!
 }
+#endif // !CHAMELEON_UNIFIED

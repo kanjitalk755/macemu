@@ -21,6 +21,10 @@
 #ifndef XPRAM_H
 #define XPRAM_H
 
+#include "emu_mode.h"
+
+SS_NS_BEGIN
+
 #if POWERPC_ROM
 const int XPRAM_SIZE = 8192;
 #else
@@ -37,5 +41,7 @@ extern void SetXPRAMVmDir(const char *vmdir);
 extern void LoadXPRAM(const char *vmdir);
 extern void SaveXPRAM(void);
 extern void ZapPRAM(void);
+
+SS_NS_END
 
 #endif

@@ -19,6 +19,7 @@
 #include <unistd.h>
 #include <unordered_set>
 
+#include "emu_mode.h"
 #include "prefs.h"
 #include "vm_process.h"
 #include "vm_sandbox_internal.h"
@@ -164,24 +165,23 @@ static void EnsureFirstRunWritablePaths(const std::string &orig_cwd, const char 
 		}
 	};
 
-	const char *xpram_name = is_ppc ? ".sheepshaver_nvram" : ".basilisk_ii_xpram";
-	const char *prefs_name = is_ppc ? ".sheepshaver_prefs" : ".basilisk_ii_prefs";
+	const EmuConfigPaths &paths = GetEmuConfigPaths(is_ppc);
 	if (const char *custom_xpram = PrefsFindString("xpram"); custom_xpram && *custom_xpram) {
 		touch_if_parent_exists(resolve_path(custom_xpram));
 	}
 	if (config_path && *config_path) {
 		fs::path cfg_dir = resolve_path(config_path).parent_path();
 		if (!cfg_dir.empty()) {
-			touch_if_parent_exists(cfg_dir / xpram_name);
+			touch_if_parent_exists(cfg_dir / paths.xpram_file);
 		}
 	}
 	std::string home = PlatformGetHomeDir();
 	if (!home.empty()) {
 		const char *xdg = std::getenv("XDG_CONFIG_HOME");
 		std::string xdg_base = (xdg && *xdg) ? std::string(xdg) : (home + "/.config");
-		fs::create_directories(Utf8ToFsPath(xdg_base + (is_ppc ? "/SheepShaver" : "/BasiliskII")), ec);
-		if ((!config_path || !*config_path) && fs::exists(Utf8ToFsPath(home) / prefs_name, ec)) {
-			touch_if_parent_exists(Utf8ToFsPath(home) / xpram_name);
+		fs::create_directories(Utf8ToFsPath(xdg_base + '/' + paths.xdg_subdir), ec);
+		if ((!config_path || !*config_path) && fs::exists(Utf8ToFsPath(home) / paths.prefs_file, ec)) {
+			touch_if_parent_exists(Utf8ToFsPath(home) / paths.xpram_file);
 		}
 	}
 }

@@ -79,9 +79,6 @@ using std::string;
 #include "prefs.h"
 #include "prefs_editor.h"
 #include "vm_bundle.h"
-#ifdef ENABLE_IMGUI
-#include "launcher_app.h"
-#endif
 #include "vm_sandbox.h"
 #include "macos_util.h"
 #include "user_strings.h"
@@ -313,9 +310,6 @@ static void usage(const char *prg_name)
 		"  --loadbreak FILE\n    load breakpoint from FILE\n"
 		"  --rominfo\n    dump ROM information\n"
 		"  --switch SWITCH_PATH\n    vde_switch address\n"
-#ifdef ENABLE_IMGUI
-		"  --launcher\n    open the unified VM launcher\n"
-#endif
 		, prg_name
 	);
 	LoadPrefs(NULL); // read the prefs file so PrefsPrintUsage() will print the correct default values
@@ -329,13 +323,13 @@ extern string UserPrefsPath; // from prefs_unix.cpp
 extern void set_current_directory();
 #endif
 
+#ifdef CHAMELEON_UNIFIED
+namespace b2 {
+int RunEmulator(int argc, char **argv)
+#else
 int main(int argc, char **argv)
-{
-#ifdef ENABLE_IMGUI
-	if (HasLauncherFlag(argc, argv)) {
-		return RunMacEmuLauncher(argc, argv);
-	}
 #endif
+{
 	PlatformLaunchContext launch_ctx = PlatformCaptureLaunchContext(argc, argv);
 	bool prefs_editor_ran = false;
 	const char *vmdir = NULL;
@@ -784,6 +778,9 @@ int main(int argc, char **argv)
 	QuitEmulator();
 	return 0;
 }
+#ifdef CHAMELEON_UNIFIED
+} // namespace b2
+#endif
 
 
 /*
@@ -1334,6 +1331,7 @@ ill:		printf("SIGILL num %d, code %d\n", sig, code);
  *  Display error alert
  */
 
+#ifndef CHAMELEON_UNIFIED
 void ErrorAlert(const char *text)
 {
 	printf(GetString(STR_SHELL_ERROR_PREFIX), text);
@@ -1370,3 +1368,4 @@ bool ChoiceAlert(const char *text, const char *pos, const char *neg)
 	printf(GetString(STR_SHELL_WARNING_PREFIX), text);
 	return false;	//!!
 }
+#endif // !CHAMELEON_UNIFIED

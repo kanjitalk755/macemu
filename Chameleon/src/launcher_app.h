@@ -1,23 +1,5 @@
-/*
- *  launcher_app.h - Unified Cross-Platform VM Launcher for Basilisk II & SheepShaver
- *
- *  Manages .b2vm / .sheepvm bundles, auto-detects 68k vs PPC, embeds the shared
- *  ImGuiPrefsPanel, and spawns configured Basilisk II or SheepShaver runners.
- *
- *  This program is free software; you can redistribute it and/or modify
- *  it under the terms of the GNU General Public License as published by
- *  the Free Software Foundation; either version 2 of the License, or
- *  (at your option) any later version.
- *
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *  GNU General Public License for more details.
- *
- *  You should have received a copy of the GNU General Public License
- *  along with this program; if not, write to the Free Software
- *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
- */
+// launcher_app.h - Unified Cross-Platform VM Launcher for Chameleon
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef LAUNCHER_APP_H
 #define LAUNCHER_APP_H
@@ -28,22 +10,14 @@
 #include "vm_bundle.h"
 #include "vm_process.h"
 
-#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
-
-struct RunnerConfig {
-	std::string name;
-	VmArch arch = VmArch::PPC;
-	std::string path;
-};
 
 struct VmEntry {
 	std::string bundle_path;
 	std::string display_name;
 	VmArch arch = VmArch::Unknown;
-	std::string runner_name; // Empty = use default runner for vm.arch
 	std::shared_ptr<PrefsDocument> prefs = std::make_shared<PrefsDocument>();
 	bool loaded = false;
 	bool missing = false;
@@ -61,27 +35,9 @@ public:
 	int Run(int argc, char **argv);
 
 private:
-	struct EditRunnerItem {
-		uint64_t id = 0;
-		RunnerConfig cfg;
-		std::string orig_name;
-		VmArch orig_arch = VmArch::PPC;
-		bool path_valid = false;
-		std::string path_err;
-	};
-
 	void LoadConfig();
 	void SaveConfig() const;
 	std::string GetConfigPath() const;
-	void AutoDetectRunners();
-	void EnsureDefaultRunners();
-
-	const RunnerConfig *FindRunner(const std::string &name, VmArch arch) const;
-	const RunnerConfig *ResolveDefaultRunner(VmArch arch) const;
-	const RunnerConfig *ResolveVmRunner(const VmEntry &vm) const;
-	std::string &DefaultRunnerNameRef(VmArch arch);
-	const std::string &DefaultRunnerName(VmArch arch) const;
-	bool AddRunnerIfPathMissing(const std::string &name, VmArch arch, const std::string &path);
 
 	void AddVmBundle(const std::string &path, bool select_after = true);
 	void ImportVmBundle(const std::string &path);
@@ -97,7 +53,6 @@ private:
 	void DrawVmLibraryPane();
 	void DrawVmWorkspacePane();
 	void DrawNewVmModal();
-	void DrawRunnersModal();
 	void DrawRenameModal();
 	void DrawRemoveConfirmModal();
 	void DrawQuitConfirmModal();
@@ -115,9 +70,6 @@ private:
 	int selected_idx_ = -1;
 
 	std::string self_exe_path_;
-	std::vector<RunnerConfig> runners_;
-	std::string default_runner_68k_;
-	std::string default_runner_ppc_;
 	std::string search_filter_;
 
 	// Status toast
@@ -135,16 +87,6 @@ private:
 	bool new_vm_create_disk_ = true;
 	int new_vm_disk_mb_ = 512;
 	std::string new_vm_error_;
-
-	// Runners modal state
-	bool open_runners_modal_ = false;
-	uint64_t next_edit_runner_id_ = 1;
-	uint64_t runners_modal_gen_ = 0;
-	std::vector<EditRunnerItem> edit_runners_;
-	uint64_t edit_default_68k_id_ = 0;
-	uint64_t edit_default_ppc_id_ = 0;
-	int edit_selected_runner_ = -1;
-	std::string runners_error_;
 
 	// Rename modal state
 	bool open_rename_modal_ = false;
@@ -164,9 +106,6 @@ private:
 	bool open_log_modal_ = false;
 	int log_vm_idx_ = -1;
 };
-
-// Returns true when argv includes --launcher (and not --help).
-bool HasLauncherFlag(int argc, char **argv);
 
 // Runs the unified VM launcher UI and returns the process exit code.
 int RunMacEmuLauncher(int argc, char **argv);

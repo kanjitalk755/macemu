@@ -5,7 +5,7 @@
 #ifndef VIDEO_SDL2_GFXACCEL_H
 #define VIDEO_SDL2_GFXACCEL_H
 
-#ifdef ENABLE_GFXACCEL
+#if defined(ENABLE_GFXACCEL) && defined(SHEEPSHAVER)
 
 #include <algorithm>
 #include "gfx_compositor.h"

@@ -21,9 +21,13 @@
 #ifndef VIDEO_H
 #define VIDEO_H
 
+#include "emu_mode.h"
+
+SS_NS_BEGIN
 extern bool VideoSnapshot(int xsize, int ysize, uint8 *p);
 
 extern int16 VideoDoDriverIO(uint32 spaceID, uint32 commandID, uint32 commandContents, uint32 commandCode, uint32 commandKind);
+SS_NS_END
 
 // System specific and internal functions/data
 struct VideoInfo {
@@ -34,7 +38,9 @@ struct VideoInfo {
 	uint32 viAppleID;		// Screen DisplayID
 };
 
+SS_NS_BEGIN
 extern struct VideoInfo VModes[];	// List of available video modes
+SS_NS_END
 
 enum {	// viAppleMode
 	APPLE_1_BIT = 0x80,
@@ -108,6 +114,7 @@ enum {	// Display type
 	DIS_CHROMAKEY
 };
 
+SS_NS_BEGIN
 extern bool video_activated;		// Flag: video display activated, mouse and keyboard data valid
 extern uint32 screen_base;			// Frame buffer base address
 extern int cur_mode;					// Number of current video mode (index in VModes array)
@@ -178,5 +185,7 @@ extern bool NQD_unknown_hook(uint32);
 extern void NQD_bitblt(uint32);
 extern void NQD_invrect(uint32);
 extern void NQD_fillrect(uint32);
+
+SS_NS_END
 
 #endif

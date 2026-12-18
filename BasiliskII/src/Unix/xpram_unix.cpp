@@ -23,23 +23,22 @@
 #include <string>
 using std::string;
 
+#include "emu_mode.h"
 #include "xpram.h"
 
-
 #ifdef __linux__
-
-
 // XPRAM file name, defined and set by LoadPrefs() in prefs_unix.cpp
 extern string xpram_name;
+#endif
+
+SS_NS_BEGIN
+
+#ifdef __linux__
 
 void SetXPRAMVmDir(const char *vmdir)
 {
 	if (vmdir && *vmdir) {
-#if POWERPC_ROM
-		xpram_name = string(vmdir) + "/nvram";
-#else
-		xpram_name = string(vmdir) + "/xpram";
-#endif
+		xpram_name = string(vmdir) + '/' + GetEmuConfigPaths().xdg_xpram_file;
 	} else {
 		xpram_name.clear();
 	}
@@ -95,32 +94,24 @@ void ZapPRAM(void)
 #else	// __linux__
 
 
-// XPRAM file name and path
-#if POWERPC_ROM
-const char XPRAM_FILE_NAME[] = ".sheepshaver_nvram";
-#else
-const char XPRAM_FILE_NAME[] = ".basilisk_ii_xpram";
-#endif
+// XPRAM file path
 static char xpram_path[1024];
 
 static void build_default_xpram_path(void)
 {
+	const char *xpram_file = GetEmuConfigPaths().xpram_file;
 	const char *home = getenv("HOME");
-	if (home != NULL && strlen(home) < sizeof(xpram_path) - sizeof(XPRAM_FILE_NAME) - 1) {
-		snprintf(xpram_path, sizeof(xpram_path), "%s/%s", home, XPRAM_FILE_NAME);
+	if (home != NULL && strlen(home) + 1 + strlen(xpram_file) < sizeof(xpram_path)) {
+		snprintf(xpram_path, sizeof(xpram_path), "%s/%s", home, xpram_file);
 	} else {
-		snprintf(xpram_path, sizeof(xpram_path), "%s", XPRAM_FILE_NAME);
+		snprintf(xpram_path, sizeof(xpram_path), "%s", xpram_file);
 	}
 }
 
 void SetXPRAMVmDir(const char *vmdir)
 {
 	if (vmdir && *vmdir) {
-#if POWERPC_ROM
-		snprintf(xpram_path, sizeof(xpram_path), "%s/nvram", vmdir);
-#else
-		snprintf(xpram_path, sizeof(xpram_path), "%s/xpram", vmdir);
-#endif
+		snprintf(xpram_path, sizeof(xpram_path), "%s/%s", vmdir, GetEmuConfigPaths().xdg_xpram_file);
 	} else {
 		xpram_path[0] = 0;
 	}
@@ -179,4 +170,6 @@ void ZapPRAM(void)
 
 
 #endif	// __linux__
+
+SS_NS_END
 

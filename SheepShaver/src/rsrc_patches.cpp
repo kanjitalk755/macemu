@@ -38,6 +38,8 @@
 #define DEBUG 0
 #include "debug.h"
 
+SS_NS_USING
+
 
 // Sound input driver
 static const uint8 sound_input_driver[] = {	// .AppleSoundInput driver header

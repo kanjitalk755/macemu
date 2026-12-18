@@ -21,6 +21,8 @@
 #ifndef CPU_EMULATION_H
 #define CPU_EMULATION_H
 
+#include "emu_mode.h"
+
 
 /*
  *  Memory system
@@ -50,12 +52,14 @@ struct KernelData {
 };
 
 // RAM and ROM pointers (allocated and set by main_*.cpp)
+SS_NS_BEGIN
 extern uint32 RAMBase;			// Base address of Mac RAM
 extern uint32 RAMSize;			// Size address of Mac RAM
 extern uint8 *RAMBaseHost;		// Base address of Mac RAM (host address space)
 
 extern uint32 ROMBase;			// Base address of Mac ROM
 extern uint8 *ROMBaseHost;		// Base address of Mac ROM (host address space)
+SS_NS_END
 
 // Mac memory access functions
 #if EMULATED_PPC
@@ -113,11 +117,13 @@ static inline void *Mac2Mac_memcpy(uint32 dest, uint32 src, size_t n) {return me
 #endif
 
 struct M68kRegisters;
+SS_NS_BEGIN
 extern void Execute68k(uint32, M68kRegisters *r);			// Execute 68k subroutine from EMUL_OP routine, must be ended with RTS
 extern void Execute68kTrap(uint16 trap, M68kRegisters *r);	// Execute 68k A-Trap from EMUL_OP routine
 #if EMULATED_PPC
 extern void FlushCodeCache(uintptr start, uintptr end);		// Invalidate emulator caches
 #endif
+SS_NS_END
 extern void ExecuteNative(int selector);					// Execute native code from EMUL_OP routine (real mode switch)
 
 #endif

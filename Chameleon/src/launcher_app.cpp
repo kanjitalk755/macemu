@@ -1,20 +1,5 @@
-/*
- *  launcher_app.cpp - Unified Cross-Platform VM Launcher for Basilisk II & SheepShaver
- *
- *  This program is free software; you can redistribute it and/or modify
- *  it under the terms of the GNU General Public License as published by
- *  the Free Software Foundation; either version 2 of the License, or
- *  (at your option) any later version.
- *
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *  GNU General Public License for more details.
- *
- *  You should have received a copy of the GNU General Public License
- *  along with this program; if not, write to the Free Software
- *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
- */
+// launcher_app.cpp - Unified Cross-Platform VM Launcher for Chameleon
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "launcher_app.h"
 
@@ -41,7 +26,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <unordered_set>
 
 namespace fs = std::filesystem;
 
@@ -114,59 +98,7 @@ static std::string TrimPathInput(std::string s)
 	if (s.size() >= 2 && ((s.front() == '"' && s.back() == '"') || (s.front() == '\'' && s.back() == '\''))) {
 		s = TrimWhitespace(s.substr(1, s.size() - 2));
 	}
-#ifdef __APPLE__
-	while (s.size() > 1 && (s.back() == '/' || s.back() == '\\')) {
-		s.pop_back();
-	}
-	std::error_code ec;
-	fs::path p = Utf8ToPath(s);
-	if (!s.empty() && fs::is_directory(p, ec) && ToLowerStr(PathToUtf8(p.extension())) == ".app") {
-		fs::path inner = p / "Contents" / "MacOS" / p.stem();
-		if (fs::is_regular_file(inner, ec)) {
-			s = PathToUtf8(inner);
-		}
-	}
-#endif
 	return s;
-}
-
-static bool ValidateBinaryPath(const std::string &raw_path, std::string *error_out = nullptr)
-{
-	std::string path = TrimPathInput(raw_path);
-	if (path.empty()) {
-		return true;
-	}
-
-	std::error_code ec;
-	fs::path p = Utf8ToPath(path);
-	if (!fs::exists(p, ec)) {
-		if (error_out) {
-			*error_out = "File not found: " + path;
-		}
-		return false;
-	}
-	if (fs::is_directory(p, ec)) {
-		if (error_out) {
-			*error_out = "Path is a directory, not an executable: " + path;
-		}
-		return false;
-	}
-	if (!fs::is_regular_file(p, ec)) {
-		if (error_out) {
-			*error_out = "Path is not a regular executable file: " + path;
-		}
-		return false;
-	}
-#ifndef _WIN32
-	auto perms = fs::status(p, ec).permissions();
-	if (!ec && (perms & (fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec)) == fs::perms::none) {
-		if (error_out) {
-			*error_out = "File does not have execute permission: " + path;
-		}
-		return false;
-	}
-#endif
-	return true;
 }
 
 static std::string BundleDisplayName(const std::string &bundle_path)
@@ -186,89 +118,12 @@ static std::string BundleDisplayName(const std::string &bundle_path)
 	return name.empty() ? p : name;
 }
 
-static VmArch GetCurrentAppArch()
-{
-#ifdef SHEEPSHAVER
-	return VmArch::PPC;
-#else
-	return VmArch::M68k;
-#endif
-}
-
 static std::string SanitizeConfigField(std::string s)
 {
 	s.erase(std::remove_if(s.begin(), s.end(),
 	                       [](char c) { return c == '\n' || c == '\r' || c == '\t'; }),
 	        s.end());
 	return s;
-}
-
-static bool PathsReferToSameFile(const std::string &a, const std::string &b)
-{
-	if (a.empty() || b.empty()) {
-		return false;
-	}
-	if (a == b) {
-		return true;
-	}
-	std::error_code ec;
-	if (fs::equivalent(Utf8ToPath(a), Utf8ToPath(b), ec) && !ec) {
-		return true;
-	}
-	return false;
-}
-
-static std::string DetectEmulatorBinary(const char *name)
-{
-	std::string base_dir = PlatformGetBasePath();
-#ifdef _WIN32
-	std::string exe = std::string(name) + ".exe";
-#else
-	std::string exe(name);
-#endif
-	std::vector<fs::path> cands;
-	if (!base_dir.empty()) {
-		fs::path base_p = Utf8ToPath(base_dir);
-		cands.push_back(base_p / exe);
-		cands.push_back(base_p / ".." / exe);
-#ifdef __APPLE__
-		// Inside a macOS .app bundle, SDL_GetBasePath() returns Contents/Resources/
-		cands.push_back(base_p / ".." / "MacOS" / exe);
-#endif
-		cands.push_back(base_p / (std::string(name) + ".app") / "Contents" / "MacOS" / name);
-	}
-#ifdef __APPLE__
-	cands.push_back(fs::path("/Applications") / (std::string(name) + ".app") / "Contents" / "MacOS" / name);
-#endif
-	cands.push_back(fs::path("/usr/local/bin") / name);
-	cands.push_back(fs::path("/usr/bin") / name);
-
-	std::error_code ec;
-	for (const auto &p : cands) {
-		if (fs::is_regular_file(p, ec)) {
-			fs::path canon = fs::weakly_canonical(p, ec);
-			return (!ec && !canon.empty()) ? PathToUtf8(canon) : PathToUtf8(p);
-		}
-	}
-	return {};
-}
-
-template <typename NameAtFn>
-static std::string MakeUniqueRunnerName(const std::string &base, size_t count, NameAtFn &&name_at)
-{
-	auto taken = [&](const std::string &cand) {
-		for (size_t i = 0; i < count; ++i) {
-			if (name_at(i) == cand) {
-				return true;
-			}
-		}
-		return false;
-	};
-	std::string unique_name = base;
-	for (int n = 2; taken(unique_name) && n < 100; ++n) {
-		unique_name = base + " (" + std::to_string(n) + ")";
-	}
-	return unique_name;
 }
 
 static bool BeginCenteredModal(const char *title, bool &open_flag, float width)
@@ -349,115 +204,6 @@ std::string LauncherApp::GetConfigPath() const
 	return "macemu_launcher.cfg";
 }
 
-std::string &LauncherApp::DefaultRunnerNameRef(VmArch arch)
-{
-	return (arch == VmArch::M68k) ? default_runner_68k_ : default_runner_ppc_;
-}
-
-const std::string &LauncherApp::DefaultRunnerName(VmArch arch) const
-{
-	return (arch == VmArch::M68k) ? default_runner_68k_ : default_runner_ppc_;
-}
-
-const RunnerConfig *LauncherApp::FindRunner(const std::string &name, VmArch arch) const
-{
-	if (name.empty()) {
-		return nullptr;
-	}
-	for (const auto &r : runners_) {
-		if (r.arch == arch && r.name == name) {
-			return &r;
-		}
-	}
-	return nullptr;
-}
-
-const RunnerConfig *LauncherApp::ResolveDefaultRunner(VmArch arch) const
-{
-	const std::string &def_name = DefaultRunnerName(arch);
-	if (const RunnerConfig *r = FindRunner(def_name, arch)) {
-		return r;
-	}
-	for (const auto &r : runners_) {
-		if (r.arch == arch) {
-			return &r;
-		}
-	}
-	return nullptr;
-}
-
-const RunnerConfig *LauncherApp::ResolveVmRunner(const VmEntry &vm) const
-{
-	if (!vm.runner_name.empty()) {
-		if (const RunnerConfig *r = FindRunner(vm.runner_name, vm.arch)) {
-			return r;
-		}
-	}
-	return ResolveDefaultRunner(vm.arch);
-}
-
-void LauncherApp::EnsureDefaultRunners()
-{
-	for (VmArch arch : {VmArch::M68k, VmArch::PPC}) {
-		std::string &def_name = DefaultRunnerNameRef(arch);
-		if (!FindRunner(def_name, arch)) {
-			def_name.clear();
-			for (const auto &r : runners_) {
-				if (r.arch == arch) {
-					def_name = r.name;
-					break;
-				}
-			}
-		}
-	}
-}
-
-bool LauncherApp::AddRunnerIfPathMissing(const std::string &base_name, VmArch arch, const std::string &raw_path)
-{
-	std::string path = TrimPathInput(raw_path);
-	if (path.empty()) {
-		return false;
-	}
-	for (const auto &existing : runners_) {
-		if (existing.arch == arch && PathsReferToSameFile(existing.path, path)) {
-			return false;
-		}
-	}
-
-	RunnerConfig rc;
-	rc.name = MakeUniqueRunnerName(base_name, runners_.size(),
-	                               [this](size_t i) -> const std::string & { return runners_[i].name; });
-	rc.arch = arch;
-	rc.path = path;
-	runners_.push_back(std::move(rc));
-	return true;
-}
-
-void LauncherApp::AutoDetectRunners()
-{
-	VmArch self_arch = GetCurrentAppArch();
-	if (!self_exe_path_.empty()) {
-		const char *self_label = (self_arch == VmArch::M68k)
-			? "Basilisk II (This App)"
-			: "SheepShaver (This App)";
-		AddRunnerIfPathMissing(self_label, self_arch, self_exe_path_);
-	}
-
-	if (!ResolveDefaultRunner(VmArch::M68k)) {
-		std::string detected_b2 = DetectEmulatorBinary("BasiliskII");
-		if (!detected_b2.empty()) {
-			AddRunnerIfPathMissing("Basilisk II", VmArch::M68k, detected_b2);
-		}
-	}
-	if (!ResolveDefaultRunner(VmArch::PPC)) {
-		std::string detected_ss = DetectEmulatorBinary("SheepShaver");
-		if (!detected_ss.empty()) {
-			AddRunnerIfPathMissing("SheepShaver", VmArch::PPC, detected_ss);
-		}
-	}
-	EnsureDefaultRunners();
-}
-
 void LauncherApp::LoadConfig()
 {
 	std::ifstream f(Utf8ToPath(GetConfigPath()));
@@ -465,7 +211,6 @@ void LauncherApp::LoadConfig()
 		return;
 	}
 
-	std::vector<std::pair<std::string, std::string>> pending_vm_runners;
 	std::string line;
 	while (std::getline(f, line)) {
 		while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
@@ -482,55 +227,10 @@ void LauncherApp::LoadConfig()
 		std::string key = line.substr(0, sp);
 		std::string val = line.substr(sp + 1);
 
-		if (key == "runner") {
-			size_t t1 = val.find('\t');
-			size_t t2 = (t1 != std::string::npos) ? val.find('\t', t1 + 1) : std::string::npos;
-			if (t1 != std::string::npos && t2 != std::string::npos) {
-				std::string arch_str = val.substr(0, t1);
-				std::string name = TrimWhitespace(val.substr(t1 + 1, t2 - t1 - 1));
-				std::string path = TrimPathInput(val.substr(t2 + 1));
-				if (!name.empty() && !path.empty()) {
-					VmArch arch = (ToLowerStr(arch_str) == "68k" || ToLowerStr(arch_str) == "m68k")
-						? VmArch::M68k : VmArch::PPC;
-					RunnerConfig rc;
-					rc.name = MakeUniqueRunnerName(name, runners_.size(),
-					                               [this](size_t i) -> const std::string & { return runners_[i].name; });
-					rc.arch = arch;
-					rc.path = path;
-					runners_.push_back(std::move(rc));
-				}
-			}
-		} else if (key == "default_runner_68k") {
-			default_runner_68k_ = TrimWhitespace(val);
-		} else if (key == "default_runner_ppc") {
-			default_runner_ppc_ = TrimWhitespace(val);
-		} else if (key == "basilisk_bin") {
-			// Legacy single-path config migration
-			AddRunnerIfPathMissing("Basilisk II", VmArch::M68k, val);
-		} else if (key == "sheepshaver_bin") {
-			// Legacy single-path config migration
-			AddRunnerIfPathMissing("SheepShaver", VmArch::PPC, val);
-		} else if (key == "theme") {
+		if (key == "theme") {
 			backend_.ApplyTheme(val == "light" ? ImGuiTheme::Light : ImGuiTheme::Dark);
 		} else if (key == "vm" && !val.empty()) {
 			AddVmBundle(val, false);
-		} else if (key == "vm_runner") {
-			size_t tab = val.find('\t');
-			if (tab != std::string::npos) {
-				pending_vm_runners.emplace_back(val.substr(0, tab), TrimWhitespace(val.substr(tab + 1)));
-			}
-		}
-	}
-
-	EnsureDefaultRunners();
-
-	for (const auto &entry : pending_vm_runners) {
-		std::string norm = CanonicalizeVmDir(entry.first.c_str());
-		for (auto &vm : vms_) {
-			if (vm.bundle_path == norm) {
-				vm.runner_name = entry.second;
-				break;
-			}
 		}
 	}
 }
@@ -553,23 +253,8 @@ void LauncherApp::SaveConfig() const
 		}
 
 		f << "theme " << (backend_.GetTheme() == ImGuiTheme::Light ? "light" : "dark") << "\n";
-		for (const auto &r : runners_) {
-			f << "runner " << (r.arch == VmArch::M68k ? "68k" : "ppc")
-			  << "\t" << SanitizeConfigField(r.name)
-			  << "\t" << SanitizeConfigField(r.path) << "\n";
-		}
-		if (!default_runner_68k_.empty()) {
-			f << "default_runner_68k " << SanitizeConfigField(default_runner_68k_) << "\n";
-		}
-		if (!default_runner_ppc_.empty()) {
-			f << "default_runner_ppc " << SanitizeConfigField(default_runner_ppc_) << "\n";
-		}
 		for (const auto &vm : vms_) {
 			f << "vm " << SanitizeConfigField(vm.bundle_path) << "\n";
-			if (!vm.runner_name.empty()) {
-				f << "vm_runner " << SanitizeConfigField(vm.bundle_path)
-				  << "\t" << SanitizeConfigField(vm.runner_name) << "\n";
-			}
 		}
 		f.flush();
 		if (!f) {
@@ -1132,27 +817,25 @@ void LauncherApp::LaunchVm(VmEntry &vm)
 		return;
 	}
 
-	const RunnerConfig *runner = ResolveVmRunner(vm);
 	std::string err;
-	if (!runner || runner->path.empty() || !ValidateBinaryPath(runner->path, &err)) {
-		SetStatus(!runner || runner->path.empty()
-		          ? (std::string("No runner configured for ") + VmArchDisplayName(vm.arch) + ". Click 'Runners...' to configure.")
-		          : (runner->name + ": " + err), true);
-		open_runners_modal_ = true;
+	std::error_code exe_ec;
+	if (self_exe_path_.empty() || !fs::is_regular_file(Utf8ToPath(self_exe_path_), exe_ec)) {
+		SetStatus("Cannot locate Chameleon executable.", true);
 		return;
 	}
-
 	vm.output_log.clear();
 	vm.last_exit_error = false;
 	vm.stop_requested = false;
-	vm.output_log = "# Runner: " + runner->name + "\n";
+	vm.output_log = std::string("# Core: Chameleon (") + (vm.arch == VmArch::PPC ? "PowerPC / SheepShaver" : "68k / Basilisk II") + ")\n";
 
 	VmSandboxConfig sandbox_cfg = BuildVmSandboxConfig(vm);
-	std::vector<std::string> launch_args = {runner->path, "--nogui", "true"};
+	std::vector<std::string> launch_args = {
+		self_exe_path_,
+		"--nogui",
+		"true"
+	};
 #ifdef __APPLE__
 	if (sandbox_cfg.enabled && PlatformIsSandboxSupported()) {
-		// Pass --title so older/external macOS runners also show "(Sandboxed)"
-		// (Linux/Windows decorate titles dynamically via MACEMU_SANDBOXED=1 once active)
 		std::string base_title = vm.prefs ? vm.prefs->GetString("title") : std::string();
 		if (base_title.empty()) {
 			base_title = (vm.arch == VmArch::PPC) ? "SheepShaver" : "Basilisk II";
@@ -1173,7 +856,7 @@ void LauncherApp::LaunchVm(VmEntry &vm)
 	}
 	AppendVmLog(vm.output_log, "# Sandbox: " + (sandbox_cfg.enabled ? sandbox_note : std::string("disabled")) + "\n");
 	AppendVmLog(vm.output_log, FormatCommandLineForLog(launch_args) + "\n");
-	SetStatus("Launched " + vm.display_name + " with " + runner->name + ".");
+	SetStatus("Launched " + vm.display_name + ".");
 }
 
 void LauncherApp::StopVm(VmEntry &vm)
@@ -1289,7 +972,7 @@ void LauncherApp::SetStatus(const std::string &msg, bool is_error)
 int LauncherApp::Run(int argc, char **argv)
 {
 	ImGuiBackendConfig cfg;
-	cfg.title = "MacEmu Launcher - Basilisk II & SheepShaver";
+	cfg.title = "Chameleon - Basilisk II & SheepShaver";
 	cfg.width = 1120;
 	cfg.height = 700;
 	cfg.min_width = 860;
@@ -1306,7 +989,6 @@ int LauncherApp::Run(int argc, char **argv)
 
 	self_exe_path_ = PlatformGetExecutablePath((argc > 0 && argv) ? argv[0] : nullptr);
 	LoadConfig();
-	AutoDetectRunners();
 
 	for (int i = 1; i < argc; ++i) {
 		if (!argv[i] || std::strcmp(argv[i], "--launcher") == 0) {
@@ -1405,7 +1087,6 @@ void LauncherApp::DrawUi()
 	}
 
 	DrawNewVmModal();
-	DrawRunnersModal();
 	DrawRenameModal();
 	DrawRemoveConfirmModal();
 	DrawQuitConfirmModal();
@@ -1417,11 +1098,6 @@ void LauncherApp::DrawVmLibraryPane()
 	const float ui_s = UiScale();
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted("Virtual Machines");
-	const float runners_btn_w = ImGui::CalcTextSize("Runners...").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-	ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - runners_btn_w);
-	if (ImGui::SmallButton("Runners...")) {
-		open_runners_modal_ = true;
-	}
 
 	ImGui::Spacing();
 	ImGui::SetNextItemWidth(-1.0f);
@@ -1551,8 +1227,7 @@ void LauncherApp::DrawVmLibraryPane()
 			dl->AddCircleFilled(ImVec2(sub_x + 4.0f * ui_s, pill_min.y + pill_h * 0.5f), 3.5f * ui_s, run_col);
 			dl->AddText(ImVec2(sub_x + 12.0f * ui_s, pill_min.y + 1.0f * ui_s), run_col, "Running");
 		} else {
-			const RunnerConfig *resolved = ResolveVmRunner(vm);
-			const char *sub_label = resolved ? resolved->name.c_str() : (is_68k ? "Basilisk II" : "SheepShaver");
+			const char *sub_label = is_68k ? "Basilisk II" : "SheepShaver";
 			dl->AddText(ImVec2(sub_x, pill_min.y + 1.0f * ui_s), sub_col, sub_label);
 		}
 
@@ -1641,7 +1316,7 @@ void LauncherApp::DrawVmWorkspacePane()
 		ImGui::SetCursorPos(ImVec2(std::max(16.0f * ui_s, avail.x * 0.5f - 180.0f * ui_s),
 		                           std::max(16.0f * ui_s, avail.y * 0.5f - 40.0f * ui_s)));
 		ImGui::BeginGroup();
-		ImGui::TextUnformatted("Welcome to MacEmu Launcher");
+		ImGui::TextUnformatted("Welcome to Chameleon");
 		ImGui::Spacing();
 		ImGui::TextDisabled("Create a new 68k or PowerPC VM, or drag a .b2vm / .sheepvm bundle here.");
 		ImGui::Spacing();
@@ -1732,7 +1407,7 @@ void LauncherApp::DrawVmWorkspacePane()
 			}
 		}
 
-		// Row 2: Architecture + Runner selectors + Sandbox toggle
+		// Row 2: Architecture selector + Sandbox toggle
 		ImGui::BeginDisabled(read_only);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextDisabled("Architecture");
@@ -1742,80 +1417,10 @@ void LauncherApp::DrawVmWorkspacePane()
 		if (ImGui::Combo("##VmArch", &arch_idx, kArchLabels, IM_ARRAYSIZE(kArchLabels))) {
 			vm.arch = (arch_idx == 0) ? VmArch::M68k : VmArch::PPC;
 			vm.prefs->SetString("arch", VmArchToPrefString(vm.arch));
-			if (!vm.runner_name.empty() && !FindRunner(vm.runner_name, vm.arch)) {
-				vm.runner_name.clear();
-				SaveConfig();
-			}
 		}
 
+#ifdef ENABLE_SANDBOX
 		ImGui::SameLine(0.0f, 12.0f * ui_s);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("Runner");
-		ImGui::SameLine();
-		const RunnerConfig *def_runner = ResolveDefaultRunner(vm.arch);
-		std::string def_label = def_runner
-			? ("Default (" + def_runner->name + ")")
-			: std::string("Default (None)");
-		std::string runner_preview;
-		if (vm.runner_name.empty()) {
-			runner_preview = def_label;
-		} else if (FindRunner(vm.runner_name, vm.arch)) {
-			runner_preview = vm.runner_name;
-		} else {
-			runner_preview = vm.runner_name + " (missing)";
-		}
-#ifdef ENABLE_SANDBOX
-		const float sandbox_gap = 12.0f * ui_s;
-		const float checkbox_box_w = ImGui::GetFrameHeight();
-		const float checkbox_label_w = ImGui::CalcTextSize("Sandbox").x;
-		const float sandbox_w = checkbox_box_w + ImGui::GetStyle().ItemInnerSpacing.x +
-		                        checkbox_label_w + sandbox_gap;
-		const float avail_for_runner = ImGui::GetContentRegionAvail().x - sandbox_w;
-		const float runner_w = std::clamp(avail_for_runner, 110.0f * ui_s, 220.0f * ui_s);
-		ImGui::SetNextItemWidth(runner_w);
-#else
-		ImGui::SetNextItemWidth(220.0f * ui_s);
-#endif
-		if (ImGui::BeginCombo("##VmRunner", runner_preview.c_str())) {
-			if (ImGui::Selectable(def_label.c_str(), vm.runner_name.empty())) {
-				vm.runner_name.clear();
-				SaveConfig();
-			}
-			bool any_arch_runner = false;
-			for (const auto &r : runners_) {
-				if (r.arch != vm.arch) {
-					continue;
-				}
-				if (!any_arch_runner) {
-					ImGui::Separator();
-					any_arch_runner = true;
-				}
-				bool is_sel = (vm.runner_name == r.name);
-				if (ImGui::Selectable(r.name.c_str(), is_sel)) {
-					vm.runner_name = r.name;
-					SaveConfig();
-				}
-				if (ImGui::IsItemHovered(kTooltipHoverFlags)) {
-					ImGui::SetTooltip("%s", r.path.c_str());
-				}
-			}
-			ImGui::Separator();
-			if (ImGui::Selectable("Configure Runners...")) {
-				open_runners_modal_ = true;
-			}
-			ImGui::EndCombo();
-		}
-		if (ImGui::IsItemHovered(kTooltipHoverFlags)) {
-			const RunnerConfig *active = ResolveVmRunner(vm);
-			if (active) {
-				ImGui::SetTooltip("Runner: %s\n%s", active->name.c_str(), active->path.c_str());
-			} else {
-				ImGui::SetTooltip("No runner configured for %s", VmArchDisplayName(vm.arch));
-			}
-		}
-
-#ifdef ENABLE_SANDBOX
-		ImGui::SameLine(0.0f, sandbox_gap);
 		bool vm_sandbox = vm.prefs->GetBool("sandbox", true);
 		if (ImGui::Checkbox("Sandbox", &vm_sandbox)) {
 			vm.prefs->SetBool("sandbox", vm_sandbox);
@@ -1992,337 +1597,6 @@ void LauncherApp::DrawNewVmModal()
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Cancel", ImVec2(90.0f * ui_s, 0.0f)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-		ImGui::CloseCurrentPopup();
-	}
-
-	ImGui::EndPopup();
-}
-
-void LauncherApp::DrawRunnersModal()
-{
-	auto validate_edit_item = [](EditRunnerItem &item) {
-		item.path_err.clear();
-		std::string trimmed = TrimPathInput(item.cfg.path);
-		if (trimmed.empty()) {
-			item.path_valid = false;
-		} else {
-			item.path_valid = ValidateBinaryPath(trimmed, &item.path_err);
-		}
-	};
-
-	if (open_runners_modal_) {
-		++runners_modal_gen_;
-		edit_runners_.clear();
-		edit_runners_.reserve(runners_.size());
-		edit_default_68k_id_ = 0;
-		edit_default_ppc_id_ = 0;
-		for (const auto &r : runners_) {
-			EditRunnerItem item;
-			item.id = next_edit_runner_id_++;
-			item.cfg = r;
-			item.orig_name = r.name;
-			item.orig_arch = r.arch;
-			validate_edit_item(item);
-			if (r.arch == VmArch::M68k && r.name == default_runner_68k_) {
-				edit_default_68k_id_ = item.id;
-			} else if (r.arch == VmArch::PPC && r.name == default_runner_ppc_) {
-				edit_default_ppc_id_ = item.id;
-			}
-			edit_runners_.push_back(std::move(item));
-		}
-		edit_selected_runner_ = edit_runners_.empty() ? -1 : 0;
-		runners_error_.clear();
-	}
-	if (!BeginCenteredModal("Emulator Runners", open_runners_modal_, 660.0f)) {
-		return;
-	}
-	const float ui_s = UiScale();
-
-	ImGui::TextWrapped("Configure Basilisk II (68k) and SheepShaver (PowerPC) executables. Set a default per architecture or choose a specific runner per VM.");
-	ImGui::Spacing();
-
-	auto edit_def_id_ref = [this](VmArch arch) -> uint64_t & {
-		return (arch == VmArch::M68k) ? edit_default_68k_id_ : edit_default_ppc_id_;
-	};
-	auto ensure_edit_defaults = [&]() {
-		for (VmArch arch : {VmArch::M68k, VmArch::PPC}) {
-			uint64_t &def_id = edit_def_id_ref(arch);
-			bool found = false;
-			for (const auto &item : edit_runners_) {
-				if (item.cfg.arch == arch && item.id == def_id && def_id != 0) {
-					found = true;
-					break;
-				}
-			}
-			if (!found) {
-				def_id = 0;
-				for (const auto &item : edit_runners_) {
-					if (item.cfg.arch == arch) {
-						def_id = item.id;
-						break;
-					}
-				}
-			}
-		}
-	};
-	auto make_unique_edit_name = [this](const std::string &base) {
-		return MakeUniqueRunnerName(base, edit_runners_.size(),
-		                            [this](size_t i) -> const std::string & { return edit_runners_[i].cfg.name; });
-	};
-	auto add_edit_runner_if_missing = [&](const std::string &base_name, VmArch arch, const std::string &raw_path) {
-		std::string path = TrimPathInput(raw_path);
-		if (path.empty()) {
-			return;
-		}
-		for (const auto &item : edit_runners_) {
-			if (item.cfg.arch == arch && PathsReferToSameFile(item.cfg.path, path)) {
-				return;
-			}
-		}
-		EditRunnerItem item;
-		item.id = next_edit_runner_id_++;
-		item.cfg.name = make_unique_edit_name(base_name);
-		item.cfg.arch = arch;
-		item.cfg.path = path;
-		item.orig_arch = arch;
-		validate_edit_item(item);
-		edit_runners_.push_back(std::move(item));
-		edit_selected_runner_ = static_cast<int>(edit_runners_.size()) - 1;
-		ensure_edit_defaults();
-	};
-
-	// Runner list
-	ImGui::BeginChild("##RunnersList", ImVec2(-1.0f, 160.0f * ui_s), ImGuiChildFlags_Borders);
-	if (edit_runners_.empty()) {
-		ImGui::TextDisabled("No runners configured. Click '+ Add 68k', '+ Add PPC', or 'Auto-Detect'.");
-	}
-	for (int i = 0; i < static_cast<int>(edit_runners_.size()); ++i) {
-		const auto &item = edit_runners_[i];
-		const auto &r = item.cfg;
-		ImGui::PushID(static_cast<int>(item.id));
-		const bool is_sel = (edit_selected_runner_ == i);
-		const bool is_def = (item.id != 0 && edit_def_id_ref(r.arch) == item.id);
-		std::string label = std::string(r.arch == VmArch::M68k ? "[68K] " : "[PPC] ")
-			+ (r.name.empty() ? "(Unnamed)" : r.name)
-			+ (is_def ? "  (Default)" : "");
-		if (!item.path_valid) {
-			label += "  [invalid path]";
-		}
-		if (ImGui::Selectable(label.c_str(), is_sel)) {
-			edit_selected_runner_ = i;
-		}
-		if (ImGui::IsItemHovered(kTooltipHoverFlags) && !r.path.empty()) {
-			ImGui::SetTooltip("%s", r.path.c_str());
-		}
-		ImGui::PopID();
-	}
-	ImGui::EndChild();
-
-	// List toolbar
-	auto add_blank_runner = [&](const char *base_name, VmArch arch) {
-		EditRunnerItem item;
-		item.id = next_edit_runner_id_++;
-		item.cfg.name = make_unique_edit_name(base_name);
-		item.cfg.arch = arch;
-		item.orig_arch = arch;
-		edit_runners_.push_back(std::move(item));
-		edit_selected_runner_ = static_cast<int>(edit_runners_.size()) - 1;
-		ensure_edit_defaults();
-		runners_error_.clear();
-	};
-	if (ImGui::Button("+ Add 68k")) {
-		add_blank_runner("Basilisk II", VmArch::M68k);
-	}
-	ImGui::SameLine();
-	if (ImGui::Button("+ Add PPC")) {
-		add_blank_runner("SheepShaver", VmArch::PPC);
-	}
-	ImGui::SameLine();
-	if (ImGui::Button("Auto-Detect")) {
-		VmArch self_arch = GetCurrentAppArch();
-		if (!self_exe_path_.empty()) {
-			add_edit_runner_if_missing(self_arch == VmArch::M68k ? "Basilisk II (This App)" : "SheepShaver (This App)",
-			                           self_arch, self_exe_path_);
-		}
-		add_edit_runner_if_missing("Basilisk II", VmArch::M68k, DetectEmulatorBinary("BasiliskII"));
-		add_edit_runner_if_missing("SheepShaver", VmArch::PPC, DetectEmulatorBinary("SheepShaver"));
-		runners_error_.clear();
-	}
-
-	const bool has_sel = (edit_selected_runner_ >= 0 && edit_selected_runner_ < static_cast<int>(edit_runners_.size()));
-	ImGui::SameLine();
-	bool can_set_def = has_sel &&
-		edit_def_id_ref(edit_runners_[edit_selected_runner_].cfg.arch) != edit_runners_[edit_selected_runner_].id;
-	ImGui::BeginDisabled(!can_set_def);
-	if (ImGui::Button("Set Default")) {
-		const auto &item = edit_runners_[edit_selected_runner_];
-		edit_def_id_ref(item.cfg.arch) = item.id;
-	}
-	ImGui::EndDisabled();
-
-	ImGui::SameLine();
-	ImGui::BeginDisabled(!has_sel);
-	if (ImGui::Button("Remove")) {
-		edit_runners_.erase(edit_runners_.begin() + edit_selected_runner_);
-		if (edit_selected_runner_ >= static_cast<int>(edit_runners_.size())) {
-			edit_selected_runner_ = static_cast<int>(edit_runners_.size()) - 1;
-		}
-		ensure_edit_defaults();
-		runners_error_.clear();
-	}
-	ImGui::EndDisabled();
-
-	// Selected runner editor
-	if (edit_selected_runner_ >= 0 && edit_selected_runner_ < static_cast<int>(edit_runners_.size())) {
-		ImGui::Spacing();
-		ImGui::Separator();
-		ImGui::Spacing();
-
-		auto &item = edit_runners_[edit_selected_runner_];
-		auto &r = item.cfg;
-		ImGui::PushID(static_cast<int>(item.id));
-
-		ImGui::SetNextItemWidth(260.0f * ui_s);
-		if (ImGui::InputText("Name", &r.name)) {
-			runners_error_.clear();
-		}
-
-		ImGui::SameLine();
-		int arch_idx = (r.arch == VmArch::M68k) ? 0 : 1;
-		ImGui::SetNextItemWidth(190.0f * ui_s);
-		if (ImGui::Combo("Arch", &arch_idx, kArchLabels, IM_ARRAYSIZE(kArchLabels))) {
-			VmArch new_arch = (arch_idx == 0) ? VmArch::M68k : VmArch::PPC;
-			if (new_arch != r.arch) {
-				if (edit_def_id_ref(r.arch) == item.id) {
-					edit_def_id_ref(r.arch) = 0;
-				}
-				r.arch = new_arch;
-				ensure_edit_defaults();
-				runners_error_.clear();
-			}
-		}
-
-		ImGui::TextUnformatted("Executable Path");
-		ImGui::SetNextItemWidth(-104.0f * ui_s);
-		if (ImGui::InputText("##runner_path", &r.path)) {
-			validate_edit_item(item);
-			runners_error_.clear();
-		}
-		ImGui::SameLine();
-		uint64_t target_id = item.id;
-		uint64_t modal_gen = runners_modal_gen_;
-		if (ImGui::Button("Browse...", ImVec2(-1.0f, 0.0f))) {
-			dialogs_.OpenFile(backend_.GetNativeWindowHandle(), "", {{"All Files", "*"}},
-			                  [this, target_id, modal_gen, validate_edit_item](const std::string &p) {
-				                  if (runners_modal_gen_ != modal_gen) {
-					                  return;
-				                  }
-				                  for (auto &it : edit_runners_) {
-					                  if (it.id == target_id) {
-						                  it.cfg.path = TrimPathInput(p);
-						                  validate_edit_item(it);
-						                  runners_error_.clear();
-						                  break;
-					                  }
-				                  }
-			                  });
-		}
-
-		if (!TrimPathInput(r.path).empty()) {
-			if (item.path_valid) {
-				ImGui::TextColored(kSuccessTextCol, "Valid executable");
-			} else {
-				DrawErrorText(item.path_err);
-			}
-		} else {
-			ImGui::TextDisabled("Select an emulator binary or macOS .app bundle.");
-		}
-
-		ImGui::PopID();
-	}
-
-	DrawErrorText(runners_error_);
-
-	ImGui::Spacing();
-	ImGui::Separator();
-	ImGui::Spacing();
-
-	if (ImGui::Button("Save", ImVec2(100.0f * ui_s, 0.0f))) {
-		std::unordered_set<std::string> seen_names;
-		std::string validation_err;
-		for (auto &item : edit_runners_) {
-			item.cfg.name = SanitizeConfigField(TrimWhitespace(item.cfg.name));
-			item.cfg.path = TrimPathInput(item.cfg.path);
-			validate_edit_item(item);
-			if (item.cfg.name.empty()) {
-				validation_err = "Every runner must have a non-empty name.";
-				break;
-			}
-			if (!seen_names.insert(item.cfg.name).second) {
-				validation_err = "Duplicate runner name: '" + item.cfg.name + "'.";
-				break;
-			}
-			if (item.cfg.path.empty()) {
-				validation_err = item.cfg.name + ": executable path cannot be empty.";
-				break;
-			}
-			if (!item.path_valid) {
-				validation_err = item.cfg.name + ": " + item.path_err;
-				break;
-			}
-		}
-
-		if (!validation_err.empty()) {
-			runners_error_ = validation_err;
-		} else {
-			// Update any VMs whose assigned runner was renamed or removed
-			for (auto &vm : vms_) {
-				if (vm.runner_name.empty()) {
-					continue;
-				}
-				bool matched = false;
-				for (const auto &item : edit_runners_) {
-					if (!item.orig_name.empty() && item.orig_name == vm.runner_name &&
-					    item.orig_arch == vm.arch && item.cfg.arch == vm.arch) {
-						vm.runner_name = item.cfg.name;
-						matched = true;
-						break;
-					}
-				}
-				if (!matched) {
-					bool still_exists = false;
-					for (const auto &item : edit_runners_) {
-						if (item.cfg.name == vm.runner_name && item.cfg.arch == vm.arch) {
-							still_exists = true;
-							break;
-						}
-					}
-					if (!still_exists) {
-						vm.runner_name.clear();
-					}
-				}
-			}
-
-			runners_.clear();
-			runners_.reserve(edit_runners_.size());
-			default_runner_68k_.clear();
-			default_runner_ppc_.clear();
-			for (const auto &item : edit_runners_) {
-				runners_.push_back(item.cfg);
-				if (item.cfg.arch == VmArch::M68k && item.id == edit_default_68k_id_) {
-					default_runner_68k_ = item.cfg.name;
-				} else if (item.cfg.arch == VmArch::PPC && item.id == edit_default_ppc_id_) {
-					default_runner_ppc_ = item.cfg.name;
-				}
-			}
-			EnsureDefaultRunners();
-			SaveConfig();
-			SetStatus("Saved emulator runners.");
-			ImGui::CloseCurrentPopup();
-		}
-	}
-	ImGui::SameLine();
-	if (ImGui::Button("Close", ImVec2(90.0f * ui_s, 0.0f)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
 		ImGui::CloseCurrentPopup();
 	}
 
@@ -2541,23 +1815,6 @@ void LauncherApp::DrawLogModal()
 	}
 
 	ImGui::EndPopup();
-}
-
-bool HasLauncherFlag(int argc, char **argv)
-{
-	bool found = false;
-	for (int i = 1; i < argc; ++i) {
-		if (!argv[i]) {
-			continue;
-		}
-		if (std::strcmp(argv[i], "--help") == 0) {
-			return false;
-		}
-		if (std::strcmp(argv[i], "--launcher") == 0) {
-			found = true;
-		}
-	}
-	return found;
 }
 
 int RunMacEmuLauncher(int argc, char **argv)

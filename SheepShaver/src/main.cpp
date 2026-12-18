@@ -65,6 +65,8 @@ static void sheepshaver_write_byte(uintptr adr, uint32 b)
 }
 #endif
 
+SS_NS_BEGIN
+
 
 /*
  *  Initialize everything, returns false on error
@@ -344,3 +346,5 @@ void PatchAfterStartup(void)
 		InstallExtFS();
 	}
 }
+
+SS_NS_END

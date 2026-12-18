@@ -21,10 +21,14 @@
 #ifndef ETHER_H
 #define ETHER_H
 
+#include "emu_mode.h"
+
 struct queue;
 struct msgb;
 typedef struct queue queue_t;
 typedef struct msgb mblk_t;
+
+SS_NS_BEGIN
 
 extern uint8 InitStreamModule(void *theID);
 extern void TerminateStreamModule(void);
@@ -100,5 +104,7 @@ extern int32 num_rx_no_mem;
 extern int32 num_rx_dropped;
 extern int32 num_rx_stream_not_ready;
 extern int32 num_rx_no_unitdata_mem;
+
+SS_NS_END
 
 #endif

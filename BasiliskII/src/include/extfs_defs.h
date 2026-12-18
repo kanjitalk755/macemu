@@ -21,7 +21,7 @@
 #ifndef EXTFS_DEFS_H
 #define EXTFS_DEFS_H
 
-#include "macos_util.h"
+#include <macos_util.h>
 
 // Gestalt selectors
 enum {

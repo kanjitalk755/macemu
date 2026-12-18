@@ -5,6 +5,8 @@
 #include "sysdeps.h"
 #ifdef ENABLE_GFXACCEL
 #include "cpu_emulation.h"
+
+SS_NS_USING
 #include "video.h"
 #include "rave_engine.h"
 #include "rave_renderer.h"

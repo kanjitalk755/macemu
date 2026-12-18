@@ -39,6 +39,8 @@
 #define DEBUG 0
 #include "debug.h"
 
+SS_NS_BEGIN
+
 
 // Global variables
 bool video_activated = false;		// Flag: video display activated, mouse and keyboard data valid
@@ -1178,3 +1180,5 @@ int16 VideoDoDriverIO(uint32 spaceID, uint32 commandID, uint32 commandContents, 
 	else
 		return IOCommandIsComplete(commandID, err);
 }
+
+SS_NS_END

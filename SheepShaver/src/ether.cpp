@@ -83,7 +83,7 @@ struct DLPIStream {
 
 	void AddMulticast(uint8 *addr)
 	{
-		multicast_node *n = (multicast_node *)Mac2HostAddr(Mac_sysalloc(sizeof(multicast_node)));
+		multicast_node *n = (multicast_node *)Mac2HostAddr(SS_NS Mac_sysalloc(sizeof(multicast_node)));
 		memcpy(n->addr, addr, kEnetPhysicalAddressLength);
 		n->next = multicast_list;
 		multicast_list = n;
@@ -103,7 +103,7 @@ struct DLPIStream {
 		while (q) {
 			if (q->next == p) {
 				q->next = p->next;
-				Mac_sysfree(Host2MacAddr((uint8 *)p));
+				SS_NS Mac_sysfree(Host2MacAddr((uint8 *)p));
 				return;
 			}
 			q = q->next;
@@ -132,6 +132,8 @@ struct DLPIStream {
 	uint8 snap[k8022SNAPLength];			// SNAP bound to this stream
 	nw_multicast_node_p multicast_list;		// List of enabled multicast addresses
 };
+
+SS_NS_BEGIN
 
 // Hack to make DLPIStream list initialization early to NULL (do we really need this?)
 struct DLPIStreamInit {
@@ -1732,3 +1734,5 @@ EthernetPacket::~EthernetPacket()
 #else
 void EtherResetCachedAllocation() { }
 #endif
+
+SS_NS_END
