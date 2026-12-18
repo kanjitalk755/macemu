@@ -347,6 +347,11 @@ static void usage(const char *prg_name)
 	exit(0);
 }
 
+extern string UserPrefsPath; // from prefs_unix.cpp
+#if SDL_PLATFORM_MACOS
+extern void set_current_directory();
+#endif
+
 int main(int argc, char **argv)
 {
 #ifdef ENABLE_IMGUI
@@ -398,7 +403,6 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "--config") == 0) {
 			argv[i++] = NULL;
 			if (i < argc) {
-				extern string UserPrefsPath; // from prefs_unix.cpp
 				UserPrefsPath = argv[i];
 				argv[i] = NULL;
 			}
@@ -536,7 +540,6 @@ int main(int argc, char **argv)
 
 #if SDL_PLATFORM_MACOS
 	if (!vmdir) {
-		extern void set_current_directory();
 		set_current_directory();
 	}
 #endif
@@ -550,12 +553,9 @@ int main(int argc, char **argv)
 	}
 #endif
 
-	{
-		extern string UserPrefsPath; // from prefs_unix.cpp
-		PlatformApplySelfSandbox(launch_ctx, vmdir,
-		                         UserPrefsPath.empty() ? NULL : UserPrefsPath.c_str(),
-		                         false, prefs_editor_ran);
-	}
+	PlatformApplySelfSandbox(launch_ctx, vmdir,
+	                         UserPrefsPath.empty() ? NULL : UserPrefsPath.c_str(),
+	                         false, prefs_editor_ran);
 
 	// Install the handler for SIGSEGV
 	if (!sigsegv_install_handler(sigsegv_handler)) {

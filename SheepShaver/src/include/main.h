@@ -65,8 +65,8 @@ extern void B2_delete_mutex(B2_mutex *mutex);
 // Interrupt flags
 enum {
 	INTFLAG_VIA = 1,	// 60.15Hz VBL
-	INTFLAG_SERIAL = 2,	// Serial driver
-	INTFLAG_ETHER = 4,	// Ethernet driver
+	INTFLAG_SERIAL = 4,	// Serial driver
+	INTFLAG_ETHER = 8,	// Ethernet driver
 	INTFLAG_AUDIO = 16,	// Audio block read
 	INTFLAG_TIMER = 32,	// Time Manager
 	INTFLAG_ADB = 64	// ADB

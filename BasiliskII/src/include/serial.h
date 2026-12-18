@@ -67,6 +67,7 @@ public:
 	{
 		is_open = false;
 		input_dt = output_dt = 0;
+		dt_store = 0;
 	}
 
 	virtual ~SERDPort() {}
@@ -89,9 +90,7 @@ public:
 	bool write_done;	// Write operation complete
 	uint32 output_dt;	// Mac address of Deferred Task for writing
 
-#ifdef POWERPC_ROM
 	uint32 dt_store;
-#endif
 };
 
 extern SERDPort *the_serd_port[2];

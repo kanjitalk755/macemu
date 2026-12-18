@@ -29,8 +29,8 @@ using std::string;
 #ifdef __linux__
 
 
-// XPRAM file name, set by LoadPrefs() in prefs_unix.cpp
-string xpram_name;
+// XPRAM file name, defined and set by LoadPrefs() in prefs_unix.cpp
+extern string xpram_name;
 
 void SetXPRAMVmDir(const char *vmdir)
 {

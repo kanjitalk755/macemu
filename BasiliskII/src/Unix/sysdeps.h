@@ -147,7 +147,7 @@ typedef long int32;
 #endif
 #if SIZEOF_LONG == 8
 #ifndef _UINT64
-typedef unsigned long uint64;
+typedef uint64_t uint64;
 #define _UINT64
 #endif
 typedef long int64;

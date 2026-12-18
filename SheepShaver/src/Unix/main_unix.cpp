@@ -755,6 +755,8 @@ static bool init_sdl()
 }
 #endif
 
+extern std::string UserPrefsPath; // from prefs_unix.cpp
+
 int main(int argc, char **argv)
 {
 #ifdef ENABLE_IMGUI
@@ -815,7 +817,6 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "--config") == 0) {
 			argv[i++] = NULL;
 			if (i < argc) {
-				extern std::string UserPrefsPath;
 				UserPrefsPath = argv[i];
 				argv[i] = NULL;
 			}
@@ -937,12 +938,9 @@ int main(int argc, char **argv)
 	}
 #endif
 
-	{
-		extern std::string UserPrefsPath; // from prefs_unix.cpp
-		PlatformApplySelfSandbox(launch_ctx, vmdir,
-		                         UserPrefsPath.empty() ? NULL : UserPrefsPath.c_str(),
-		                         true, prefs_editor_ran);
-	}
+	PlatformApplySelfSandbox(launch_ctx, vmdir,
+	                         UserPrefsPath.empty() ? NULL : UserPrefsPath.c_str(),
+	                         true, prefs_editor_ran);
 
 #if !EMULATED_PPC
 	// Check some things

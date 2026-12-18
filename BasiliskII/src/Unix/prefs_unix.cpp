@@ -72,7 +72,7 @@ string UserPrefsPath;
 static string home_dir;
 static string xdg_config_dir;
 static string prefs_name;
-extern string xpram_name;
+string xpram_name;
 
 static string get_xdg_config_dir(void)
 {
