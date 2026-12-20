@@ -60,14 +60,6 @@ struct TMDesc {
 static TMDesc *tmDescList;
 
 #if PRECISE_TIMING
-#if PRECISE_TIMING_BEOS
-static thread_id timer_thread = -1;
-static bool thread_active = true;
-static const tm_time_t wakeup_time_max = 0x7fffffffffffffff; 
-static volatile tm_time_t wakeup_time = wakeup_time_max;
-static sem_id wakeup_time_sem = -1;
-static int32 timer_func(void *arg);
-#endif
 #if PRECISE_TIMING_POSIX
 static pthread_t timer_thread;
 static bool timer_thread_active = false;
@@ -284,11 +276,7 @@ void TimerInit(void)
 
 #if PRECISE_TIMING
 	// Start timer thread
-#if PRECISE_TIMING_BEOS
-	wakeup_time_sem = create_sem(1, "Wakeup Time");
-	timer_thread = spawn_thread(timer_func, "Time Manager", B_REAL_TIME_PRIORITY, NULL);
-	resume_thread(timer_thread);
-#elif PRECISE_TIMING_MACH
+#if PRECISE_TIMING_MACH
 	pthread_mutex_lock(&wakeup_time_mutex);
 	timer_thread_active = true;
 	wakeup_time = wakeup_time_max;
@@ -322,16 +310,6 @@ void TimerExit(void)
 {
 #if PRECISE_TIMING
 	// Quit timer thread
-#if PRECISE_TIMING_BEOS
-	if (timer_thread > 0) {
-		status_t l;
-		thread_active = false;
-		suspend_thread(timer_thread);
-		resume_thread(timer_thread);
-		wait_for_thread(timer_thread, &l);
-		delete_sem(wakeup_time_sem);
-	}
-#endif
 #if PRECISE_TIMING_MACH
 	if (timer_thread_created) {
 		pthread_mutex_lock(&wakeup_time_mutex);
@@ -417,10 +395,6 @@ int16 RmvTime(uint32 tm)
 	}
 
 	// Task active?
-#if PRECISE_TIMING_BEOS
-	while (acquire_sem(wakeup_time_sem) == B_INTERRUPTED) ;
-	suspend_thread(timer_thread);
-#endif
 #if PRECISE_TIMING_MACH
 	pthread_mutex_lock(&wakeup_time_mutex);
 #endif
@@ -453,14 +427,6 @@ int16 RmvTime(uint32 tm)
 	} else
 		WriteMacInt32(tm + tmCount, 0);
 	D(bug(" tmCount %d\n", ReadMacInt32(tm + tmCount)));
-#if PRECISE_TIMING_BEOS
-	release_sem(wakeup_time_sem);
-	thread_info info;
-	do {
-		resume_thread(timer_thread);			// This will unblock the thread
-		get_thread_info(timer_thread, &info);
-	} while (info.state == B_THREAD_SUSPENDED);	// Sometimes, resume_thread() doesn't work (BeOS bug?)
-#endif
 #if PRECISE_TIMING_MACH
 	pthread_cond_signal(&wakeup_time_cond);
 	pthread_mutex_unlock(&wakeup_time_mutex);
@@ -539,10 +505,6 @@ int16 PrimeTime(uint32 tm, int32 time)
 	}
 
 	// Make task active and enqueue it in the Time Manager queue
-#if PRECISE_TIMING_BEOS
-	while (acquire_sem(wakeup_time_sem) == B_INTERRUPTED) ;
-	suspend_thread(timer_thread);
-#endif
 #if PRECISE_TIMING_MACH
 	pthread_mutex_lock(&wakeup_time_mutex);
 #endif
@@ -562,14 +524,6 @@ int16 PrimeTime(uint32 tm, int32 time)
 		if ((ReadMacInt16(d->task + qType) & 0x8000))
 			if (timer_cmp_time(d->wakeup, wakeup_time) < 0)
 				wakeup_time = d->wakeup;
-#if PRECISE_TIMING_BEOS
-	release_sem(wakeup_time_sem);
-	thread_info info;
-	do {
-		resume_thread(timer_thread);			// This will unblock the thread
-		get_thread_info(timer_thread, &info);
-	} while (info.state == B_THREAD_SUSPENDED);	// Sometimes, resume_thread() doesn't work (BeOS bug?)
-#endif
 #if PRECISE_TIMING_MACH
 	pthread_cond_signal(&wakeup_time_cond);
 	pthread_mutex_unlock(&wakeup_time_mutex);
@@ -591,28 +545,6 @@ int16 PrimeTime(uint32 tm, int32 time)
 /*
  *  Time Manager thread
  */
-
-#if PRECISE_TIMING_BEOS
-static int32 timer_func(void *arg)
-{
-	while (thread_active) {
-
-		// Wait until time specified by wakeup_time
-		snooze_until(wakeup_time, B_SYSTEM_TIMEBASE);
-
-		while (acquire_sem(wakeup_time_sem) == B_INTERRUPTED) ;
-		if (wakeup_time < system_time()) {
-
-			// Timer expired, trigger interrupt
-			wakeup_time = wakeup_time_max;
-			SetInterruptFlag(INTFLAG_TIMER);
-			TriggerInterrupt();
-		}
-		release_sem(wakeup_time_sem);
-	}
-	return 0;
-}
-#endif
 
 #if PRECISE_TIMING_MACH
 static void *timer_func(void *arg)
@@ -778,10 +710,6 @@ void TimerInterrupt(void)
 
 #if PRECISE_TIMING
 	// Look for next task to be called and set wakeup_time
-#if PRECISE_TIMING_BEOS
-	while (acquire_sem(wakeup_time_sem) == B_INTERRUPTED) ;
-	suspend_thread(timer_thread);
-#endif
 #if PRECISE_TIMING_MACH
 	pthread_mutex_lock(&wakeup_time_mutex);
 #endif
@@ -797,14 +725,6 @@ void TimerInterrupt(void)
 		if ((ReadMacInt16(d->task + qType) & 0x8000))
 			if (timer_cmp_time(d->wakeup, wakeup_time) < 0)
 				wakeup_time = d->wakeup;
-#if PRECISE_TIMING_BEOS
-	release_sem(wakeup_time_sem);
-	thread_info info;
-	do {
-		resume_thread(timer_thread);			// This will unblock the thread
-		get_thread_info(timer_thread, &info);
-	} while (info.state == B_THREAD_SUSPENDED);	// Sometimes, resume_thread() doesn't work (BeOS bug?)
-#endif
 #if PRECISE_TIMING_MACH
 	pthread_cond_signal(&wakeup_time_cond);
 	pthread_mutex_unlock(&wakeup_time_mutex);

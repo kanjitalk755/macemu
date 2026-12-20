@@ -206,7 +206,7 @@ static uint32 do_get_creation_time(const char *path)
 static uint32 get_item_crdate(const char *path, const struct stat &st)
 {
 	uint32 cr = 0;
-#if defined(__BEOS__) || defined(WIN32)
+#if defined(WIN32)
 	(void)path;
 	cr = TimeToMacTime(st.st_crtime);
 #elif defined __APPLE__ && defined __MACH__

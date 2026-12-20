@@ -39,10 +39,6 @@ SS_NS_END
 
 extern char* vde_sock;					// vde switch variable
 
-#ifdef __BEOS__
-extern system_info SysInfo;		// System information
-#endif
-
 // 68k register structure (for Execute68k())
 struct M68kRegisters {
 	uint32 d[8];

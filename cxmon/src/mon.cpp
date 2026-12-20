@@ -165,11 +165,7 @@ void mon_error(const char *s)
 static bool was_aborted;
 static struct sigaction my_sa;
 
-#ifdef __BEOS__
-static void handle_abort(int sig, void *arg, vregs *r)
-#else
 static void handle_abort(int sig)
-#endif
 {
 	was_aborted = true;
 }
@@ -178,12 +174,7 @@ static void init_abort()
 {
 	was_aborted = false;
 	sigemptyset(&my_sa.sa_mask);
-#ifdef __BEOS__
-	my_sa.sa_handler = (__signal_func_ptr)handle_abort;
-	my_sa.sa_userdata = 0;
-#else
 	my_sa.sa_handler = handle_abort;
-#endif
 	my_sa.sa_flags = 0;
 	sigaction(SIGINT, &my_sa, NULL);
 }
