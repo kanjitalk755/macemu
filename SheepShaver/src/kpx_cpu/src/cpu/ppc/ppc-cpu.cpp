@@ -311,6 +311,33 @@ void powerpc_cpu::initialize()
 #if PPC_ENABLE_JIT
 void powerpc_cpu::enable_jit(uint32 cache_size)
 {
+#if defined(USE_DYNGEN_PRECOMPILED) && defined(__x86_64__)
+	// Verify runtime struct layout matches precompiled x86_64 dyngen offsets
+	struct offset_check_t {
+		const char *name;
+		size_t actual;
+		size_t expected;
+	};
+	const offset_check_t checks[] = {
+		{ "sizeof(powerpc_spcflags)", sizeof(powerpc_spcflags), 8 },
+		{ "offsetof(powerpc_block_info, entry_point)", offsetof(powerpc_block_info, entry_point), 0x70 },
+		{ "fpr(0)", (size_t)((uintptr)&fpr(0) - (uintptr)this), 0x90 },
+		{ "pc()", (size_t)((uintptr)&pc() - (uintptr)this), 0x3ac },
+		{ "spcflags()", (size_t)((uintptr)&spcflags() - (uintptr)this), 0x3b0 },
+		{ "my_block_cache.cache_tags[0]", (size_t)((uintptr)my_block_cache.cache_tags_addr() - (uintptr)this), 0x0c0828 },
+		{ "codegen.reg_F3", (size_t)((uintptr)&codegen.reg_F3 - (uintptr)this), 0x1008a8 },
+	};
+	bool ok = true;
+	for (size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++) {
+		if (checks[i].actual != checks[i].expected) {
+			fprintf(stderr, "FATAL: precompiled dyngen offset mismatch for %s: got 0x%zx, expected 0x%zx\n",
+					checks[i].name, checks[i].actual, checks[i].expected);
+			ok = false;
+		}
+	}
+	if (!ok)
+		abort();
+#endif
 	use_jit = true;
 	if (cache_size)
 		codegen.set_cache_size(cache_size);
@@ -789,6 +816,7 @@ void powerpc_cpu::kill_decode_cache()
 void powerpc_cpu::invalidate_cache()
 {
 	D(bug("Invalidate all cache blocks\n"));
+	__sync_synchronize();
 #if PPC_DECODE_CACHE || PPC_ENABLE_JIT
 	my_block_cache.clear();
 	my_block_cache.initialize();
@@ -796,10 +824,12 @@ void powerpc_cpu::invalidate_cache()
 #endif
 #if PPC_ENABLE_JIT
 	codegen.invalidate_cache();
+	flush_icache_range(0, 0);
 #endif
 #if PPC_DECODE_CACHE
 	decode_cache_p = decode_cache;
 #endif
+	__sync_synchronize();
 }
 
 void powerpc_block_info::invalidate()
@@ -824,6 +854,7 @@ void powerpc_block_info::invalidate()
 void powerpc_cpu::invalidate_cache_range(uintptr start, uintptr end)
 {
 	D(bug("Invalidate cache block [%08x - %08x]\n", start, end));
+	__sync_synchronize();
 #if PPC_DECODE_CACHE || PPC_ENABLE_JIT
 #if DYNGEN_DIRECT_BLOCK_CHAINING
 	if (use_jit) {
@@ -835,5 +866,9 @@ void powerpc_cpu::invalidate_cache_range(uintptr start, uintptr end)
 #endif
 	spcflags().set(SPCFLAG_JIT_EXEC_RETURN);
 	my_block_cache.clear_range(start, end);
+#endif
+	__sync_synchronize();
+#if PPC_ENABLE_JIT
+	flush_icache_range(start, end);
 #endif
 }

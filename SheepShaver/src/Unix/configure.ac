@@ -1650,6 +1650,9 @@ if [[ "x$EMULATED_PPC" = "xyes" ]]; then
       i?86)
         DYNGEN_OP_FLAGS="-fomit-frame-pointer"
         ;;
+      x86_64)
+        DYNGEN_OP_FLAGS="-mno-red-zone"
+        ;;
       mips)
         DYNGEN_OP_FLAGS="-fno-delayed-branch -mno-abicalls"
         ;;
@@ -1691,6 +1694,12 @@ if [[ "x$EMULATED_PPC" = "xyes" ]]; then
       WANT_JIT=no
     fi
     AC_TRANSLATE_DEFINE(ENABLE_DYNGEN, $ac_cv_use_dyngen, [Define to enable dyngen engine])
+    AC_TRANSLATE_DEFINE(USE_DYNGEN_PRECOMPILED, $ac_cv_use_dyngen_precompiled, [Define if using precompiled dyngen ops.])
+    if [[ "x$target_os" = "xlinux-gnu" -o "x$target_os" = "xlinux" ]]; then
+      if [[ "x$host_cpu" = "xx86_64" -a "x$WANT_ADDRESSING_MODE" = "xreal" -a "x$ac_cv_use_dyngen_precompiled" = "xyes" ]]; then
+        AC_DEFINE(USE_BSS_LOWMEM, 1, [Define to keep low memory globals and KernelData in BSS on Linux x86_64.])
+      fi
+    fi
     if [[ "x$WANT_JIT" = "xyes" ]]; then
       DYNGENSRCS="\
         ../kpx_cpu/src/cpu/jit/dyngen.c \
@@ -1721,7 +1730,7 @@ fi
 dnl Check for linker script support
 case $target_os:$target_cpu in
 linux*:i?86)    LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-i386.ld";;
-linux*:x86_64)  LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-x86_64.ld";;
+linux*:x86_64)  LINKER_SCRIPT_FLAGS="-no-pie -Wl,-T,ldscripts/linux-x86_64.ld";;
 linux*:powerpc) LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-ppc.ld";;
 netbsd*:i?86)   LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-i386.ld";;
 freebsd*:i?86)  LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/freebsd-i386.ld";;

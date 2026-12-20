@@ -28,6 +28,7 @@
 #if PPC_ENABLE_JIT
 #include "cpu/ppc/ppc-registers.hpp"
 #include "cpu/jit/jit-config.hpp"
+#include "cpu/jit/dyngen-exec.h"
 #include "cpu/jit/basic-dyngen.hpp"
 
 class powerpc_dyngen
@@ -50,6 +51,7 @@ class powerpc_dyngen
 public:
 	friend class powerpc_jit;
 	friend class powerpc_dyngen_helper;
+	friend class powerpc_cpu;
 
 	// Code generators
 	typedef nv_mem_fun_t< void, powerpc_dyngen > gen_handler_t;

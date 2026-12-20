@@ -50,6 +50,8 @@ static inline void dg_set_jmp_target(uint8 *jmp_addr, uint8 *addr)
     asm volatile ("icbi 0,%0" : : "r"(ptr) : "memory");
     asm volatile ("sync" : : : "memory");
     asm volatile ("isync" : : : "memory");
+#elif defined(__i386__) || defined(__x86_64__)
+    flush_icache_range((unsigned long)jmp_addr, (unsigned long)(jmp_addr + 4));
 #endif
 }
 
@@ -251,7 +253,7 @@ basic_dyngen::direct_jump_possible(uintptr target) const
 #endif
 #if defined(__x86_64__)
 	const intptr offset = (intptr)target - (intptr)code_ptr() - sizeof(void *);
-	return offset <= 0xffffffff;
+	return offset >= -0x7fffff00L && offset <= 0x7fffff00L;
 #endif
 	return false;
 }
@@ -293,7 +295,7 @@ basic_dyngen::direct_call_possible(uintptr target) const
 #endif
 #if defined(__x86_64__)
 	const intptr offset = (intptr)target - (intptr)code_ptr() - sizeof(void *);
-	return offset <= 0xffffffff;
+	return offset >= -0x7fffff00L && offset <= 0x7fffff00L;
 #endif
 	return false;
 }

@@ -98,6 +98,10 @@
 #define REAL_ADDRESSING 1
 #endif
 
+#if defined(__linux__) && defined(__x86_64__) && REAL_ADDRESSING && defined(USE_DYNGEN_PRECOMPILED)
+#define USE_BSS_LOWMEM 1
+#endif
+
 // Always use the complete non-stubs Ethernet driver
 #define USE_ETHER_FULL_DRIVER 1
 
@@ -382,12 +386,20 @@ static const spinlock_t SPIN_LOCK_UNLOCKED = 0;
 #define HAVE_SPINLOCKS 1
 static inline void spin_lock(spinlock_t *lock)
 {
-	while (testandset(lock));
+	while (testandset(lock)) {
+#if defined(__i386__) || defined(__x86_64__)
+		__asm__ __volatile__("pause" ::: "memory");
+#endif
+	}
 }
 
 static inline void spin_unlock(spinlock_t *lock)
 {
+#if defined(__GNUC__)
+	__atomic_store_n(lock, 0, __ATOMIC_RELEASE);
+#else
 	*lock = 0;
+#endif
 }
 
 static inline int spin_trylock(spinlock_t *lock)

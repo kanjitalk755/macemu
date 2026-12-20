@@ -55,6 +55,7 @@ basic_dyngen::initialize(void)
 #endif
 #endif
 
+	flush_icache_range((unsigned long)execute_func, (unsigned long)code_ptr());
 	return true;
 }
 

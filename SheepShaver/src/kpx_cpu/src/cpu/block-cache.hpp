@@ -72,6 +72,8 @@ public:
 
 	void add_to_active_list(block_info *bi);
 	void add_to_dormant_list(block_info *bi);
+
+	const void *cache_tags_addr() const { return &cache_tags[0]; }
 };
 
 template< class block_info, template<class T> class block_allocator >

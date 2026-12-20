@@ -2683,7 +2683,9 @@ sigsegv_address_t sigsegv_get_fault_instruction_address(sigsegv_info_t *SIP)
 	return SIP->pc;
 }
 
-#if defined(__APPLE__) && defined(__x86_64__)
+#if (defined(__APPLE__) && defined(__x86_64__)) || (defined(__linux__) && defined(__x86_64__) && defined(USE_BSS_LOWMEM) && !defined(CONFIGURE_TEST_SIGSEGV_RECOVERY))
+
+#include <stdint.h>
 
 #ifdef CONFIGURE_TEST_SIGSEGV_RECOVERY
 #define EXTERN
@@ -2780,6 +2782,64 @@ static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
 				return true;
 			}
 			break;
+	}
+#endif
+#if defined(__linux__) && defined(__x86_64__) && defined(USE_BSS_LOWMEM) && !defined(CONFIGURE_TEST_SIGSEGV_RECOVERY)
+	{
+		uintptr_t fa = (uintptr_t)SI.addr;
+		if (fa < 0x3000UL || (fa & ~0x1fffUL) == 0x68ffe000UL || (fa & ~0x1fffUL) == 0x5fffe000UL) {
+			greg_t *gregs = ((ucontext_t *)scp)->uc_mcontext.gregs;
+			uint8_t *rip = (uint8_t *)gregs[REG_RIP];
+			switch (rip[0]) {
+				case 0x0f:
+					if (rip[1] == 0xb7 && rip[2] == 0x00) {
+						gregs[REG_RAX] = safeLoad<uint16_t>((uint32_t)gregs[REG_RAX]);
+						gregs[REG_RIP] += 3;
+						return true;
+					}
+					break;
+				case 0x44:
+					if (rip[1] == 0x0f && rip[2] == 0xb6 && rip[3] == 0x20) {
+						gregs[REG_R12] = safeLoad<uint8_t>((uint32_t)gregs[REG_RAX]);
+						gregs[REG_RIP] += 4;
+						return true;
+					}
+					break;
+				case 0x48:
+					if (rip[1] == 0xc7 && rip[2] == 0x00) {
+						int32_t imm = (int32_t)((uint32_t)rip[3] | ((uint32_t)rip[4] << 8) | ((uint32_t)rip[5] << 16) | ((uint32_t)rip[6] << 24));
+						safeStore<uint64_t>((uint32_t)gregs[REG_RAX], (uint64_t)(int64_t)imm);
+						gregs[REG_RIP] += 7;
+						return true;
+					}
+					else if (rip[1] == 0xc7 && rip[2] == 0x40) {
+						int32_t imm = (int32_t)((uint32_t)rip[4] | ((uint32_t)rip[5] << 8) | ((uint32_t)rip[6] << 16) | ((uint32_t)rip[7] << 24));
+						safeStore<uint64_t>((uint32_t)(gregs[REG_RAX] + (signed char)rip[3]), (uint64_t)(int64_t)imm);
+						gregs[REG_RIP] += 8;
+						return true;
+					}
+					break;
+				case 0x89:
+					if (rip[1] == 0x02) {
+						safeStore<uint32_t>((uint32_t)gregs[REG_RDX], (uint32_t)gregs[REG_RAX]);
+						gregs[REG_RIP] += 2;
+						return true;
+					}
+					else if (rip[1] == 0x10) {
+						safeStore<uint32_t>((uint32_t)gregs[REG_RAX], (uint32_t)gregs[REG_RDX]);
+						gregs[REG_RIP] += 2;
+						return true;
+					}
+					break;
+				case 0x8b:
+					if (rip[1] == 0x00) {
+						gregs[REG_RAX] = safeLoad<uint32_t>((uint32_t)gregs[REG_RAX]);
+						gregs[REG_RIP] += 2;
+						return true;
+					}
+					break;
+			}
+		}
 	}
 #endif
 	// Call user's handler and reinstall the global handler, if required

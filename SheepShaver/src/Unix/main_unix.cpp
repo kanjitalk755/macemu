@@ -210,7 +210,7 @@ uint32 ROMEnd;
 // vde switch variable
 char* vde_sock;
 
-#if defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK)
+#if (defined(__APPLE__) && defined(__x86_64__)) || defined(MEM_BULK) || defined(USE_BSS_LOWMEM)
 uint8 gZeroPage[0x3000], gKernelData[0x2000];
 #endif
 
@@ -273,7 +273,7 @@ uintptr SheepMem::data;						// Top of SheepShaver data (stack like storage)
 
 
 // Prototypes
-#if !defined(__APPLE__) || !defined(__x86_64__)
+#if !(defined(__APPLE__) && defined(__x86_64__)) && !defined(USE_BSS_LOWMEM)
 static bool kernel_data_init(void);
 static bool shm_map_address(int kernel_area, uint32 addr);
 #endif
@@ -732,7 +732,7 @@ static bool init_sdl()
 	assert(sdl_flags != 0);
 
 #ifdef USE_SDL_VIDEO
-#if REAL_ADDRESSING && defined(__linux__)
+#if REAL_ADDRESSING && defined(__linux__) && !defined(USE_BSS_LOWMEM)
 	// Wayland's mmap usage conflicts with fixed low-address mappings; force XWayland.
 	if (getenv("WAYLAND_DISPLAY") && !getenv("SDL_VIDEODRIVER"))
 		setenv("SDL_VIDEODRIVER", "x11", 0);
@@ -1028,10 +1028,17 @@ int main(int argc, char **argv)
 		goto quit;
 	}
 
-#if !(defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK))
+#if !(defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK) || defined(USE_BSS_LOWMEM))
 	// Create areas for Kernel Data
 	if (!kernel_data_init())
 		goto quit;
+#endif
+#if defined(USE_BSS_LOWMEM)
+	if ((uintptr)gZeroPage >= 0x7fff0000UL || (uintptr)gKernelData >= 0x7fff0000UL) {
+		fprintf(stderr, "FATAL: gZeroPage (%p) or gKernelData (%p) placed above 0x7fff0000; linker script required\n",
+				gZeroPage, gKernelData);
+		goto quit;
+	}
 #endif
 	kernel_data = (KernelData *)Mac2HostAddr(KERNEL_DATA_BASE);
 	emulator_data = &kernel_data->ed;
@@ -1074,7 +1081,7 @@ int main(int argc, char **argv)
 	}
 	memory_mapped_from_zero = false;
 	ram_rom_areas_contiguous = false;
-#if REAL_ADDRESSING && HAVE_LINKER_SCRIPT
+#if REAL_ADDRESSING && HAVE_LINKER_SCRIPT && !defined(USE_BSS_LOWMEM)
 	if (vm_mac_acquire_fixed(0, RAMSize) == 0) {
 		D(bug("Could allocate RAM from 0x0000\n"));
 		RAMBase = 0;
@@ -1083,7 +1090,7 @@ int main(int argc, char **argv)
 	}
 #endif
 	if (!memory_mapped_from_zero) {
-#if !defined(PAGEZERO_HACK) && !defined(MEM_BULK)
+#if !defined(PAGEZERO_HACK) && !defined(MEM_BULK) && !defined(USE_BSS_LOWMEM)
 		// Create Low Memory area (0x0000..0x3000)
 		if (vm_mac_acquire_fixed(0, 0x3000) < 0) {
 			snprintf(str, sizeof(str), GetString(STR_LOW_MEM_MMAP_ERR), strerror(errno));
@@ -1350,7 +1357,7 @@ static void Quit(void)
 	exit(0);
 }
 
-#if !defined(__APPLE__) || !defined(__x86_64__)
+#if !(defined(__APPLE__) && defined(__x86_64__)) && !defined(USE_BSS_LOWMEM)
 /*
  *  Initialize Kernel Data segments
  */
@@ -1390,7 +1397,7 @@ static bool shm_map_address(int kernel_area, uint32 addr)
 	void *kernel_addr = Mac2HostAddr(addr);
 	return shmat(kernel_area, kernel_addr, 0) == kernel_addr;
 }
-#endif  // !defined(__APPLE__) || !defined(__x86_64__)
+#endif  // !(defined(__APPLE__) && defined(__x86_64__)) && !defined(USE_BSS_LOWMEM)
 
 
 /*

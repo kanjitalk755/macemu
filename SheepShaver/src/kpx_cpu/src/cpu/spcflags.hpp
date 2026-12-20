@@ -35,7 +35,7 @@ enum {
 
 class basic_spcflags
 {
-	uint32 mask;
+	volatile uint32 mask;
 	spinlock_t lock;
 
 public:
@@ -47,22 +47,52 @@ public:
 		{ mask = 0; lock = SPIN_LOCK_UNLOCKED; }
 
 	bool empty() const
-		{ return (mask == 0); }
+		{ return (get() == 0); }
 
 	bool test(uint32 v) const
-		{ return (mask & v); }
+		{ return (get() & v) != 0; }
 
 	void init(uint32 v)
-		{ spin_lock(&lock); mask = v; spin_unlock(&lock); }
+		{
+			spin_lock(&lock);
+#if defined(__GNUC__)
+			__atomic_store_n(&mask, v, __ATOMIC_SEQ_CST);
+#else
+			mask = v;
+#endif
+			spin_unlock(&lock);
+		}
 
 	uint32 get() const
-		{ return mask; }
+		{
+#if defined(__GNUC__)
+			return __atomic_load_n(&mask, __ATOMIC_ACQUIRE);
+#else
+			return mask;
+#endif
+		}
 
 	void set(uint32 v)
-		{ spin_lock(&lock); mask |= v; spin_unlock(&lock); }
+		{
+			spin_lock(&lock);
+#if defined(__GNUC__)
+			__atomic_or_fetch(&mask, v, __ATOMIC_SEQ_CST);
+#else
+			mask |= v;
+#endif
+			spin_unlock(&lock);
+		}
 
 	void clear(uint32 v)
-		{ spin_lock(&lock); mask &= ~v; spin_unlock(&lock); }
+		{
+			spin_lock(&lock);
+#if defined(__GNUC__)
+			__atomic_and_fetch(&mask, ~v, __ATOMIC_SEQ_CST);
+#else
+			mask &= ~v;
+#endif
+			spin_unlock(&lock);
+		}
 };
 
 #endif /* SPCFLAGS_H */
