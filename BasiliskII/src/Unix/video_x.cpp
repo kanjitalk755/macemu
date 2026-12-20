@@ -120,6 +120,16 @@ static bool emul_suspended = false;					// Flag: Emulator suspended
 
 static bool classic_mode = false;					// Flag: Classic Mac video mode
 
+// True when Classic mode renders directly into top of Mac RAM instead of a separate framebuffer
+static inline bool classic_uses_ram_framebuffer(void)
+{
+#if DIRECT_ADDRESSING
+	return classic_mode;
+#else
+	return false;
+#endif
+}
+
 static bool use_keycodes = false;					// Flag: Use keycodes rather than keysyms
 static int keycode_table[256];						// X keycode -> Mac keycode translation table
 
@@ -417,29 +427,10 @@ static void add_window_modes(video_depth depth)
 	add_mode(1600, 1200, 0x86, TrivialBytesPerRow(1600, depth), depth);
 }
 
-// Set Mac frame layout and base address (uses the_buffer/MacFrameBaseMac)
-static void set_mac_frame_buffer(X11_monitor_desc &monitor, video_depth depth, bool native_byte_order)
+// Set Mac frame base address (uses the_buffer)
+static void set_mac_frame_buffer(X11_monitor_desc &monitor)
 {
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
-	int layout = FLAYOUT_DIRECT;
-	if (depth == VDEPTH_16BIT)
-		layout = (xdepth == 15) ? FLAYOUT_HOST_555 : FLAYOUT_HOST_565;
-	else if (depth == VDEPTH_32BIT)
-		layout = (xdepth == 24) ? FLAYOUT_HOST_888 : FLAYOUT_DIRECT;
-	if (native_byte_order)
-		MacFrameLayout = layout;
-	else
-		MacFrameLayout = FLAYOUT_DIRECT;
-	monitor.set_mac_frame_base(MacFrameBaseMac);
-
-	// Set variables used by UAE memory banking
-	const video_mode &mode = monitor.get_current_mode();
-	MacFrameBaseHost = the_buffer;
-	MacFrameSize = mode.bytes_per_row * mode.y;
-	InitFrameBufferMapping();
-#else
 	monitor.set_mac_frame_base(Host2MacAddr(the_buffer));
-#endif
 	D(bug("monitor.mac_frame_base = %08x\n", monitor.get_mac_frame_base()));
 }
 
@@ -688,7 +679,9 @@ driver_base::~driver_base()
 	// Free frame buffer(s)
 	if (!use_vosf) {
 		if (the_buffer) {
-			free(the_buffer);
+			if (!classic_uses_ram_framebuffer()) {
+				free(the_buffer);
+			}
 			the_buffer = NULL;
 		}
 		if (the_buffer_copy) {
@@ -700,8 +693,10 @@ driver_base::~driver_base()
 	else {
 		// the_buffer shall always be mapped through vm_acquire() so that we can vm_protect() it at will
 		if (the_buffer != VM_MAP_FAILED) {
-			D(bug(" releasing the_buffer at %p (%d bytes)\n", the_buffer, the_buffer_size));
-			vm_release_framebuffer(the_buffer, the_buffer_size);
+			if (!classic_uses_ram_framebuffer()) {
+				D(bug(" releasing the_buffer at %p (%d bytes)\n", the_buffer, the_buffer_size));
+				vm_release_framebuffer(the_buffer, the_buffer_size);
+			}
 			the_buffer = NULL;
 		}
 		if (the_host_buffer) {
@@ -847,19 +842,30 @@ driver_window::driver_window(X11_monitor_desc &m)
 		img->bitmap_bit_order = MSBFirst;
 	}
 
+	if (classic_uses_ram_framebuffer()) {
+		// Mac Classic ROM draws directly to the top of Mac RAM (RAMSize - CLASSIC_FRAME_BUFFER_OFFSET).
 #ifdef ENABLE_VOSF
-	use_vosf = true;
-	// Allocate memory for frame buffer (SIZE is extended to page-boundary)
-	the_host_buffer = the_buffer_copy;
-	the_buffer_size = page_extend((aligned_height + 2) * img->bytes_per_line);
-	the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
-	the_buffer_copy = (uint8 *)malloc(the_buffer_size);
-	D(bug("the_buffer = %p, the_buffer_copy = %p, the_host_buffer = %p\n", the_buffer, the_buffer_copy, the_host_buffer));
-#else
-	// Allocate memory for frame buffer
-	the_buffer = (uint8 *)malloc((aligned_height + 2) * img->bytes_per_line);
-	D(bug("the_buffer = %p, the_buffer_copy = %p\n", the_buffer, the_buffer_copy));
+		use_vosf = false;
 #endif
+		the_buffer_size = mode.bytes_per_row * mode.y;
+		the_buffer = RAMBaseHost + RAMSize - CLASSIC_FRAME_BUFFER_OFFSET;
+		memset(the_buffer, 0, the_buffer_size);
+		D(bug("the_buffer = %p (Classic RAM), the_buffer_copy = %p\n", the_buffer, the_buffer_copy));
+	} else {
+#ifdef ENABLE_VOSF
+		use_vosf = true;
+		// Allocate memory for frame buffer (SIZE is extended to page-boundary)
+		the_host_buffer = the_buffer_copy;
+		the_buffer_size = page_extend((aligned_height + 2) * img->bytes_per_line);
+		the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
+		the_buffer_copy = (uint8 *)malloc(the_buffer_size);
+		D(bug("the_buffer = %p, the_buffer_copy = %p, the_host_buffer = %p\n", the_buffer, the_buffer_copy, the_host_buffer));
+#else
+		// Allocate memory for frame buffer
+		the_buffer = (uint8 *)malloc((aligned_height + 2) * img->bytes_per_line);
+		D(bug("the_buffer = %p, the_buffer_copy = %p\n", the_buffer, the_buffer_copy));
+#endif
+	}
 
 	// Create GC
 	gc = XCreateGC(x_display, w, 0, 0);
@@ -878,7 +884,7 @@ driver_window::driver_window(X11_monitor_desc &m)
 #endif
 
 	// Set frame buffer base
-	set_mac_frame_buffer(monitor, mode.depth, x_native_byte_order);
+	set_mac_frame_buffer(monitor);
 
 	// Everything went well
 	init_ok = true;
@@ -890,7 +896,11 @@ driver_window::~driver_window()
 	if (have_shm) {
 		XShmDetach(x_display, &shminfo);
 #ifdef ENABLE_VOSF
-		the_host_buffer = NULL;	// don't free() in driver_base dtor
+		if (use_vosf) {
+			the_host_buffer = NULL;	// don't free() in driver_base dtor
+		} else {
+			the_buffer_copy = NULL; // don't free() in driver_base dtor
+		}
 #else
 		the_buffer_copy = NULL; // don't free() in driver_base dtor
 #endif
@@ -1226,7 +1236,6 @@ driver_fbdev::driver_fbdev(X11_monitor_desc &m) : driver_dga(m)
 	}
 	
 #if ENABLE_VOSF
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
 	// Screen_blitter_init() returns TRUE if VOSF is mandatory
 	// i.e. the framebuffer update function is not Blit_Copy_Raw
 	use_vosf = Screen_blitter_init(visualFormat, true, mode.depth);
@@ -1241,15 +1250,12 @@ driver_fbdev::driver_fbdev(X11_monitor_desc &m) : driver_dga(m)
 	  // Fake image for DGA/VOSF mode to know about display bounds
 	  img = new FakeXImage(width, height, depth_of_video_mode(mode));
 	}
-#else
-	use_vosf = false;
-#endif
 #endif
 	
 	// Set frame buffer base
 	const_cast<video_mode *>(&mode)->bytes_per_row = bytes_per_row;
 	const_cast<video_mode *>(&mode)->depth = DepthModeForPixelDepth(fb_depth);
-	set_mac_frame_buffer(monitor, mode.depth, true);
+	set_mac_frame_buffer(monitor);
 
 	// Everything went well
 	init_ok = true;
@@ -1363,7 +1369,6 @@ driver_xf86dga::driver_xf86dga(X11_monitor_desc &m)
 	// Init blitting routines
 	int bytes_per_row = TrivialBytesPerRow((v_width + 7) & ~7, mode.depth);
 #if ENABLE_VOSF
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
 	// Screen_blitter_init() returns TRUE if VOSF is mandatory
 	// i.e. the framebuffer update function is not Blit_Copy_Raw
 	use_vosf = Screen_blitter_init(visualFormat, x_native_byte_order, depth_of_video_mode(mode));
@@ -1378,14 +1383,11 @@ driver_xf86dga::driver_xf86dga(X11_monitor_desc &m)
 	  // Fake image for DGA/VOSF mode to know about display bounds
 	  img = new FakeXImage((v_width + 7) & ~7, height, depth_of_video_mode(mode));
 	}
-#else
-	use_vosf = false;
-#endif
 #endif
 	
 	// Set frame buffer base
 	const_cast<video_mode *>(&mode)->bytes_per_row = bytes_per_row;
-	set_mac_frame_buffer(monitor, mode.depth, true);
+	set_mac_frame_buffer(monitor);
 
 	// Everything went well
 	init_ok = true;
@@ -2591,7 +2593,6 @@ static void video_refresh_dga(void)
 }
 
 #ifdef ENABLE_VOSF
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
 static void video_refresh_dga_vosf(void)
 {
 	// Quit DGA mode if requested
@@ -2608,7 +2609,6 @@ static void video_refresh_dga_vosf(void)
 		}
 	}
 }
-#endif
 
 static void video_refresh_window_vosf(void)
 {
@@ -2664,7 +2664,7 @@ static void VideoRefreshInit(void)
 {
 	// TODO: set up specialised 8bpp VideoRefresh handlers ?
 	if (display_type == DISPLAY_DGA) {
-#if ENABLE_VOSF && (REAL_ADDRESSING || DIRECT_ADDRESSING)
+#ifdef ENABLE_VOSF
 		if (use_vosf)
 			video_refresh = video_refresh_dga_vosf;
 		else

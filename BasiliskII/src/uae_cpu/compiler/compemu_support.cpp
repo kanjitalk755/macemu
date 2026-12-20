@@ -27,10 +27,6 @@
 
 #if USE_JIT
 
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
-#error "Only Real or Direct Addressing is supported with the JIT Compiler"
-#endif
-
 #if X86_ASSEMBLY && !SAHF_SETO_PROFITABLE
 #error "Only [LS]AHF scheme to [gs]et flags is supported with the JIT Compiler"
 #endif
@@ -5117,6 +5113,12 @@ bool compiler_use_jit(void)
 		return false;
 	}
 	
+	// Don't use JIT in 24-bit addressing mode
+	if (TwentyFourBitAddressing) {
+		write_log("<JIT compiler> : JIT is not supported in 24-bit addressing mode, disabling.\n");
+		return false;
+	}
+
 	// Enable JIT for 68020+ emulation only
 	if (CPUType < 2) {
 		write_log("<JIT compiler> : JIT is not supported in 680%d0 emulation mode, disabling.\n", CPUType);
@@ -7013,13 +7015,8 @@ void execute_normal(void)
 	if (!check_for_cache_miss()) {
 		cpu_history pc_hist[MAXRUN];
 		int blocklen = 0;
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
 		start_pc_p = regs.pc_p;
 		start_pc = get_virtual_address(regs.pc_p);
-#else
-		start_pc_p = regs.pc_oldp;  
-		start_pc = regs.pc; 
-#endif
 		for (;;)  { /* Take note: This is the do-it-normal loop */
 			pc_hist[blocklen++].location = (uae_u16 *)regs.pc_p;
 			uae_u32 opcode = GET_OPCODE;

@@ -43,9 +43,6 @@
 // Using 68k emulator
 #define EMULATED_68K 1
 
-// Mac ROM is write protected
-#define ROM_IS_WRITE_PROTECTED 1
-
 // ExtFS is supported
 #define SUPPORTS_EXTFS 1
 
@@ -113,7 +110,7 @@ static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {__asm__ ("rolw $8,%0"
 
 #else
 
-// PowerPC (memory.cpp not used, so no optimization necessary)
+// PowerPC
 static inline uae_u32 do_get_mem_long(uae_u32 *a) {return *a;}
 static inline uae_u32 do_get_mem_word(uae_u16 *a) {return *a;}
 static inline void do_put_mem_long(uae_u32 *a, uae_u32 v) {*a = v;}
@@ -129,11 +126,8 @@ static inline void do_put_mem_word(uae_u16 *a, uae_u32 v) {*a = v;}
 #define do_get_mem_byte(a) ((uae_u32)*((uae_u8 *)(a)))
 #define do_put_mem_byte(a, v) (*(uae_u8 *)(a) = (v))
 
-#define call_mem_get_func(func, addr) ((*func)(addr))
-#define call_mem_put_func(func, addr, v) ((*func)(addr, v))
 #define __inline__ inline
 #define CPU_EMU_SIZE 0
-#undef NO_INLINE_MEMORY_ACCESS
 #define REGPARAM2
 #define ENUMDECL typedef enum
 #define ENUMNAME(name) name

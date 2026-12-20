@@ -63,13 +63,6 @@
 #define USE_ETHER_FULL_DRIVER 1
 #endif
 
-// Mac ROM is write protected when banked memory is used
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
-# define ROM_IS_WRITE_PROTECTED 0
-# define USE_SCRATCHMEM_SUBTERFUGE 1
-#else
-# define ROM_IS_WRITE_PROTECTED 1
-#endif
 // Configure PowerPC emulator
 #define PPC_REENTRANT_JIT 1
 #define PPC_CHECK_INTERRUPTS 1

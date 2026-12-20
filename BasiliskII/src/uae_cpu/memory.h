@@ -23,80 +23,24 @@
 #ifndef UAE_MEMORY_H
 #define UAE_MEMORY_H
 
-#if !DIRECT_ADDRESSING && !REAL_ADDRESSING
-
-typedef uae_u32 (REGPARAM2 *mem_get_func)(uaecptr) REGPARAM;
-typedef void (REGPARAM2 *mem_put_func)(uaecptr, uae_u32) REGPARAM;
-typedef uae_u8 *(REGPARAM2 *xlate_func)(uaecptr) REGPARAM;
-
-#undef DIRECT_MEMFUNCS_SUCCESSFUL
-
-typedef struct {
-    /* These ones should be self-explanatory... */
-    mem_get_func lget, wget, bget;
-    mem_put_func lput, wput, bput;
-    /* Use xlateaddr to translate an Amiga address to a uae_u8 * that can
-     * be used to address memory without calling the wget/wput functions.
-     * This doesn't work for all memory banks, so this function may call
-     * abort(). */
-    xlate_func xlateaddr;
-} addrbank;
-
-extern addrbank ram_bank;	// Mac RAM
-extern addrbank rom_bank;	// Mac ROM
-
-/* Default memory access functions */
-
-extern uae_u8 *REGPARAM2 default_xlate(uaecptr addr) REGPARAM;
-
-#define bankindex(addr) (((uaecptr)(addr)) >> 16)
-
-extern addrbank *mem_banks[65536];
-#define get_mem_bank(addr) (*mem_banks[bankindex(addr)])
-#define put_mem_bank(addr, b) (mem_banks[bankindex(addr)] = (b))
-
-extern void memory_init(void);
-extern void map_banks(addrbank *bank, int first, int count);
-
-#ifndef NO_INLINE_MEMORY_ACCESS
-
-#define longget(addr) (call_mem_get_func(get_mem_bank(addr).lget, addr))
-#define wordget(addr) (call_mem_get_func(get_mem_bank(addr).wget, addr))
-#define byteget(addr) (call_mem_get_func(get_mem_bank(addr).bget, addr))
-#define longput(addr,l) (call_mem_put_func(get_mem_bank(addr).lput, addr, l))
-#define wordput(addr,w) (call_mem_put_func(get_mem_bank(addr).wput, addr, w))
-#define byteput(addr,b) (call_mem_put_func(get_mem_bank(addr).bput, addr, b))
-
-#else
-
-extern uae_u32 longget(uaecptr addr);
-extern uae_u32 wordget(uaecptr addr);
-extern uae_u32 byteget(uaecptr addr);
-extern void longput(uaecptr addr, uae_u32 l);
-extern void wordput(uaecptr addr, uae_u32 w);
-extern void byteput(uaecptr addr, uae_u32 b);
-
+#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
+#error "Basilisk II requires REAL_ADDRESSING or DIRECT_ADDRESSING"
 #endif
-
-#define longget_1 longget
-#define wordget_1 wordget
-#define byteget_1 byteget
-#define longput_1 longput
-#define wordput_1 wordput
-#define byteput_1 byteput
-
-#endif /* !DIRECT_ADDRESSING && !REAL_ADDRESSING */
 
 #if REAL_ADDRESSING
 const uintptr MEMBaseDiff = 0;
 #elif DIRECT_ADDRESSING
 extern uintptr MEMBaseDiff;
+extern uint32 AddrMask;
 #endif
 
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
 static __inline__ uae_u8 *do_get_real_address(uaecptr addr)
 {
+#if DIRECT_ADDRESSING
+	return (uae_u8 *)MEMBaseDiff + (addr & AddrMask);
+#else
 	return (uae_u8 *)MEMBaseDiff + addr;
+#endif
 }
 static __inline__ uae_u32 do_get_virtual_address(uae_u8 *addr)
 {
@@ -140,38 +84,6 @@ static __inline__ uae_u32 get_virtual_address(uae_u8 *addr)
 {
 	return do_get_virtual_address(addr);
 }
-#else
-static __inline__ uae_u32 get_long(uaecptr addr)
-{
-    return longget_1(addr);
-}
-static __inline__ uae_u32 get_word(uaecptr addr)
-{
-    return wordget_1(addr);
-}
-static __inline__ uae_u32 get_byte(uaecptr addr)
-{
-    return byteget_1(addr);
-}
-static __inline__ void put_long(uaecptr addr, uae_u32 l)
-{
-    longput_1(addr, l);
-}
-static __inline__ void put_word(uaecptr addr, uae_u32 w)
-{
-    wordput_1(addr, w);
-}
-static __inline__ void put_byte(uaecptr addr, uae_u32 b)
-{
-    byteput_1(addr, b);
-}
-static __inline__ uae_u8 *get_real_address(uaecptr addr)
-{
-    return get_mem_bank(addr).xlateaddr(addr);
-}
-/* gb-- deliberately not implemented since it shall not be used... */
-extern uae_u32 get_virtual_address(uae_u8 *addr);
-#endif /* DIRECT_ADDRESSING || REAL_ADDRESSING */
 
 #endif /* MEMORY_H */
 

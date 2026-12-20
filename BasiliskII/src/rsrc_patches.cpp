@@ -102,14 +102,12 @@ void CheckLoad(uint32 type, int16 id, uint8 *p, uint32 size)
 			D(bug("  patch 1 applied\n"));
 		}
 
-#if !ROM_IS_WRITE_PROTECTED
 		// Set fake handle at 0x0000 to some safe place (so broken Mac programs won't write into Mac ROM) (7.1, 7.5, 8.0)
 		static const uint8 dat2[] = {0x20, 0x78, 0x02, 0xae, 0xd1, 0xfc, 0x00, 0x01, 0x00, 0x00, 0x21, 0xc8, 0x00, 0x00};
 		base = find_rsrc_data(p, size, dat2, sizeof(dat2));
 		if (base) {
 			p16 = (uint16 *)(p + base);
 
-#if defined(USE_SCRATCHMEM_SUBTERFUGE)
 			// Set 0x0000 to scratch memory area
 			extern uint8 *ScratchMem;
 			const uint32 ScratchMemBase = Host2MacAddr(ScratchMem);
@@ -118,9 +116,6 @@ void CheckLoad(uint32 type, int16 id, uint8 *p, uint32 size)
 			*p16++ = htons(ScratchMemBase);
 			*p16++ = htons(M68K_NOP);
 			*p16 = htons(M68K_NOP);
-#else
-#error System specific handling for writable ROM is required here
-#endif
 			FlushCodeCache(p + base, 14);
 			D(bug("  patch 2 applied\n"));
 		}
@@ -134,7 +129,6 @@ void CheckLoad(uint32 type, int16 id, uint8 *p, uint32 size)
 		if (base) {
 			p16 = (uint16 *)(p + base);
 
-#if defined(USE_SCRATCHMEM_SUBTERFUGE)
 			// Set 0x0000 to scratch memory area
 			extern uint8 *ScratchMem;
 			const uint32 ScratchMemBase = Host2MacAddr(ScratchMem);
@@ -143,13 +137,9 @@ void CheckLoad(uint32 type, int16 id, uint8 *p, uint32 size)
 			*p16++ = htons(ScratchMemBase);
 			*p16++ = htons(M68K_NOP);
 			*p16 = htons(M68K_NOP);
-#else
-#error System specific handling for writable ROM is required here
-#endif
 			FlushCodeCache(p + base, 14);
 			D(bug("  patch 1 applied\n"));
 		}
-#endif
 
 	} else if (type == FOURCC('P','T','C','H') && id == 630) {
 		D(bug("PTCH 630 found\n"));

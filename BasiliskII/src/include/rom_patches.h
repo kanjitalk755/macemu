@@ -21,6 +21,8 @@
 #ifndef ROM_PATCHES_H
 #define ROM_PATCHES_H
 
+#include <stdio.h>
+
 // ROM version number, set by CheckROM()
 enum {
 	ROM_VERSION_64K = 0x0000,		// Original Macintosh (64KB)
@@ -29,6 +31,39 @@ enum {
 	ROM_VERSION_II = 0x0178,		// Not 32-bit clean Mac II ROMs (256KB)
 	ROM_VERSION_32 = 0x067c			// 32-bit clean Mac II ROMs (512KB/1MB)
 };
+
+// ROM & Classic 24-bit address space constants
+const uint32 ROM_MIN_SIZE = 64 * 1024;
+const uint32 ROM_MAX_SIZE = 1024 * 1024;
+const uint32 ROM_HEADER_PEEK_SIZE = 10;
+const uint32 CLASSIC_RAM_SIZE = 0x00400000;			// 4 MB (Classic ROM sits at 0x00400000)
+const uint32 CLASSIC_ADDR_SPACE_SIZE = 0x01000000;	// 16 MB full 24-bit address space
+
+inline bool IsValidROMSize(uint32 size)
+{
+	return size >= ROM_MIN_SIZE && size <= ROM_MAX_SIZE && (size & (size - 1)) == 0;
+}
+
+inline uint16 ReadROMVersion(const uint8 *hdr)
+{
+	return (uint16(hdr[8]) << 8) | hdr[9];
+}
+
+// Adjusts ram_size for 24-bit Classic ROMs in DIRECT_ADDRESSING and returns the
+// total host virtual address space size to allocate for RAM + ROM (+ scratch).
+inline uint32 PrepareRAMRomLayout(const uint8 *rom_hdr, uint32 &ram_size, uint32 extra_size)
+{
+#if DIRECT_ADDRESSING
+	if (ReadROMVersion(rom_hdr) == ROM_VERSION_CLASSIC) {
+		// Mac Classic ROM expects ROM at 0x00400000 and probes up to 4 MB of RAM.
+		ram_size = CLASSIC_RAM_SIZE;
+		return CLASSIC_ADDR_SPACE_SIZE;
+	}
+#else
+	(void)rom_hdr;
+#endif
+	return ram_size + extra_size;
+}
 
 extern uint16 ROMVersion;
 
@@ -47,6 +82,8 @@ extern uint32 GetScrapPatch;
 // Flag: print ROM information in PatchROM()
 extern bool PrintROMInfo;
 
+extern FILE *OpenROMFile(const char *rom_path, uint8 rom_hdr[ROM_HEADER_PEEK_SIZE]);
+extern bool LoadROMFromFile(FILE *rom_file);
 extern bool CheckROM(void);
 extern bool PatchROM(void);
 extern void InstallDrivers(uint32 pb);

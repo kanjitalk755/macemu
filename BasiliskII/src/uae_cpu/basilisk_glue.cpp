@@ -37,19 +37,14 @@
 uint32 RAMBaseMac = 0;		// RAM base (Mac address space) gb-- initializer is important
 uint8 *RAMBaseHost;			// RAM base (host address space)
 uint32 RAMSize;				// Size of RAM
+uint32 RAMRomAreaSize = 0;	// Allocated host area size at RAMBaseHost
 uint32 ROMBaseMac;			// ROM base (Mac address space)
 uint8 *ROMBaseHost;			// ROM base (host address space)
 uint32 ROMSize;				// Size of ROM
 
-#if !REAL_ADDRESSING
-// Mac frame buffer
-uint8 *MacFrameBaseHost;	// Frame buffer base (host address space)
-uint32 MacFrameSize;		// Size of frame buffer
-int MacFrameLayout;			// Frame buffer layout
-#endif
-
 #if DIRECT_ADDRESSING
 uintptr MEMBaseDiff;		// Global offset between a Mac address and its Host equivalent
+uint32 AddrMask = 0xffffffff;	// 0x00ffffff in 24-bit addressing mode, 0xffffffff in 32-bit
 #endif
 
 #if USE_JIT
@@ -72,28 +67,10 @@ bool Init680x0(void)
 	ROMBaseMac = (uintptr)ROMBaseHost;
 #elif DIRECT_ADDRESSING
 	// Mac address space = host address space minus constant offset (MEMBaseDiff)
-	// NOTE: MEMBaseDiff is set up in main_unix.cpp/main()
+	// NOTE: MEMBaseDiff is set up in main_*.cpp
+	AddrMask = TwentyFourBitAddressing ? 0x00ffffff : 0xffffffff;
 	RAMBaseMac = 0;
 	ROMBaseMac = Host2MacAddr(ROMBaseHost);
-#else
-	// Initialize UAE memory banks
-	RAMBaseMac = 0;
-	switch (ROMVersion) {
-		case ROM_VERSION_64K:
-		case ROM_VERSION_PLUS:
-		case ROM_VERSION_CLASSIC:
-			ROMBaseMac = 0x00400000;
-			break;
-		case ROM_VERSION_II:
-			ROMBaseMac = 0x00a00000;
-			break;
-		case ROM_VERSION_32:
-			ROMBaseMac = 0x40800000;
-			break;
-		default:
-			return false;
-	}
-	memory_init();
 #endif
 
 	init_m68k();
@@ -119,17 +96,6 @@ void Exit680x0(void)
 	exit_m68k();
 }
 
-
-/*
- *  Initialize memory mapping of frame buffer (called upon video mode change)
- */
-
-void InitFrameBufferMapping(void)
-{
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
-	memory_init();
-#endif
-}
 
 /*
  *  Reset and start 680x0 emulation (doesn't return)

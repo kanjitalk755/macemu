@@ -38,15 +38,11 @@ AC_ARG_WITH(bincue,
 
 dnl Addressing modes.
 AC_ARG_ENABLE(addressing,
-[  --enable-addressing=AM  specify the addressing mode to use [default=fastest]],
+[  --enable-addressing=AM  specify the addressing mode to use [default=direct]],
 [ case "$enableval" in
-    direct)	ADDRESSING_TEST_ORDER="direct";;
-    banks)	ADDRESSING_TEST_ORDER="banks";;
-    fastest)ADDRESSING_TEST_ORDER="direct banks";;
-    *)		AC_MSG_ERROR([--enable-addressing takes only one of the following values: fastest, direct, banks]);;
+    direct|fastest) ;;
+    *)		AC_MSG_ERROR([--enable-addressing takes only one of the following values: fastest, direct]);;
   esac
-],
-[ ADDRESSING_TEST_ORDER="direct banks"
 ])
 
 AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x, rather than SDL 2.x [default=no]], [WANT_SDL_VERSION_MAJOR=3], [WANT_SDL_VERSION_MAJOR=2])
@@ -227,35 +223,8 @@ else
 fi
 
 dnl Determine the addressing mode to use
-ADDRESSING_MODE=""
-AC_MSG_CHECKING([for the addressing mode to use])
-for am in $ADDRESSING_TEST_ORDER; do
-  case $am in
-  direct)
-    dnl Direct addressing mode (constant offset)
-    ADDRESSING_MODE="direct"
-    DEFINES="$DEFINES -DDIRECT_ADDRESSING"
-    break
-    ;;
-  banks)
-    dnl Default addressing mode
-    ADDRESSING_MODE="memory banks"
-    break
-    ;;
-  *)
-    AC_MSG_ERROR([Internal configure.ac script error for $am addressing mode])
-  esac
-done
-AC_MSG_RESULT($ADDRESSING_MODE)
-if [[ "x$ADDRESSING_MODE" = "x" ]]; then
-  AC_MSG_WARN([Sorry, no suitable addressing mode in $ADDRESSING_TEST_ORDER])
-  ADDRESSING_MODE="memory banks"
-fi
-
-dnl Banked Memory Addressing mode is not supported by the JIT compiler
-if [[ "x$WANT_JIT" = "xyes" -a "x$ADDRESSING_MODE" = "xmemory banks" ]]; then
-  AC_MSG_ERROR([Sorry, the JIT Compiler requires Direct Addressing, at least])
-fi
+ADDRESSING_MODE="direct"
+DEFINES="$DEFINES -DDIRECT_ADDRESSING"
 
 dnl Check for GAS.
 HAVE_GAS=no
@@ -562,7 +531,7 @@ AC_CHECK_FUNCS(isnan isinf finite isnormal signbit)
 
 dnl UAE CPU sources for all non-m68k-native architectures.
 CPUINCLUDES="-I../uae_cpu"
-CPUSRCS="../uae_cpu/basilisk_glue.cpp ../uae_cpu/memory.cpp ../uae_cpu/newcpu.cpp ../uae_cpu/readcpu.cpp $FPUSRCS cpustbl.cpp cpudefs.cpp $CPUSRCS $JITSRCS"
+CPUSRCS="../uae_cpu/basilisk_glue.cpp ../uae_cpu/newcpu.cpp ../uae_cpu/readcpu.cpp $FPUSRCS cpustbl.cpp cpudefs.cpp $CPUSRCS $JITSRCS"
 
 dnl We really want SDL for now
 if [[ "x$WANT_SDL_VERSION_MAJOR" = "x3" ]]; then

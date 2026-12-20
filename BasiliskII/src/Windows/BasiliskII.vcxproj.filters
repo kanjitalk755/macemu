@@ -162,9 +162,6 @@
     <ClCompile Include="..\uae_cpu\basilisk_glue.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\uae_cpu\memory.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="..\uae_cpu\newcpu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

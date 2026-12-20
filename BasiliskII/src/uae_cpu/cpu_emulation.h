@@ -32,29 +32,11 @@
 extern uint32 RAMBaseMac;		// RAM base (Mac address space), does not include Low Mem when != 0
 extern uint8 *RAMBaseHost;		// RAM base (host address space)
 extern uint32 RAMSize;			// Size of RAM
+extern uint32 RAMRomAreaSize;	// Allocated host area size at RAMBaseHost
 
 extern uint32 ROMBaseMac;		// ROM base (Mac address space)
 extern uint8 *ROMBaseHost;		// ROM base (host address space)
 extern uint32 ROMSize;			// Size of ROM
-
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
-// If we are not using real or direct addressing, the Mac frame buffer gets
-// mapped to this location. The memory must be allocated by VideoInit().
-// If multiple monitors are used, they must share the frame buffer
-const uint32 MacFrameBaseMac = 0xa0000000;
-extern uint8 *MacFrameBaseHost;	// Frame buffer base (host address space)
-extern uint32 MacFrameSize;		// Size of frame buffer
-#endif
-extern int MacFrameLayout;		// Frame buffer layout (see defines below)
-
-// Possible frame buffer layouts
-enum {
-	FLAYOUT_NONE,				// No frame buffer
-	FLAYOUT_DIRECT,				// Frame buffer is in MacOS layout, no conversion needed
-	FLAYOUT_HOST_555,			// 16 bit, RGB 555, host byte order
-	FLAYOUT_HOST_565,			// 16 bit, RGB 565, host byte order
-	FLAYOUT_HOST_888			// 32 bit, RGB 888, host byte order
-};
 
 // Mac memory access functions
 #include "memory.h"
@@ -80,7 +62,6 @@ static inline void *Mac2Mac_memcpy(uint32 dest, uint32 src, size_t n) {return me
 // Initialization
 extern bool Init680x0(void);	// This routine may want to look at CPUType/FPUType to set up the appropriate emulation
 extern void Exit680x0(void);
-extern void InitFrameBufferMapping(void);
 
 // 680x0 dynamic recompilation activation flag
 #if USE_JIT

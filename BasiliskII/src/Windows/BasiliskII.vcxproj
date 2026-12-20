@@ -115,7 +115,6 @@
     <ClCompile Include="..\uae_cpu\cpustbl.cpp" />
     <ClCompile Include="..\uae_cpu\cpustbl_nf.cpp" />
     <ClCompile Include="..\uae_cpu\fpu\fpu_ieee.cpp" />
-    <ClCompile Include="..\uae_cpu\memory.cpp" />
     <ClCompile Include="..\uae_cpu\newcpu.cpp" />
     <ClCompile Include="..\uae_cpu\readcpu.cpp" />
     <ClCompile Include="..\user_strings.cpp" />

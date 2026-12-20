@@ -70,7 +70,6 @@ extern void flush_icache_range(uint8 *start, uint32 size); // from compemu_suppo
 #endif
 
 // Constants
-const TCHAR ROM_FILE_NAME[] = TEXT("ROM");
 const int SCRATCH_MEM_SIZE = 0x10000;	// Size of scratch memory area
 
 
@@ -97,9 +96,7 @@ static SDL_Mutex *intflag_lock = NULL;				// Mutex to protect InterruptFlags
 #define LOCK_INTFLAGS SDL_LockMutex(intflag_lock)
 #define UNLOCK_INTFLAGS SDL_UnlockMutex(intflag_lock)
 
-#if USE_SCRATCHMEM_SUBTERFUGE
 uint8 *ScratchMem = NULL;			// Scratch memory for Mac ROM writes
-#endif
 
 #if REAL_ADDRESSING
 static bool lm_area_mapped = false;	// Flag: Low Memory area mmap()ped
@@ -370,24 +367,25 @@ int main(int argc, char **argv)
 	// Initialize VM system
 	vm_init();
 
-	// Create areas for Mac RAM and ROM
-	uint8 *ram_rom_area = (uint8 *)vm_acquire_mac(RAMSize + 0x100000);
+	// Open Mac ROM and peek version before allocating RAM/ROM
+	uint8 rom_hdr[ROM_HEADER_PEEK_SIZE] = {0};
+	FILE *rom_file = OpenROMFile(PrefsFindString("rom"), rom_hdr);
+	if (rom_file == NULL) {
+		QuitEmulator();
+	}
+	RAMRomAreaSize = PrepareRAMRomLayout(rom_hdr, RAMSize, ROM_MAX_SIZE + SCRATCH_MEM_SIZE);
+
+	// Create areas for Mac RAM, ROM, and scratch memory
+	uint8 *ram_rom_area = (uint8 *)vm_acquire_mac(RAMRomAreaSize);
 	if (ram_rom_area == VM_MAP_FAILED) {
+		fclose(rom_file);
 		ErrorAlert(STR_NO_MEM_ERR);
 		QuitEmulator();
 	}
 	RAMBaseHost = ram_rom_area;
 	ROMBaseHost = RAMBaseHost + RAMSize;
 
-#if USE_SCRATCHMEM_SUBTERFUGE
-	// Allocate scratch memory
-	ScratchMem = (uint8 *)vm_acquire_mac(SCRATCH_MEM_SIZE);
-	if (ScratchMem == VM_MAP_FAILED) {
-		ErrorAlert(STR_NO_MEM_ERR);
-		QuitEmulator();
-	}
-	ScratchMem += SCRATCH_MEM_SIZE/2;	// ScratchMem points to middle of block
-#endif
+	ScratchMem = ROMBaseHost + ROM_MAX_SIZE + SCRATCH_MEM_SIZE / 2;
 
 #if DIRECT_ADDRESSING
 	// RAMBaseMac shall always be zero
@@ -397,32 +395,9 @@ int main(int argc, char **argv)
 #endif
 	D(bug("Mac RAM starts at %p (%08x)\n", RAMBaseHost, RAMBaseMac));
 	D(bug("Mac ROM starts at %p (%08x)\n", ROMBaseHost, ROMBaseMac));
-	
-	// Get rom file path from preferences
-	const char* rom_path = PrefsFindString("rom");
 
 	// Load Mac ROM
-	HANDLE rom_fh = CreateFile((rom_path != NULL) ? rom_path : ROM_FILE_NAME,
-							   GENERIC_READ,
-							   FILE_SHARE_READ, NULL,
-							   OPEN_EXISTING,
-							   FILE_ATTRIBUTE_NORMAL,
-							   NULL);
-	if (rom_fh == INVALID_HANDLE_VALUE) {
-		ErrorAlert(STR_NO_ROM_FILE_ERR);
-		QuitEmulator();
-	}
-	printf(GetString(STR_READING_ROM_FILE));
-	ROMSize = GetFileSize(rom_fh, NULL);
-	if (ROMSize != 64*1024 && ROMSize != 128*1024 && ROMSize != 256*1024 && ROMSize != 512*1024 && ROMSize != 1024*1024) {
-		ErrorAlert(STR_ROM_SIZE_ERR);
-		CloseHandle(rom_fh);
-		QuitEmulator();
-	}
-	DWORD bytes_read;
-	if (ReadFile(rom_fh, ROMBaseHost, ROMSize, &bytes_read, NULL) == 0 || bytes_read != ROMSize) {
-		ErrorAlert(STR_ROM_FILE_READ_ERR);
-		CloseHandle(rom_fh);
+	if (!LoadROMFromFile(rom_file)) {
 		QuitEmulator();
 	}
 
@@ -487,20 +462,14 @@ void QuitEmulator(void)
 	// Deinitialize everything
 	ExitAll();
 
-	// Free ROM/RAM areas
-	if (RAMBaseHost != VM_MAP_FAILED) {
-		vm_release(RAMBaseHost, RAMSize + 0x100000);
+	// Free ROM/RAM areas (includes ScratchMem)
+	if (RAMBaseHost != NULL && RAMBaseHost != VM_MAP_FAILED && RAMRomAreaSize > 0) {
+		vm_release(RAMBaseHost, RAMRomAreaSize);
 		RAMBaseHost = NULL;
 		ROMBaseHost = NULL;
+		RAMRomAreaSize = 0;
 	}
-
-#if USE_SCRATCHMEM_SUBTERFUGE
-	// Delete scratch memory area
-	if (ScratchMem != (uint8 *)VM_MAP_FAILED) {
-		vm_release((void *)(ScratchMem - SCRATCH_MEM_SIZE/2), SCRATCH_MEM_SIZE);
-		ScratchMem = NULL;
-	}
-#endif
+	ScratchMem = NULL;
 
 	// Exit VM wrappers
 	vm_exit();

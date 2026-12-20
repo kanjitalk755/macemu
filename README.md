@@ -124,13 +124,14 @@ $ make
 ```
 ### Addressing Modes
 
-Both emulators select their memory addressing mode at compile time (`--enable-addressing=direct|real|banks`):
+Both emulators select their memory addressing mode at compile time (`--enable-addressing=direct|real`):
 
 | Mode | Supported by | How it works | When it's used |
 |---|---|---|---|
-| **`direct`** (`DIRECT_ADDRESSING`) | Basilisk II, SheepShaver | Reserves one contiguous host memory block (`RAM + ROM + framebuffer`); translates `host = MEMBaseDiff + mac`. Supports JIT. | **Default on all modern builds** (macOS `arm64`/`x86_64`, Windows, 64-bit Linux). Requires 32-bit clean ROMs (`ROM_VERSION_32`). |
+| **`direct`** (`DIRECT_ADDRESSING`) | Basilisk II, SheepShaver | Reserves one contiguous host memory block (`RAM + ROM + framebuffer`); translates `host = MEMBaseDiff + (mac & AddrMask)`. Supports JIT (32-bit mode) and runtime 24-bit Classic/SE ROMs (`ROM_VERSION_CLASSIC` / System 6). | **Default on all modern builds** (macOS `arm64`/`x86_64`, Windows, 64-bit Linux). |
 | **`real`** (`REAL_ADDRESSING`) | Basilisk II, SheepShaver | Maps guest RAM directly at host address `0x00000000` (`host == mac`). | Required for **native-PPC SheepShaver** (`EMULATED_PPC=no`) on PowerPC Mac OS X (e.g. OS X 10.5 Leopard) and PowerPC Linux; also used on legacy 32-bit OSes. Blocked on 64-bit hosts, modern macOS/Windows, and Linux unless `vm.mmap_min_addr=0` (use `--enable-addressing=direct` on 64-bit Linux). |
-| **`banks`** (virtual) | Basilisk II only | 64 KB bank lookup table (`mem_banks[addr >> 16]`) with per-bank read/write handlers. Interpreter-only (no JIT). | Portable fallback and the **only mode supporting 24-bit Classic/SE ROMs** (`ROM_VERSION_CLASSIC` / System 6) by mirroring the 16 MB address space across upper-byte flag bits. |
+
+> **Note:** The legacy `banks` (virtual) addressing mode previously required for 24-bit Classic ROMs has been removed and replaced by runtime 24-bit addressing support in `direct` mode.
 
 See [BasiliskII/TECH](BasiliskII/TECH) for additional low-level memory layout details.
 

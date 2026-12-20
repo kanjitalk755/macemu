@@ -66,7 +66,7 @@ B2_SRCS = \
 	main.cpp rom_patches.cpp slot_rom.cpp rsrc_patches.cpp emul_op.cpp macos_util.cpp xpram.cpp serial.cpp ether.cpp video.cpp \
 	main_unix.cpp xpram_unix.cpp ether_unix.cpp \
 	video_sdl.cpp video_sdl2.cpp video_sdl3.cpp \
-	basilisk_glue.cpp memory.cpp newcpu.cpp readcpu.cpp fpu_uae.cpp \
+	basilisk_glue.cpp newcpu.cpp readcpu.cpp fpu_uae.cpp \
 	cpudefs.cpp cpustbl.cpp cpuemu1.cpp cpuemu2.cpp cpuemu3.cpp cpuemu4.cpp cpuemu5.cpp cpuemu6.cpp cpuemu7.cpp cpuemu8.cpp
 
 B2_OBJS = $(addprefix $(OBJ_B2)/,$(addsuffix .o,$(basename $(B2_SRCS))))

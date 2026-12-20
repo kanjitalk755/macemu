@@ -46,6 +46,9 @@ using std::vector;
    both depth and resolution is "SwitchMode"...
 */
 
+// Classic 1-bit framebuffer offset from top of Mac RAM (ScrnBase = RAMSize - 0x5900)
+const uint32 CLASSIC_FRAME_BUFFER_OFFSET = 0x5900;
+
 // Color depth codes
 enum video_depth {
 	VDEPTH_1BIT,  // 2 colors

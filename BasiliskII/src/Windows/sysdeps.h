@@ -62,14 +62,6 @@
 /* The m68k emulator uses a prefetch buffer ? */
 #define USE_PREFETCH_BUFFER 0
 
-/* Mac ROM is write protected when banked memory is used */
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
-# define ROM_IS_WRITE_PROTECTED 0
-# define USE_SCRATCHMEM_SUBTERFUGE 1
-#else
-# define ROM_IS_WRITE_PROTECTED 1
-#endif
-
 /* Direct Addressing requires Video on SEGV signals in plain X11 mode */
 #if DIRECT_ADDRESSING && (!ENABLE_VOSF && !USE_SDL_VIDEO)
 # undef  ENABLE_VOSF
@@ -295,11 +287,8 @@ static inline uae_u32 do_byteswap_16_g(uae_u32 v)
 #define do_get_mem_byte(a) ((uae_u32)*((uae_u8 *)(a)))
 #define do_put_mem_byte(a, v) (*(uae_u8 *)(a) = (v))
 
-#define call_mem_get_func(func, addr) ((*func)(addr))
-#define call_mem_put_func(func, addr, v) ((*func)(addr, v))
 #define __inline__ inline
 #define CPU_EMU_SIZE 0
-#undef NO_INLINE_MEMORY_ACCESS
 #define ENUMDECL typedef enum
 #define ENUMNAME(name) name
 #define write_log printf

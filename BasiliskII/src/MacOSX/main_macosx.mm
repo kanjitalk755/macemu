@@ -30,9 +30,7 @@
 
 #include <pthread.h>
 
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
-# include <sys/mman.h>
-#endif
+#include <sys/mman.h>
 
 #include <string>
 using std::string;
@@ -68,7 +66,6 @@ extern void flush_icache_range(uint8 *start, uint32 size); // from compemu_suppo
 
 
 // Constants
-const char ROM_FILE_NAME[] = "ROM";
 const int SCRATCH_MEM_SIZE = 0x10000;	// Size of scratch memory area
 
 
@@ -88,9 +85,7 @@ static pthread_mutex_t intflag_lock = PTHREAD_MUTEX_INITIALIZER;	// Mutex to pro
 #define LOCK_INTFLAGS pthread_mutex_lock(&intflag_lock)
 #define UNLOCK_INTFLAGS pthread_mutex_unlock(&intflag_lock)
 
-#if USE_SCRATCHMEM_SUBTERFUGE
 uint8 *ScratchMem = NULL;			// Scratch memory for Mac ROM writes
-#endif
 
 #ifdef ENABLE_MON
 static struct sigaction sigint_sa;	// sigaction for SIGINT handler
@@ -331,9 +326,7 @@ bool InitEmulator (void)
 	if (RAMSize > 1023*1024*1024)						// Cap to 1023MB (APD crashes at 1GB)
 		RAMSize = 1023*1024*1024;
 
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
 	RAMSize = RAMSize & -getpagesize();					// Round down to page boundary
-#endif
 	
 	// Initialize VM system
 	vm_init();
@@ -375,6 +368,24 @@ bool InitEmulator (void)
 	*str = 0;		// Eliminate unused variable warning
 #endif /* REAL_ADDRESSING */
 
+	// Get rom file path from preferences
+	const char *rom_path = PrefsFindString("rom");
+	if (!rom_path) {
+		if (bundle) {
+			WarningAlert("No rom pathname set. Trying BasiliskII.app/ROM");
+		} else {
+			WarningAlert("No rom pathname set. Trying ./ROM");
+		}
+	}
+
+	// Open Mac ROM and peek version before allocating RAM/ROM
+	uint8 rom_hdr[ROM_HEADER_PEEK_SIZE] = {0};
+	FILE *rom_file = OpenROMFile(rom_path, rom_hdr);
+	if (rom_file == NULL) {
+		QuitEmulator();
+	}
+	const uint32 area_size = PrepareRAMRomLayout(rom_hdr, RAMSize, ROM_MAX_SIZE + SCRATCH_MEM_SIZE);
+
 	// Create areas for Mac RAM and ROM
 #if REAL_ADDRESSING
 	if (memory_mapped_from_zero) {
@@ -384,19 +395,25 @@ bool InitEmulator (void)
 	else
 #endif
 	{
-		uint8 *ram_rom_area = (uint8 *)vm_acquire_mac(RAMSize + 0x100000);
-		if (ram_rom_area == VM_MAP_FAILED) { 
+		RAMRomAreaSize = area_size;
+		uint8 *ram_rom_area = (uint8 *)vm_acquire_mac(RAMRomAreaSize);
+		if (ram_rom_area == VM_MAP_FAILED) {
+			fclose(rom_file);
 			ErrorAlert(STR_NO_MEM_ERR);
 			QuitEmulator();
 		}
 		RAMBaseHost = ram_rom_area;
 		ROMBaseHost = RAMBaseHost + RAMSize;
+#if !REAL_ADDRESSING
+		ScratchMem = ROMBaseHost + ROM_MAX_SIZE + SCRATCH_MEM_SIZE / 2;
+#endif
 	}
 
-#if USE_SCRATCHMEM_SUBTERFUGE
+#if REAL_ADDRESSING
 	// Allocate scratch memory
 	ScratchMem = (uint8 *)vm_acquire_mac(SCRATCH_MEM_SIZE);
 	if (ScratchMem == VM_MAP_FAILED) {
+		fclose(rom_file);
 		ErrorAlert(STR_NO_MEM_ERR);
 		QuitEmulator();
 	}
@@ -415,32 +432,9 @@ bool InitEmulator (void)
 #endif
 	D(bug("Mac RAM starts at %p (%08x)\n", RAMBaseHost, RAMBaseMac));
 	D(bug("Mac ROM starts at %p (%08x)\n", ROMBaseHost, ROMBaseMac));
-	
-	// Get rom file path from preferences
-	const char *rom_path = PrefsFindString("rom");
-	if ( ! rom_path )
-	  if ( bundle )
-		WarningAlert("No rom pathname set. Trying BasiliskII.app/ROM");
-	  else
-		WarningAlert("No rom pathname set. Trying ./ROM");
 
 	// Load Mac ROM
-	int rom_fd = open(rom_path ? rom_path : ROM_FILE_NAME, O_RDONLY);
-	if (rom_fd < 0) {
-		ErrorAlert(STR_NO_ROM_FILE_ERR);
-		QuitEmulator();
-	}
-	printf(GetString(STR_READING_ROM_FILE));
-	ROMSize = lseek(rom_fd, 0, SEEK_END);
-	if (ROMSize != 64*1024 && ROMSize != 128*1024 && ROMSize != 256*1024 && ROMSize != 512*1024 && ROMSize != 1024*1024) {
-		ErrorAlert(STR_ROM_SIZE_ERR);
-		close(rom_fd);
-		QuitEmulator();
-	}
-	lseek(rom_fd, 0, SEEK_SET);
-	if (read(rom_fd, ROMBaseHost, ROMSize) != (ssize_t)ROMSize) {
-		ErrorAlert(STR_ROM_FILE_READ_ERR);
-		close(rom_fd);
+	if (!LoadROMFromFile(rom_file)) {
 		QuitEmulator();
 	}
 
@@ -481,19 +475,20 @@ void QuitEmuNoExit()
 	ExitAll();
 
 	// Free ROM/RAM areas
-	if (RAMBaseHost != VM_MAP_FAILED) {
-		vm_release(RAMBaseHost, RAMSize + 0x100000);
+	if (RAMBaseHost != NULL && RAMBaseHost != VM_MAP_FAILED && RAMRomAreaSize > 0) {
+		vm_release(RAMBaseHost, RAMRomAreaSize);
 		RAMBaseHost = NULL;
 		ROMBaseHost = NULL;
+		RAMRomAreaSize = 0;
 	}
 
-#if USE_SCRATCHMEM_SUBTERFUGE
-	// Delete scratch memory area
-	if (ScratchMem != (uint8 *)VM_MAP_FAILED) {
+#if REAL_ADDRESSING
+	// Delete separately-allocated scratch memory area
+	if (ScratchMem != NULL && ScratchMem != (uint8 *)VM_MAP_FAILED) {
 		vm_release((void *)(ScratchMem - SCRATCH_MEM_SIZE/2), SCRATCH_MEM_SIZE);
-		ScratchMem = NULL;
 	}
 #endif
+	ScratchMem = NULL;
 
 #if REAL_ADDRESSING
 	// Delete Low Memory area

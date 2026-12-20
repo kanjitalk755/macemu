@@ -38,53 +38,38 @@ compatibility and speed of this approach are very high.
 
 Basilisk II is designed to run on many different hardware platforms and on
 many different operating systems. To provide optimal performance under all
-environments, it can run in four different modes, depending on the features
+environments, it can run in three different modes, depending on the features
 of the underlying environment (the modes are selected with the REAL_ADDRESSING,
 DIRECT_ADDRESSING and EMULATED_68K defines in "sysdeps.h"):
 
-1. Emulated CPU, "virtual" addressing (EMULATED_68K = 1, REAL_ADDRESSING = 0):
+1. Emulated CPU, "direct" addressing (EMULATED_68K = 1, DIRECT_ADDRESSING = 1):
    This mode is designed for non-68k or little-endian systems or systems that
-   don't allow accessing RAM at 0x0000..0x1fff. This is also the only mode
-   that allows 24-bit addressing, and thus the only mode that allows Mac
-   Classic emulation. The 68k processor is emulated with the UAE CPU engine
-   and two memory areas are allocated for Mac RAM and ROM. The memory map
-   seen by the emulated CPU and the host CPU are different. Mac RAM starts at
-   address 0 for the emulated 68k, but it may start at a different address for
-   the host CPU.
+   don't allow accessing RAM at 0x0000..0x1fff. The 68k processor is emulated
+   with the UAE CPU engine and a single contiguous host virtual address range
+   is set up for RAM, ROM, and scratch memory. Mac RAM starts at address 0 for
+   the emulated 68k, while starting at a different address for the host CPU.
+   Because the virtual memory areas seen by the emulated 68k are separated by
+   the same byte offsets as on the host CPU, address translation is a fast
+   inline operation (`MEMBaseDiff + (addr & AddrMask)`).
 
-   In order to handle the particularities of each memory area (RAM, ROM and
-   Frame Buffer), the address space of the emulated 68k is broken down into
-   banks. Each bank is associated with a series of pointers to specific
-   memory access functions that carry out the necessary operations (e.g.
-   byte-swapping, catching illegal writes to memory). A generic memory access
-   function, get_long() for example, goes through the table of memory banks
-   (mem_banks) and fetches the appropriate specific memory access function,
-   lget() in our example. This slows down the emulator, of course.
+   Direct addressing also supports 24-bit Mac Classic / SE ROMs at runtime by
+   setting `AddrMask = 0x00ffffff`, reserving a 16 MB address window (4 MB RAM
+   at 0x00000000, ROM at 0x00400000), and disabling the JIT compiler. This
+   replaces the legacy "virtual" (`banks`) addressing mode, which has been
+   removed.
 
-2. Emulated CPU, "direct" addressing (EMULATED_68K = 1, DIRECT_ADDRESSING = 1):
-   As in the virtual addressing mode, the 68k processor is emulated with the
-   UAE CPU engine and two memory areas are set up for RAM and ROM. Mac RAM
-   starts at address 0 for the emulated 68k, but it may start at a different
-   address for the host CPU. Besides, the virtual memory areas seen by the
-   emulated 68k are separated by exactly the same amount of bytes as the
-   corresponding memory areas allocated on the host CPU. This means that
-   address translation simply implies the addition of a constant offset
-   (MEMBaseDiff). Therefore, the memory banks are no longer used and the
-   memory access functions are replaced by inline memory accesses.
-
-3. Emulated CPU, "real" addressing (EMULATED_68K = 1, REAL_ADDRESSING = 1):
+2. Emulated CPU, "real" addressing (EMULATED_68K = 1, REAL_ADDRESSING = 1):
    This mode is intended for non-68k systems that do allow access to RAM
-   at 0x0000..0x1fff. As in the virtual addressing mode, the 68k processor
-   is emulated with the UAE CPU engine and two areas are allocated for RAM
-   and ROM but the emulated CPU lives in the same address space as the host
-   CPU. This means that if something is located at a certain address for
-   the 68k, it is located at the exact same address for the host CPU. Mac
-   addresses and host addresses are the same. The memory accesses of the CPU
-   emulation still go through access functions but the address translation
-   is no longer needed. The memory access functions are replaced by direct,
-   inlined memory accesses, making for the fastest possible speed of the
-   emulator. On little-endian systems, byte-swapping is still required, of
-   course.
+   at 0x0000..0x1fff. The 68k processor is emulated with the UAE CPU engine and
+   areas are allocated for RAM and ROM, with the emulated CPU living in the
+   same address space as the host CPU. This means that if something is located
+   at a certain address for the 68k, it is located at the exact same address
+   for the host CPU. Mac addresses and host addresses are the same. The memory
+   accesses of the CPU emulation still go through access functions but the
+   address translation is no longer needed. The memory access functions are
+   replaced by direct, inlined memory accesses, making for the fastest possible
+   speed of the emulator. On little-endian systems, byte-swapping is still
+   required, of course.
 
    A usual consequence of the real addressing mode is that the Mac RAM doesn't
    any longer begin at address 0 for the Mac and that the Mac ROM also is not
@@ -108,7 +93,7 @@ DIRECT_ADDRESSING and EMULATED_68K defines in "sysdeps.h"):
    Note: currently, real addressing mode is known to work only on AmigaOS,
    NetBSD/m68k, FreeBSD/i386, Linux/ppc and Linux/i386.
 
-4. Native CPU (EMULATED_68K = 0, this also requires REAL_ADDRESSING = 1)
+3. Native CPU (EMULATED_68K = 0, this also requires REAL_ADDRESSING = 1)
    This mode is designed for systems that use a 68k (68020 or better) processor
    as host CPU and is the technically most difficult mode to handle. The Mac
    CPU is no longer emulated (the UAE CPU emulation is not needed) but MacOS
@@ -155,7 +140,7 @@ DIRECT_ADDRESSING and EMULATED_68K defines in "sysdeps.h"):
 ----------------
 
 There is often a need to access Mac RAM and ROM inside the emulator. As
-Basilisk II may run in "real" or "virtual" addressing mode on many different
+Basilisk II may run in "real" or "direct" addressing mode on many different
 architectures, big-endian or little-endian, certain platform-independent
 data types and functions are provided:
 
@@ -370,14 +355,11 @@ The host-side initialization of the video system is done in VideoInit().
 This function must fill the VideoModes vector with a list of supported video
 modes (combinations of color depth and resolution). It must then call
 video_init_depth_list() and setup the VideoMonitor structure with the
-default mode information and the address of a frame buffer for MacOS. In
-real addressing mode, this frame buffer must be in a MacOS compatible layout
-(big-endian and 1, 2, 4 or 8 bits paletted chunky pixels, RGB 5:5:5 or xRGB
-8:8:8:8). In virtual addressing mode, the frame buffer is located at address
-0xa0000000 on the Mac side and you have to supply the host address, size and
-layout (BasiliskII will do an automatic pixel format conversion in virtual
-addressing mode) in the variables MacFrameBaseHost, MacFrameSize and
-MacFrameLayout.
+default mode information and the address of a frame buffer for MacOS. The
+frame buffer must be in a MacOS compatible layout (big-endian and 1, 2, 4 or 8
+bits paletted chunky pixels, RGB 5:5:5 or xRGB 8:8:8:8). In Mac Classic 24-bit
+mode under direct addressing, the 512x342 1-bit frame buffer lives directly in
+Mac RAM at `RAMSize - 0x5900`.
 
 There are two functions of the platform-dependant video driver code that get
 called during runtime: video_set_palette() to update the CLUT (for indexed
@@ -578,7 +560,7 @@ steps involved in the process:
    should consider creating subdirectories inside the platform directory.
    All files needed for your port must be placed inside the new directory.
    Don't scatter platform-dependant files across the "src" hierarchy.
-2. Decide in which mode (virtual addressing, real addressing or native CPU)
+2. Decide in which mode (direct addressing, real addressing or native CPU)
    Basilisk II will run.
 3. Create a "sysdeps.h" file which defines the mode and system-dependant
    data types and memory access functions. Things which are used in Basilisk

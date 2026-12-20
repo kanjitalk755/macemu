@@ -129,6 +129,37 @@ static bool emul_suspended = false;					// Flag: Emulator suspended
 
 static bool classic_mode = false;					// Flag: Classic Mac video mode
 
+static inline bool classic_uses_ram_framebuffer()
+{
+#if !defined(SHEEPSHAVER) && DIRECT_ADDRESSING
+	return classic_mode;
+#else
+	return false;
+#endif
+}
+
+static bool init_classic_ram_framebuffer(uint32 row_bytes, uint32 height)
+{
+#if !defined(SHEEPSHAVER) && DIRECT_ADDRESSING
+	if (classic_mode) {
+		// Mac Classic ROM draws directly to the top of Mac RAM (RAMSize - CLASSIC_FRAME_BUFFER_OFFSET).
+#ifdef ENABLE_VOSF
+		use_vosf = false;
+#endif
+		the_buffer_size = row_bytes * height;
+		the_buffer_copy = (uint8 *)calloc(1, the_buffer_size);
+		the_buffer = RAMBaseHost + RAMSize - CLASSIC_FRAME_BUFFER_OFFSET;
+		memset(the_buffer, 0, the_buffer_size);
+		D(bug("classic the_buffer = %p, the_buffer_copy = %p\n", the_buffer, the_buffer_copy));
+		return true;
+	}
+#else
+	(void)row_bytes;
+	(void)height;
+#endif
+	return false;
+}
+
 static bool use_keycodes = false;					// Flag: Use keycodes rather than keysyms
 static int keycode_table[256];						// X keycode -> Mac keycode translation table
 
@@ -500,26 +531,10 @@ static void add_mode(int type, int width, int height, int resolution_id, int byt
 	VideoModes.push_back(mode);
 }
 
-// Set Mac frame layout and base address (uses the_buffer/MacFrameBaseMac)
-static void set_mac_frame_buffer(SDL_monitor_desc &monitor, int depth)
+// Set Mac frame base address (uses the_buffer)
+static void set_mac_frame_buffer(SDL_monitor_desc &monitor)
 {
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
-	int layout = FLAYOUT_DIRECT;
-	if (depth == VIDEO_DEPTH_16BIT)
-		layout = (screen_depth == 15) ? FLAYOUT_HOST_555 : FLAYOUT_HOST_565;
-	else if (depth == VIDEO_DEPTH_32BIT)
-		layout = (screen_depth == 24) ? FLAYOUT_HOST_888 : FLAYOUT_DIRECT;
-	MacFrameLayout = layout;
-	monitor.set_mac_frame_base(MacFrameBaseMac);
-
-	// Set variables used by UAE memory banking
-	const VIDEO_MODE &mode = monitor.get_current_mode();
-	MacFrameBaseHost = the_buffer;
-	MacFrameSize = VIDEO_MODE_ROW_BYTES * VIDEO_MODE_Y;
-	InitFrameBufferMapping();
-#else
 	monitor.set_mac_frame_base(Host2MacAddr(the_buffer));
-#endif
 	D(bug("monitor.mac_frame_base = %08x\n", monitor.get_mac_frame_base()));
 }
 
@@ -682,31 +697,34 @@ void driver_base::init()
 	set_video_mode(display_type == DISPLAY_SCREEN ? SDL_FULLSCREEN : 0);
 	int aligned_height = (VIDEO_MODE_Y + 15) & ~15;
 
-#ifdef ENABLE_VOSF
-	use_vosf = true;
-	// Allocate memory for frame buffer (SIZE is extended to page-boundary)
-	the_buffer_size = page_extend((aligned_height + 2) * s->pitch);
-	the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
-	the_buffer_copy = (uint8 *)malloc(the_buffer_size);
-	D(bug("the_buffer = %p, the_buffer_copy = %p, the_host_buffer = %p\n", the_buffer, the_buffer_copy, the_host_buffer));
+	const bool classic_fb_ready = init_classic_ram_framebuffer(VIDEO_MODE_ROW_BYTES, VIDEO_MODE_Y);
 
-	// Check whether we can initialize the VOSF subsystem and it's profitable
-	if (!video_vosf_init(monitor)) {
-		WarningAlert(GetString(STR_VOSF_INIT_ERR));
-		use_vosf = false;
-	}
-	else if (!video_vosf_profitable()) {
-		video_vosf_exit();
-		printf("VOSF acceleration is not profitable on this platform, disabling it\n");
-		use_vosf = false;
-	}
-	if (!use_vosf) {
-		free(the_buffer_copy);
-		vm_release(the_buffer, the_buffer_size);
-		the_host_buffer = NULL;
+#ifdef ENABLE_VOSF
+	if (!classic_fb_ready) {
+		use_vosf = true;
+		// Allocate memory for frame buffer (SIZE is extended to page-boundary)
+		the_buffer_size = page_extend((aligned_height + 2) * s->pitch);
+		the_buffer = (uint8 *)vm_acquire_framebuffer(the_buffer_size);
+		the_buffer_copy = (uint8 *)malloc(the_buffer_size);
+		D(bug("the_buffer = %p, the_buffer_copy = %p, the_host_buffer = %p\n", the_buffer, the_buffer_copy, the_host_buffer));
+
+		// Check whether we can initialize the VOSF subsystem and it's profitable
+		if (!video_vosf_init(monitor)) {
+			WarningAlert(GetString(STR_VOSF_INIT_ERR));
+			use_vosf = false;
+		} else if (!video_vosf_profitable()) {
+			video_vosf_exit();
+			printf("VOSF acceleration is not profitable on this platform, disabling it\n");
+			use_vosf = false;
+		}
+		if (!use_vosf) {
+			free(the_buffer_copy);
+			vm_release_framebuffer(the_buffer, the_buffer_size);
+			the_host_buffer = NULL;
+		}
 	}
 #endif
-	if (!use_vosf) {
+	if (!classic_fb_ready && !use_vosf) {
 		// Allocate memory for frame buffer
 		the_buffer_size = (aligned_height + 2) * s->pitch;
 		the_buffer_copy = (uint8 *)calloc(1, the_buffer_size);
@@ -715,9 +733,16 @@ void driver_base::init()
 	}
 
 	// Set frame buffer base
-	set_mac_frame_buffer(monitor, VIDEO_MODE_DEPTH);
+	set_mac_frame_buffer(monitor);
 
 	adapt_to_video_mode();
+
+	if (classic_mode && s) {
+		// Set default B/W palette (0 = white, 1 = black)
+		sdl_palette[0].r = sdl_palette[0].g = sdl_palette[0].b = 255;
+		sdl_palette[1].r = sdl_palette[1].g = sdl_palette[1].b = 0;
+		SDL_SetPalette(s, SDL_LOGPAL | SDL_PHYSPAL, sdl_palette, 0, 2);
+	}
 }
 
 void driver_base::adapt_to_video_mode() {
@@ -770,12 +795,12 @@ driver_base::~driver_base()
 	if (s)
 		SDL_FreeSurface(s);
 
-	// the_buffer shall always be mapped through vm_acquire_framebuffer()
-	if (the_buffer != VM_MAP_FAILED) {
+	// Release the_buffer if it was mapped through vm_acquire_framebuffer()
+	if (the_buffer != NULL && the_buffer != VM_MAP_FAILED && !classic_uses_ram_framebuffer()) {
 		D(bug(" releasing the_buffer at %p (%d bytes)\n", the_buffer, the_buffer_size));
 		vm_release_framebuffer(the_buffer, the_buffer_size);
-		the_buffer = NULL;
 	}
+	the_buffer = NULL;
 
 	// Free frame buffer(s)
 	if (!use_vosf) {
@@ -2207,7 +2232,6 @@ static void video_refresh_dga(void)
 }
 
 #ifdef ENABLE_VOSF
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
 static void video_refresh_dga_vosf(void)
 {
 	// Quit DGA mode if requested
@@ -2224,7 +2248,6 @@ static void video_refresh_dga_vosf(void)
 		}
 	}
 }
-#endif
 
 static void video_refresh_window_vosf(void)
 {
@@ -2270,7 +2293,7 @@ static void VideoRefreshInit(void)
 {
 	// TODO: set up specialised 8bpp VideoRefresh handlers ?
 	if (display_type == DISPLAY_SCREEN) {
-#if ENABLE_VOSF && (REAL_ADDRESSING || DIRECT_ADDRESSING)
+#ifdef ENABLE_VOSF
 		if (use_vosf)
 			video_refresh = video_refresh_dga_vosf;
 		else

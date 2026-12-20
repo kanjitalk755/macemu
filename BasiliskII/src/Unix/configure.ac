@@ -57,16 +57,15 @@ AC_ARG_ENABLE(fpe,
 
 dnl Addressing modes.
 AC_ARG_ENABLE(addressing,
-[  --enable-addressing=AM  specify the addressing mode to use [default=fastest]],
+[  --enable-addressing=AM  specify the addressing mode to use [default=direct]],
 [ case "$enableval" in
     real) 	ADDRESSING_TEST_ORDER="real";;
     direct)	ADDRESSING_TEST_ORDER="direct";;
-    banks)	ADDRESSING_TEST_ORDER="banks";;
-    fastest)ADDRESSING_TEST_ORDER="direct banks";;
-    *)		AC_MSG_ERROR([--enable-addressing takes only one of the following values: fastest, real, direct, banks]);;
+    fastest)ADDRESSING_TEST_ORDER="direct";;
+    *)		AC_MSG_ERROR([--enable-addressing takes only one of the following values: fastest, real, direct]);;
   esac
 ],
-[ ADDRESSING_TEST_ORDER="direct banks"
+[ ADDRESSING_TEST_ORDER="direct"
 ])
 
 dnl External packages.
@@ -1424,16 +1423,8 @@ else
       break
       ;;
     direct)
-      dnl Requires VOSF screen updates
-      if [[ "x$CAN_VOSF" = "xyes" ]]; then
-        ADDRESSING_MODE="direct"
-        DEFINES="$DEFINES -DDIRECT_ADDRESSING"
-        break
-      fi
-      ;;
-    banks)
-      dnl Default addressing mode
-      ADDRESSING_MODE="memory banks"
+      ADDRESSING_MODE="direct"
+      DEFINES="$DEFINES -DDIRECT_ADDRESSING"
       break
       ;;
     *)
@@ -1442,15 +1433,8 @@ else
   done
   AC_MSG_RESULT($ADDRESSING_MODE)
   if [[ "x$ADDRESSING_MODE" = "x" ]]; then
-    AC_MSG_WARN([Sorry, no suitable addressing mode in $ADDRESSING_TEST_ORDER])
-    ADDRESSING_MODE="memory banks"
+    AC_MSG_ERROR([Sorry, no suitable addressing mode in $ADDRESSING_TEST_ORDER])
   fi
-fi
-
-dnl Banked Memory Addressing mode is not supported by the JIT compiler
-if [[ "x$WANT_JIT" = "xyes" -a "x$ADDRESSING_MODE" = "xmemory banks" ]]; then
-  AC_MSG_WARN([The JIT Compiler requires Direct Addressing, disabling])
-  WANT_JIT="no"
 fi
 
 if [[ "x$OS_TYPE" = "xdarwin" ]]; then
@@ -1878,7 +1862,7 @@ AC_CHECK_FUNCS(isnan isinf finite isnormal signbit)
 dnl UAE CPU sources for all non-m68k-native architectures.
 if [[ "x$WANT_NATIVE_M68K" = "xno" ]]; then
   CPUINCLUDES="-I$UAE_PATH"
-  CPUSRCS="$UAE_PATH/basilisk_glue.cpp $UAE_PATH/memory.cpp $UAE_PATH/newcpu.cpp $UAE_PATH/readcpu.cpp $FPUSRCS cpustbl.cpp cpudefs.cpp $CPUSRCS $JITSRCS"
+  CPUSRCS="$UAE_PATH/basilisk_glue.cpp $UAE_PATH/newcpu.cpp $UAE_PATH/readcpu.cpp $FPUSRCS cpustbl.cpp cpudefs.cpp $CPUSRCS $JITSRCS"
 fi
 
 CFLAGS="$CFLAGS -fwrapv"

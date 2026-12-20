@@ -18,6 +18,7 @@
  *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "sysdeps.h"
@@ -32,6 +33,7 @@
 #include "video.h"
 #include "extfs.h"
 #include "prefs.h"
+#include "user_strings.h"
 
 #if ENABLE_MON
 #include "mon.h"
@@ -824,6 +826,53 @@ void PatchAfterStartup(void)
 }
 
 
+// Open Mac ROM file, validate its size, and peek the header.
+// Returns NULL on error (after reporting via ErrorAlert).
+FILE *OpenROMFile(const char *rom_path, uint8 rom_hdr[ROM_HEADER_PEEK_SIZE])
+{
+	FILE *rom_file = fopen(rom_path ? rom_path : "ROM", "rb");
+	if (rom_file == NULL) {
+		ErrorAlert(STR_NO_ROM_FILE_ERR);
+		return NULL;
+	}
+	printf("%s", GetString(STR_READING_ROM_FILE));
+	if (fseek(rom_file, 0, SEEK_END) != 0) {
+		ErrorAlert(STR_ROM_FILE_READ_ERR);
+		fclose(rom_file);
+		return NULL;
+	}
+	long size = ftell(rom_file);
+	if (size < 0 || size > (long)ROM_MAX_SIZE || !IsValidROMSize((uint32)size)) {
+		ErrorAlert(STR_ROM_SIZE_ERR);
+		fclose(rom_file);
+		return NULL;
+	}
+	ROMSize = (uint32)size;
+	if (fseek(rom_file, 0, SEEK_SET) != 0 ||
+	    fread(rom_hdr, 1, ROM_HEADER_PEEK_SIZE, rom_file) != ROM_HEADER_PEEK_SIZE) {
+		ErrorAlert(STR_ROM_FILE_READ_ERR);
+		fclose(rom_file);
+		return NULL;
+	}
+	return rom_file;
+}
+
+
+// Load Mac ROM from an open file into ROMBaseHost and close it.
+// Returns false on error (after reporting via ErrorAlert).
+bool LoadROMFromFile(FILE *rom_file)
+{
+	if (fseek(rom_file, 0, SEEK_SET) != 0 ||
+	    fread(ROMBaseHost, 1, ROMSize, rom_file) != ROMSize) {
+		ErrorAlert(STR_ROM_FILE_READ_ERR);
+		fclose(rom_file);
+		return false;
+	}
+	fclose(rom_file);
+	return true;
+}
+
+
 /*
  *  Check ROM version, returns false if ROM version is not supported
  */
@@ -831,13 +880,13 @@ void PatchAfterStartup(void)
 bool CheckROM(void)
 {
 	// Read version
-	ROMVersion = ntohs(*(uint16 *)(ROMBaseHost + 8));
+	ROMVersion = ReadROMVersion(ROMBaseHost);
 
-#if REAL_ADDRESSING || DIRECT_ADDRESSING
-	// Real and direct addressing modes require a 32-bit clean ROM
+#if REAL_ADDRESSING
+	// Real addressing mode requires a 32-bit clean ROM
 	return ROMVersion == ROM_VERSION_32;
 #else
-	// Virtual addressing mode works with 32-bit clean Mac II ROMs and Classic ROMs
+	// Direct addressing mode works with 32-bit clean Mac II ROMs and 24-bit Classic ROMs
 	return (ROMVersion == ROM_VERSION_CLASSIC) || (ROMVersion == ROM_VERSION_32);
 #endif
 }
@@ -1029,8 +1078,6 @@ static bool patch_rom_32(void)
 	bp = ROMBaseHost + UniversalInfo + 18;		// productKind
 	*bp = PrefsFindInt32("modelid");
 
-#if !ROM_IS_WRITE_PROTECTED
-#if defined(USE_SCRATCHMEM_SUBTERFUGE)
 	// Set hardware base addresses to scratch memory area
 	if (PatchHWBases) {
 		extern uint8 *ScratchMem;
@@ -1049,10 +1096,6 @@ static bool patch_rom_32(void)
 				WriteMacInt32(base + ofs*4, ScratchMemBase);
 		}
 	}
-#else
-#error System specific handling for writable ROM is required here
-#endif
-#endif
 
 	// Make FPU optional
 	if (FPUType == 0) {
@@ -1261,8 +1304,6 @@ static bool patch_rom_32(void)
 	*wp = htons(LoWord(RAMBaseMac + 0x3800));
 #endif
 
-#if !ROM_IS_WRITE_PROTECTED
-#if defined(USE_SCRATCHMEM_SUBTERFUGE)
 	// Set fake handle at 0x0000 to scratch memory area (so broken Mac programs won't write into Mac ROM)
 	extern uint8 *ScratchMem;
 	const uint32 ScratchMemBase = Host2MacAddr(ScratchMem);
@@ -1270,10 +1311,6 @@ static bool patch_rom_32(void)
 	*wp++ = htons(0x203c);			// move.l	#ScratchMem,d0
 	*wp++ = htons(ScratchMemBase >> 16);
 	*wp = htons(ScratchMemBase);
-#else
-#error System specific handling for writable ROM is required here
-#endif
-#endif
 
 #if REAL_ADDRESSING && defined(AMIGA)
 	// Don't overwrite SysBase under AmigaOS

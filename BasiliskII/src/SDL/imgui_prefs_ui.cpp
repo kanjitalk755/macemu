@@ -121,13 +121,18 @@ RomInspection InspectRomFile(const std::string &rom_path)
 		return result;
 	}
 
-	if (result.file_size == 64u * 1024u ||
-	    result.file_size == 128u * 1024u ||
-	    result.file_size == 256u * 1024u ||
-	    result.file_size == 512u * 1024u ||
-	    result.file_size == 1024u * 1024u) {
+	constexpr uint64_t kMin68kRomSize = 64u * 1024u;
+	constexpr uint64_t kMax68kRomSize = 1024u * 1024u;
+	constexpr unsigned int kRomVersionClassic = 0x0276; // ROM_VERSION_CLASSIC
+	const bool is_power_of_two = (result.file_size & (result.file_size - 1)) == 0;
+	if (result.file_size >= kMin68kRomSize && result.file_size <= kMax68kRomSize && is_power_of_two) {
 		result.detected_arch = VmArch::M68k;
-		result.description = "68k Macintosh ROM (" + kb + ")";
+		const unsigned int rom_version = (static_cast<unsigned int>(hdr[8]) << 8) | hdr[9];
+		if (rom_version == kRomVersionClassic) {
+			result.description = "68k Mac Classic / SE 24-bit ROM (" + kb + ")";
+		} else {
+			result.description = "68k Macintosh ROM (" + kb + ")";
+		}
 		return result;
 	}
 
@@ -2055,12 +2060,14 @@ void ImGuiPrefsPanel::DrawMemoryCpuRomTab(const DrawContext &ctx)
 
 	if (ctx.arch == VmArch::M68k) {
 		static const IntOption kModels[] = {
+			{"Mac Classic (System 6 / 24-bit)", 11},
 			{"Mac IIci (Mac OS 7.x)", 5},
 			{"Quadra 900 (Mac OS 8.x)", 14},
 		};
 		PrefIntCombo(doc, "Mac Model ID", "modelid", 14, kModels, 240.0f);
 
 		static const IntOption kCpus[] = {
+			{"68000", 0},
 			{"68020", 2},
 			{"68030", 3},
 			{"68040", 4},

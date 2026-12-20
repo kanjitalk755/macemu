@@ -54,6 +54,17 @@ uint16		init_width  = MIN_WIDTH,		// as well as this code
 		NSWindow		*the_win = nil;		// Set by [Emulator awakeFromNib]
 
 static	BOOL			singleDisplay = YES;
+static	bool			classic_mode = false;
+
+// True when Classic mode renders directly into top of Mac RAM instead of a separate framebuffer
+static inline bool classic_uses_ram_framebuffer(void)
+{
+#if DIRECT_ADDRESSING
+	return classic_mode;
+#else
+	return false;
+#endif
+}
 
 /*
  *  Utility functions
@@ -318,7 +329,7 @@ class OSX_monitor : public monitor_desc
 		virtual void set_palette(uint8 *pal, int num);
 		virtual void switch_to_current_mode(void);
 
-				void set_mac_frame_buffer(const video_mode mode);
+				void set_mac_frame_buffer(void);
 
 				void video_close(void);
 				bool video_open (const video_mode &mode);
@@ -352,7 +363,13 @@ OSX_monitor :: OSX_monitor (const	vector<video_mode>	&available_modes,
 			: monitor_desc (available_modes, default_depth, default_id)
 {
 	colourSpace = nil;
-	colourTable = (uint8 *) malloc(256 * 3);
+	colourTable = (uint8 *) calloc(256, 3);
+	// Default 1-bit palette (0 = white, 1 = black) for Mac Classic mode
+	if (colourTable) {
+		colourTable[0] = 0xff;
+		colourTable[1] = 0xff;
+		colourTable[2] = 0xff;
+	}
 	imageRef = nil;
 	provider = nil;
 	newMode = originalMode = nil;
@@ -364,21 +381,11 @@ OSX_monitor :: OSX_monitor (const	vector<video_mode>	&available_modes,
 //	free(colourTable);
 
 
-// Set Mac frame layout and base address (uses the_buffer/MacFrameBaseMac)
+// Set Mac frame base address (uses the_buffer)
 void
-OSX_monitor::set_mac_frame_buffer(const video_mode mode)
+OSX_monitor::set_mac_frame_buffer(void)
 {
-#if !REAL_ADDRESSING && !DIRECT_ADDRESSING
-	set_mac_frame_base(MacFrameBaseMac);
-
-	// Set variables used by UAE memory banking
-	MacFrameLayout = FLAYOUT_DIRECT;
-	MacFrameBaseHost = (uint8 *) the_buffer;
-	MacFrameSize = mode.bytes_per_row * mode.y;
-	InitFrameBufferMapping();
-#else
 	set_mac_frame_base((unsigned int)Host2MacAddr((uint8 *)the_buffer));
-#endif
 	D(bug("mac_frame_base = %08x\n", get_mac_frame_base()));
 }
 
@@ -435,12 +442,18 @@ OSX_monitor::init_window(const video_mode &mode)
 	// Create frame buffer ("height + 2" for safety)
 	int the_buffer_size = mode.bytes_per_row * (mode.y + 2);
 
-	the_buffer = calloc(the_buffer_size, 1);
-	if ( ! the_buffer )
-	{
-		NSLog(@"calloc(%d) failed", the_buffer_size);
-		ErrorAlert(STR_NO_MEM_ERR);
-		return false;
+	if (classic_uses_ram_framebuffer()) {
+		// Mac Classic ROM draws directly to the top of Mac RAM (RAMSize - CLASSIC_FRAME_BUFFER_OFFSET).
+		the_buffer_size = mode.bytes_per_row * mode.y;
+		the_buffer = RAMBaseHost + RAMSize - CLASSIC_FRAME_BUFFER_OFFSET;
+		memset(the_buffer, 0, the_buffer_size);
+	} else {
+		the_buffer = calloc(the_buffer_size, 1);
+		if (!the_buffer) {
+			NSLog(@"calloc(%d) failed", the_buffer_size);
+			ErrorAlert(STR_NO_MEM_ERR);
+			return false;
+		}
 	}
 	D(bug("the_buffer = %p\n", the_buffer));
 
@@ -615,7 +628,7 @@ monitor_init(const video_mode &init_mode)
 
 	if ( success )
 	{
-		monitor->set_mac_frame_buffer(init_mode);
+		monitor->set_mac_frame_buffer();
 		VideoMonitors.push_back(monitor);
 		return YES;
 	}
@@ -625,6 +638,8 @@ monitor_init(const video_mode &init_mode)
 
 bool VideoInit(bool classic)
 {
+	classic_mode = classic;
+
 	// Read frame skip prefs
 	frame_skip = PrefsFindInt32("frameskip");
 	if (frame_skip == 0)
@@ -632,10 +647,11 @@ bool VideoInit(bool classic)
 
 	// Get screen mode from preferences
 	const char *mode_str;
-	if (classic)
-		mode_str = "win/512/342";
-	else
+	if (classic) {
+		mode_str = "win/512/342/1";
+	} else {
 		mode_str = PrefsFindString("screen");
+	}
 
 	// Determine display_type and init_width, height & depth
 	parse_screen_prefs(mode_str);
@@ -736,7 +752,10 @@ OSX_monitor::video_close()
 			CGImageRelease(imageRef);
 			CGColorSpaceRelease(colourSpace);
 			CGDataProviderRelease(provider);
-			free(the_buffer);
+			if (!classic_uses_ram_framebuffer()) {
+				free(the_buffer);
+			}
+			the_buffer = NULL;
 
 			break;
 
@@ -904,7 +923,9 @@ OSX_monitor::switch_to_current_mode(void)
 			CGImageRelease(oldImageRef);
 			CGColorSpaceRelease(oldColourSpace);
 			CGDataProviderRelease(oldProvider);
-			free(oldBuffer);
+			if (!classic_uses_ram_framebuffer()) {
+				free(oldBuffer);
+			}
 		}
 		else
 			failure = "Could not video_open() requested mode";
@@ -938,7 +959,7 @@ OSX_monitor::switch_to_current_mode(void)
 		QuitEmulator();
 	}
 	else
-		set_mac_frame_buffer(mode);
+		set_mac_frame_buffer();
 }
 
 /*
