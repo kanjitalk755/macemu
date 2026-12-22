@@ -258,14 +258,12 @@ inline uint16 sysdeps_inline_bswap_16(uint16 x)
 
 
 /*
- *  Spin locks
+ *  Spin locks (used by kpx_cpu basic_spcflags; layout is part of precompiled dyngen ABI)
  */
 
 typedef volatile int spinlock_t;
 
 static const spinlock_t SPIN_LOCK_UNLOCKED = 0;
-
-#define HAVE_SPINLOCKS 1
 
 static inline int testandset(volatile int *p)
 {
@@ -289,11 +287,6 @@ static inline void spin_unlock(spinlock_t *lock)
 #else
 	__atomic_store_n(lock, 0, __ATOMIC_RELEASE);
 #endif
-}
-
-static inline int spin_trylock(spinlock_t *lock)
-{
-	return !testandset(lock);
 }
 
 // Time data type for Time Manager emulation

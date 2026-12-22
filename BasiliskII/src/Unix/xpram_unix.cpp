@@ -125,7 +125,7 @@ void SaveXPRAM(void)
 		return;
 	}
 	int fd;
-	if ((fd = open(path.c_str(), O_WRONLY | O_CREAT, 0666)) >= 0) {
+	if ((fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666)) >= 0) {
 		if (write(fd, XPRAM, XPRAM_SIZE) < 0) {}
 		close(fd);
 	} else {

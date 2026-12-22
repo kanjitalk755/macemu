@@ -331,15 +331,9 @@ static pthread_cond_t idle_cond = PTHREAD_COND_INITIALIZER;
 #elif defined(HAVE_SEM_INIT)
 #define IDLE_USES_SEMAPHORE 1
 #include <semaphore.h>
-#ifdef HAVE_SPINLOCKS
-static spinlock_t idle_lock = SPIN_LOCK_UNLOCKED;
-#define LOCK_IDLE spin_lock(&idle_lock)
-#define UNLOCK_IDLE spin_unlock(&idle_lock)
-#else
 static pthread_mutex_t idle_lock = PTHREAD_MUTEX_INITIALIZER;
 #define LOCK_IDLE pthread_mutex_lock(&idle_lock)
 #define UNLOCK_IDLE pthread_mutex_unlock(&idle_lock)
-#endif
 static sem_t idle_sem;
 static int idle_sem_ok = -1;
 #endif

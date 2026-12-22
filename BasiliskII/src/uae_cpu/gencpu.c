@@ -2081,7 +2081,7 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\ttmp = (bf0 << (offset & 7)) | (bf1 >> (8 - (offset & 7)));\n");
 	}
 	printf ("\ttmp >>= (32 - width);\n");
-	printf ("\tSET_NFLG_ALWAYS (tmp & (1 << (width-1)) ? 1 : 0);\n");
+	printf ("\tSET_NFLG_ALWAYS (tmp & (1u << (width-1)) ? 1 : 0);\n");
 	printf ("\tSET_ZFLG (tmp == 0); SET_VFLG (0); SET_CFLG (0);\n");
 	switch (curi->mnemo) {
 	 case i_BFTST:
@@ -2093,14 +2093,14 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\ttmp = ~tmp;\n");
 	    break;
 	 case i_BFEXTS:
-	    printf ("\tif (GET_NFLG) tmp |= width == 32 ? 0 : (-1 << width);\n");
+	    printf ("\tif (GET_NFLG) tmp |= width == 32 ? 0 : (~0u << width);\n");
 	    printf ("\tm68k_dreg(regs, (extra >> 12) & 7) = tmp;\n");
 	    break;
 	 case i_BFCLR:
 	    printf ("\ttmp = 0;\n");
 	    break;
 	 case i_BFFFO:
-	    printf ("\t{ uae_u32 mask = 1 << (width-1);\n");
+	    printf ("\t{ uae_u32 mask = 1u << (width-1);\n");
 	    printf ("\twhile (mask) { if (tmp & mask) break; mask >>= 1; offset++; }}\n");
 	    printf ("\tm68k_dreg(regs, (extra >> 12) & 7) = offset;\n");
 	    break;
@@ -2110,7 +2110,7 @@ static void gen_opcode (unsigned long int opcode)
 	 case i_BFINS:
 	    printf ("\ttmp = m68k_dreg(regs, (extra >> 12) & 7);\n");
 	    printf ("\ttmp &= 0xffffffffu >> (32 - width);\n");
-	    printf ("\tSET_NFLG_ALWAYS (tmp & (1 << (width - 1)) ? 1 : 0);\n");
+	    printf ("\tSET_NFLG_ALWAYS (tmp & (1u << (width - 1)) ? 1 : 0);\n");
 	    printf ("\tSET_ZFLG (tmp == 0);\n");
 	    break;
 	 default:

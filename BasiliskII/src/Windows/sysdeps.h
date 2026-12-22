@@ -162,42 +162,6 @@ extern void timer_init(void);
 extern uint64 GetTicks_usec(void);
 extern void Delay_usec(uint32 usec);
 
-/* Spinlocks */
-typedef volatile int spinlock_t;
-
-static const spinlock_t SPIN_LOCK_UNLOCKED = 0;
-
-#define HAVE_SPINLOCKS 1
-
-static inline int testandset(volatile int *p)
-{
-#ifdef _MSC_VER
-	return (int)InterlockedExchange((volatile LONG *)p, 1);
-#else
-	return __atomic_exchange_n(p, 1, __ATOMIC_ACQUIRE);
-#endif
-}
-
-static inline void spin_lock(spinlock_t *lock)
-{
-	while (testandset(lock)) {
-	}
-}
-
-static inline void spin_unlock(spinlock_t *lock)
-{
-#ifdef _MSC_VER
-	InterlockedExchange((volatile LONG *)lock, 0);
-#else
-	__atomic_store_n(lock, 0, __ATOMIC_RELEASE);
-#endif
-}
-
-static inline int spin_trylock(spinlock_t *lock)
-{
-	return !testandset(lock);
-}
-
 #define HAVE_OPTIMIZED_BYTESWAP_32
 #define HAVE_OPTIMIZED_BYTESWAP_16
 
