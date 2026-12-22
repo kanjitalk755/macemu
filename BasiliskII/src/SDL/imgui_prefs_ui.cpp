@@ -2234,11 +2234,10 @@ void ImGuiPrefsPanel::DrawJitMiscTab(const DrawContext &ctx)
 	ImGui::SameLine();
 	PrefIntInput(doc, "Day Offset", "dayofs", 0, 120.0f, -365, 365, 1, 10, /*remove_if_zero=*/true);
 
-	if (ctx.arch == VmArch::M68k) {
-		PrefPathRow(ctx.doc, ctx.bundle_dir, ctx.dialogs, ctx.native_window, {
-			"Custom XPRAM Path", "xpram", PathPickerKind::SaveFile, {{"All Files", "*"}}
-		}, ctx.can_mutate);
-	}
+	PrefPathRow(ctx.doc, ctx.bundle_dir, ctx.dialogs, ctx.native_window, {
+		ctx.arch == VmArch::M68k ? "Custom XPRAM Path" : "Custom NVRAM Path",
+		"xpram", PathPickerKind::SaveFile, {{"All Files", "*"}}
+	}, ctx.can_mutate);
 
 #if defined(_WIN32)
 	const ImGuiTreeNodeFlags win_flags = ImGuiTreeNodeFlags_DefaultOpen;

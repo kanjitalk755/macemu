@@ -76,6 +76,7 @@ prefs_desc common_prefs_items[] = {
 	{"sound_buffer", TYPE_INT32, false,	"sound buffer length"},
 	{"name_encoding", TYPE_INT32, false,	"file name encoding"},
 	{"init_grab", TYPE_BOOLEAN, false,	"initially grabbing mouse"},
+	{"xpram", TYPE_STRING, false,		"path of XPRAM/NVRAM file"},
 	{"arch", TYPE_STRING, false,		"VM architecture hint (68k or ppc)"},
 	{NULL, TYPE_END, false, NULL} // End of list
 };

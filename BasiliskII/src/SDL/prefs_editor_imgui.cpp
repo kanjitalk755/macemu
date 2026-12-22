@@ -113,13 +113,11 @@ bool PrefsEditor(void)
 	PrefsPanelCallbacks callbacks;
 	callbacks.is_dark_theme = (backend.GetTheme() == ImGuiTheme::Dark);
 	callbacks.on_zap_pram = [doc]() {
-		if (!IsPPCMode()) {
-			std::string custom_xpram = doc->GetString("xpram");
-			if (!custom_xpram.empty()) {
-				PrefsReplaceString("xpram", custom_xpram.c_str());
-			} else {
-				PrefsRemoveItem("xpram");
-			}
+		std::string custom_xpram = doc->GetString("xpram");
+		if (!custom_xpram.empty()) {
+			PrefsReplaceString("xpram", custom_xpram.c_str());
+		} else {
+			PrefsRemoveItem("xpram");
 		}
 		ZapPRAM();
 	};

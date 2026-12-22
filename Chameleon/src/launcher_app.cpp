@@ -1450,15 +1450,11 @@ void LauncherApp::DrawVmWorkspacePane()
 		}
 		std::error_code ec;
 		fs::path pram;
-		if (vm.arch == VmArch::M68k) {
-			std::string custom_xpram = vm.prefs->GetString("xpram");
-			if (!custom_xpram.empty()) {
-				pram = Utf8ToPath(ResolvePathInBundle(vm.bundle_path, custom_xpram));
-			} else {
-				pram = Utf8ToPath(vm.bundle_path) / "xpram";
-			}
+		std::string custom_xpram = vm.prefs->GetString("xpram");
+		if (!custom_xpram.empty()) {
+			pram = Utf8ToPath(ResolvePathInBundle(vm.bundle_path, custom_xpram));
 		} else {
-			pram = Utf8ToPath(vm.bundle_path) / "nvram";
+			pram = Utf8ToPath(vm.bundle_path) / (vm.arch == VmArch::M68k ? "xpram" : "nvram");
 		}
 		fs::remove(pram, ec);
 		SetStatus("Cleared " + PathToUtf8(pram.filename()) + " for " + vm.display_name + ".");
