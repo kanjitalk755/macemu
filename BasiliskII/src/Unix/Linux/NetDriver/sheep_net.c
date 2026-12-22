@@ -601,7 +601,7 @@ static int sheep_net_ioctl(struct inode *inode, struct file *f, unsigned int cod
 
 			/* Allocate socket */
 #ifdef LINUX_26
-			v->skt = compat_sk_alloc(dev_net(v->ether), GFP_USER, 1, &sheep_proto);
+			v->skt = compat_sk_alloc(dev_net(v->ether), AF_UNSPEC, GFP_USER, &sheep_proto);
 #else
 			v->skt = sk_alloc(0, GFP_USER, 1);
 #endif
