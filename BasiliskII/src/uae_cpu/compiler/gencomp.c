@@ -695,20 +695,22 @@ genmovemle (uae_u16 opcode)
 	 default: abort();
 	}
     }
-    else {  /* Pre-decrement */
+    else {  /* Pre-decrement; An in the list is stored as An minus the size (68020 on) */
 	comprintf("\tfor (i=0;i<16;i++) {\n"
 		  "\t\tif ((mask>>i)&1) {\n");
 	switch(table68k[opcode].size) {
 	 case sz_long: 
 	    comprintf("\t\t\toffset-=4;\n"
-		      "\t\t\tmov_l_rr(tmp,15-i);\n"
+		      "\t\t\tif (15-i == 8+(int)dstreg) lea_l_brr(tmp,srca,-4);\n"
+		      "\t\t\telse mov_l_rr(tmp,15-i);\n"
 		      "\t\t\tbswap_32(tmp);\n"
 		      "\t\t\tmov_l_Rr(native,tmp,offset);\n"
 		      );
 	    break;
 	 case sz_word: 
 	    comprintf("\t\t\toffset-=2;\n"
-		      "\t\t\tmov_l_rr(tmp,15-i);\n"
+		      "\t\t\tif (15-i == 8+(int)dstreg) lea_l_brr(tmp,srca,-2);\n"
+		      "\t\t\telse mov_l_rr(tmp,15-i);\n"
 		      "\t\t\tbswap_16(tmp);\n"
 		      "\t\t\tmov_w_Rr(native,tmp,offset);\n"
 		      );

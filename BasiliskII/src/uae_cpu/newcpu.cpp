@@ -767,6 +767,7 @@ void Exception(int nr, uaecptr oldpc)
 			put_word (m68k_areg(regs, 7), regs.sr);
 			regs.sr |= (1 << 13);
 			regs.msp = m68k_areg(regs, 7);
+			regs.m = 0;
 			m68k_areg(regs, 7) = regs.isp;
 			m68k_areg(regs, 7) -= 2;
 			put_word (m68k_areg(regs, 7), 0x1000 + nr * 4);
@@ -795,8 +796,14 @@ kludge_me_do:
 	m68k_setpc (get_long (regs.vbr + 4*nr));
 	SPCFLAGS_SET( SPCFLAG_JIT_END_COMPILE );
 	fill_prefetch_0 ();
-	regs.t1 = regs.t0 = regs.m = 0;
+	/* M is only cleared above, for an interrupt taken on the master stack (as in fs-uae). */
 	SPCFLAGS_CLEAR( SPCFLAG_TRACE | SPCFLAG_DOTRACE );
+	/* Before the 68040, a T1 trace stays pending across divide by zero,
+	 * CHK, TRAPV/TRAPcc and TRAP #n (as in fs-uae). */
+	if (regs.t1 && !regs.t0 && CPUType < 4 && (nr == 5 || nr == 6 || nr == 7 || (nr >= 32 && nr <= 47))) {
+		SPCFLAGS_SET( SPCFLAG_DOTRACE );
+	}
+	regs.t1 = regs.t0 = 0;
 }
 
 static void Interrupt(int nr)
@@ -954,8 +961,14 @@ void m68k_divl (uae_u32 opcode, uae_u32 src, uae_u16 extra, uaecptr oldpc)
 			a &= 0xffffffffu;
 			a |= (uae_s64)m68k_dreg(regs, extra & 7) << 32;
 		}
-		rem = a % (uae_s64)(uae_s32)src;
-		quot = a / (uae_s64)(uae_s32)src;
+		/* 0x8000000000000000 / -1 traps on the host; leaving quot as a still reports the overflow. */
+		if ((uae_u64)a == UVAL64(0x8000000000000000) && src == 0xffffffffu) {
+			quot = a;
+			rem = 0;
+		} else {
+			rem = a % (uae_s64)(uae_s32)src;
+			quot = a / (uae_s64)(uae_s32)src;
+		}
 		if ((quot & UVAL64(0xffffffff80000000)) != 0
 				&& (quot & UVAL64(0xffffffff80000000)) != UVAL64(0xffffffff80000000))
 		{
@@ -1090,8 +1103,9 @@ void m68k_mull (uae_u32 opcode, uae_u32 src, uae_u16 extra)
 		a *= (uae_s64)(uae_s32)src;
 		SET_VFLG (0);
 		SET_CFLG (0);
-		SET_ZFLG (a == 0);
-		SET_NFLG (a < 0);
+		/* A 32-bit result takes N and Z from the 32 bits stored, not the full product. */
+		SET_ZFLG ((extra & 0x400) ? a == 0 : (uae_s32)a == 0);
+		SET_NFLG ((extra & 0x400) ? a < 0 : (uae_s32)a < 0);
 		if (extra & 0x400)
 			m68k_dreg(regs, extra & 7) = a >> 32;
 		else if ((a & UVAL64(0xffffffff80000000)) != 0
@@ -1107,8 +1121,8 @@ void m68k_mull (uae_u32 opcode, uae_u32 src, uae_u16 extra)
 		a *= (uae_u64)src;
 		SET_VFLG (0);
 		SET_CFLG (0);
-		SET_ZFLG (a == 0);
-		SET_NFLG (((uae_s64)a) < 0);
+		SET_ZFLG ((extra & 0x400) ? a == 0 : (uae_u32)a == 0);
+		SET_NFLG ((extra & 0x400) ? ((uae_s64)a) < 0 : (uae_s32)a < 0);
 		if (extra & 0x400)
 			m68k_dreg(regs, extra & 7) = a >> 32;
 		else if ((a & UVAL64(0xffffffff00000000)) != 0) {
@@ -1136,8 +1150,8 @@ void m68k_mull (uae_u32 opcode, uae_u32 src, uae_u16 extra)
 		}
 		SET_VFLG (0);
 		SET_CFLG (0);
-		SET_ZFLG (dst_hi == 0 && dst_lo == 0);
-		SET_NFLG (((uae_s32)dst_hi) < 0);
+		SET_ZFLG ((extra & 0x400) ? dst_hi == 0 && dst_lo == 0 : dst_lo == 0);
+		SET_NFLG ((extra & 0x400) ? ((uae_s32)dst_hi) < 0 : ((uae_s32)dst_lo) < 0);
 		if (extra & 0x400)
 			m68k_dreg(regs, extra & 7) = dst_hi;
 		else if ((dst_hi != 0 || (dst_lo & 0x80000000) != 0)
@@ -1155,8 +1169,8 @@ void m68k_mull (uae_u32 opcode, uae_u32 src, uae_u16 extra)
 
 		SET_VFLG (0);
 		SET_CFLG (0);
-		SET_ZFLG (dst_hi == 0 && dst_lo == 0);
-		SET_NFLG (((uae_s32)dst_hi) < 0);
+		SET_ZFLG ((extra & 0x400) ? dst_hi == 0 && dst_lo == 0 : dst_lo == 0);
+		SET_NFLG ((extra & 0x400) ? ((uae_s32)dst_hi) < 0 : ((uae_s32)dst_lo) < 0);
 		if (extra & 0x400)
 			m68k_dreg(regs, extra & 7) = dst_hi;
 		else if (dst_hi != 0) {
@@ -1173,7 +1187,9 @@ static const char* ccnames[] =
 // If value is greater than zero, this means we are still processing an EmulOp
 // because the counter is incremented only in m68k_execute(), i.e. interpretive
 // execution only
+#if USE_JIT
 static int m68k_execute_depth = 0;
+#endif
 
 void m68k_reset (void)
 {

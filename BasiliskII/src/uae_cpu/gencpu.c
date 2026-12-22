@@ -568,8 +568,15 @@ static void genmovemle (uae_u16 opcode)
     start_brace ();
     if (table68k[opcode].dmode == Apdi) {
 	printf ("\tuae_u16 amask = mask & 0xff, dmask = (mask >> 8) & 0xff;\n");
-	printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask])); amask = movem_next[amask]; }\n",
-		size, putcode);
+	if (cpu_level > 1) {
+	    /* 68020 and later store An minus the operand size when An is in the list. */
+	    if (next_cpu_level < 1)
+		next_cpu_level = 1;
+	    printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask]) - (movem_index2[amask] == (int)dstreg ? %d : 0)); amask = movem_next[amask]; }\n",
+		    size, putcode, size);
+	} else
+	    printf ("\twhile (amask) { srca -= %d; %s m68k_areg(regs, movem_index2[amask])); amask = movem_next[amask]; }\n",
+		    size, putcode);
 	printf ("\twhile (dmask) { srca -= %d; %s m68k_dreg(regs, movem_index2[dmask])); dmask = movem_next[dmask]; }\n",
 		size, putcode);
 	printf ("\tm68k_areg(regs, dstreg) = srca;\n");
@@ -1296,8 +1303,9 @@ static void gen_opcode (unsigned long int opcode)
 	m68k_pc_offset = 0;
 	break;
      case i_TRAPV:
+	printf ("\tuaecptr oldpc = m68k_getpc();\n");
 	sync_m68k_pc ();
-	printf ("\tif (GET_VFLG) { Exception(7,m68k_getpc()); goto %s; }\n", endlabelstr);
+	printf ("\tif (GET_VFLG) { Exception(7,oldpc); goto %s; }\n", endlabelstr);
 	need_endlabel = 1;
 	break;
      case i_RTR:
@@ -1446,8 +1454,13 @@ static void gen_opcode (unsigned long int opcode)
 	genamode (curi->dmode, "dstreg", sz_long, "dst", 1, 0);
 	sync_m68k_pc ();
 	printf ("\tif (src == 0) { SET_VFLG (0); Exception(5,oldpc); goto %s; } else {\n", endlabelstr);
-	printf ("\tuae_s32 newv = (uae_s32)dst / (uae_s32)(uae_s16)src;\n");
-	printf ("\tuae_u16 rem = (uae_s32)dst %% (uae_s32)(uae_s16)src;\n");
+	/* 0x80000000 / -1 traps on the host; leaving newv as dst still reports the overflow. */
+	printf ("\tuae_s32 newv = (uae_s32)dst;\n");
+	printf ("\tuae_u16 rem = 0;\n");
+	printf ("\tif ((uae_u32)dst != 0x80000000 || (uae_s16)src != -1) {\n");
+	printf ("\tnewv = (uae_s32)dst / (uae_s32)(uae_s16)src;\n");
+	printf ("\trem = (uae_s32)dst %% (uae_s32)(uae_s16)src;\n");
+	printf ("\t}\n");
 	printf ("\tif ((newv & 0xffff8000) != 0 && (newv & 0xffff8000) != 0xffff8000) { SET_VFLG (1); SET_NFLG (1); SET_CFLG (0); } else\n\t{\n");
 	printf ("\tif (((uae_s16)rem < 0) != ((uae_s32)dst < 0)) rem = -rem;\n");
 	genflags (flag_logical, sz_word, "newv", "", "");
@@ -1480,6 +1493,8 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tuaecptr oldpc = m68k_getpc();\n");
 	genamode (curi->smode, "srcreg", curi->size, "src", 1, 0);
 	genamode (curi->dmode, "dstreg", curi->size, "dst", 1, 0);
+	/* The exception frame's PC is the next instruction; oldpc is the CHK itself. */
+	sync_m68k_pc ();
 	printf ("\tif ((uae_s32)dst < 0) { SET_NFLG (1); Exception(6,oldpc); goto %s; }\n", endlabelstr);
 	printf ("\telse if (dst > src) { SET_NFLG (0); Exception(6,oldpc); goto %s; }\n", endlabelstr);
 	need_endlabel = 1;
@@ -1505,8 +1520,12 @@ static void gen_opcode (unsigned long int opcode)
 	 default:
 	    abort ();
 	}
-	printf ("\tSET_ZFLG (upper == reg || lower == reg);\n");
-	printf ("\tSET_CFLG_ALWAYS (lower <= upper ? reg < lower || reg > upper : reg > upper || reg < lower);\n");
+	sync_m68k_pc ();
+	/* Bounds with lower > upper wrap around; only values between them are out of range. */
+	printf ("\tSET_CFLG_ALWAYS (0);\n");
+	printf ("\tSET_ZFLG (0);\n");
+	printf ("\tif (upper == reg || lower == reg) SET_ZFLG (1);\n");
+	printf ("\telse if (lower <= upper ? reg < lower || reg > upper : reg > upper && reg < lower) SET_CFLG_ALWAYS (1);\n");
 	printf ("\tif ((extra & 0x800) && GET_CFLG) { Exception(6,oldpc); goto %s; }\n}\n", endlabelstr);
 	need_endlabel = 1;
 	break;
@@ -1657,7 +1676,8 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tif (cnt > 0) {\n");
 	printf ("\tuae_u32 loval;\n");
 	printf ("\tcnt &= %d;\n", bit_size (curi->size) - 1);
-	printf ("\tloval = val >> (%d - cnt);\n", bit_size (curi->size));
+	/* A register count of 32 leaves cnt at 0 here; the mask keeps the shift below 32. */
+	printf ("\tloval = val >> ((%d - cnt) & 31);\n", bit_size (curi->size));
 	printf ("\tval <<= cnt;\n");
 	printf ("\tval |= loval;\n");
 	printf ("\tval &= %s;\n", bit_mask (curi->size));
@@ -1684,7 +1704,8 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\tif (cnt > 0) {");
 	printf ("\tuae_u32 hival;\n");
 	printf ("\tcnt &= %d;\n", bit_size (curi->size) - 1);
-	printf ("\thival = val << (%d - cnt);\n", bit_size (curi->size));
+	/* A register count of 32 leaves cnt at 0 here; the mask keeps the shift below 32. */
+	printf ("\thival = val << ((%d - cnt) & 31);\n", bit_size (curi->size));
 	printf ("\tval >>= cnt;\n");
 	printf ("\tval |= hival;\n");
 	printf ("\tval &= %s;\n", bit_mask (curi->size));
@@ -1921,44 +1942,61 @@ static void gen_opcode (unsigned long int opcode)
 	    pop_braces (old_brace_level);
 	    printf ("else");
 	    start_brace ();
-	    printf ("m68k_dreg(regs, rc) = dst;\n");
+	    /* CAS.B and CAS.W only replace the low byte or word of Dc. */
+	    switch (curi->size) {
+	     case sz_byte: printf ("m68k_dreg(regs, rc) = (m68k_dreg(regs, rc) & ~0xff) | (dst & 0xff);\n"); break;
+	     case sz_word: printf ("m68k_dreg(regs, rc) = (m68k_dreg(regs, rc) & ~0xffff) | (dst & 0xffff);\n"); break;
+	     default: printf ("m68k_dreg(regs, rc) = dst;\n"); break;
+	    }
 	    pop_braces (old_brace_level);
 	}
 	break;
      case i_CAS2:
+	{
+	/* On a failed compare both values load into Dc1 and Dc2; the 68040 writes Dc1 first,
+	 * the 020/030 Dc2 first, which matters when they are the same register. */
+	char *dc1 = "m68k_dreg(regs, (extra >> 16) & 7)";
+	char *dc2 = "m68k_dreg(regs, extra & 7)";
+	const char *first = dc2, *second = dc1, *first_val = "dst2", *second_val = "dst1";
+	if (cpu_level >= 4) {
+	    if (next_cpu_level < 4)
+		next_cpu_level = 4 - 1;
+	    first = dc1; second = dc2; first_val = "dst1"; second_val = "dst2";
+	}
 	genamode (curi->smode, "srcreg", curi->size, "extra", 1, 0);
 	printf ("\tuae_u32 rn1 = regs.regs[(extra >> 28) & 15];\n");
 	printf ("\tuae_u32 rn2 = regs.regs[(extra >> 12) & 15];\n");
 	if (curi->size == sz_word) {
 	    int old_brace_level = n_braces;
 	    printf ("\tuae_u16 dst1 = get_word(rn1), dst2 = get_word(rn2);\n");
-	    genflags (flag_cmp, curi->size, "newv", "m68k_dreg(regs, (extra >> 16) & 7)", "dst1");
+	    genflags (flag_cmp, curi->size, "newv", dc1, "dst1");
 	    printf ("\tif (GET_ZFLG) {\n");
-	    genflags (flag_cmp, curi->size, "newv", "m68k_dreg(regs, extra & 7)", "dst2");
+	    genflags (flag_cmp, curi->size, "newv", dc2, "dst2");
 	    printf ("\tif (GET_ZFLG) {\n");
+	    printf ("\tput_word(rn2, m68k_dreg(regs, (extra >> 6) & 7));\n");
 	    printf ("\tput_word(rn1, m68k_dreg(regs, (extra >> 22) & 7));\n");
-	    printf ("\tput_word(rn1, m68k_dreg(regs, (extra >> 6) & 7));\n");
 	    printf ("\t}}\n");
 	    pop_braces (old_brace_level);
 	    printf ("\tif (! GET_ZFLG) {\n");
-	    printf ("\tm68k_dreg(regs, (extra >> 22) & 7) = (m68k_dreg(regs, (extra >> 22) & 7) & ~0xffff) | (dst1 & 0xffff);\n");
-	    printf ("\tm68k_dreg(regs, (extra >> 6) & 7) = (m68k_dreg(regs, (extra >> 6) & 7) & ~0xffff) | (dst2 & 0xffff);\n");
+	    printf ("\t%s = (%s & ~0xffff) | (%s & 0xffff);\n", first, first, first_val);
+	    printf ("\t%s = (%s & ~0xffff) | (%s & 0xffff);\n", second, second, second_val);
 	    printf ("\t}\n");
 	} else {
 	    int old_brace_level = n_braces;
 	    printf ("\tuae_u32 dst1 = get_long(rn1), dst2 = get_long(rn2);\n");
-	    genflags (flag_cmp, curi->size, "newv", "m68k_dreg(regs, (extra >> 16) & 7)", "dst1");
+	    genflags (flag_cmp, curi->size, "newv", dc1, "dst1");
 	    printf ("\tif (GET_ZFLG) {\n");
-	    genflags (flag_cmp, curi->size, "newv", "m68k_dreg(regs, extra & 7)", "dst2");
+	    genflags (flag_cmp, curi->size, "newv", dc2, "dst2");
 	    printf ("\tif (GET_ZFLG) {\n");
+	    printf ("\tput_long(rn2, m68k_dreg(regs, (extra >> 6) & 7));\n");
 	    printf ("\tput_long(rn1, m68k_dreg(regs, (extra >> 22) & 7));\n");
-	    printf ("\tput_long(rn1, m68k_dreg(regs, (extra >> 6) & 7));\n");
 	    printf ("\t}}\n");
 	    pop_braces (old_brace_level);
 	    printf ("\tif (! GET_ZFLG) {\n");
-	    printf ("\tm68k_dreg(regs, (extra >> 22) & 7) = dst1;\n");
-	    printf ("\tm68k_dreg(regs, (extra >> 6) & 7) = dst2;\n");
+	    printf ("\t%s = %s;\n", first, first_val);
+	    printf ("\t%s = %s;\n", second, second_val);
 	    printf ("\t}\n");
+	}
 	}
 	break;
      case i_MOVES:		/* ignore DFC and SFC because we have no MMU */
@@ -1989,21 +2027,24 @@ static void gen_opcode (unsigned long int opcode)
 	}
 	break;
      case i_BKPT:		/* only needed for hardware emulators */
-	sync_m68k_pc ();
+	/* The frame holds the BKPT's own address. */
+	m68k_pc_offset = 0;
 	printf ("\top_illg(opcode);\n");
 	break;
      case i_CALLM:		/* not present in 68030 */
-	sync_m68k_pc ();
-	printf ("\top_illg(opcode);\n");
-	break;
-     case i_RTM:		/* not present in 68030 */
-	sync_m68k_pc ();
+     case i_RTM:
+	/* fs-uae: illegal at the instruction's address from the 68030 on,
+	 * past the opcode on the 68020. */
+	printf ("\tif (CPUType < 3) m68k_incpc(%d);\n", m68k_pc_offset);
+	m68k_pc_offset = 0;
 	printf ("\top_illg(opcode);\n");
 	break;
      case i_TRAPcc:
+	printf ("\tuaecptr oldpc = m68k_getpc();\n");
 	if (curi->smode != am_unknown && curi->smode != am_illg)
 	    genamode (curi->smode, "srcreg", curi->size, "dummy", 1, 0);
-	printf ("\tif (cctrue(%d)) { Exception(7,m68k_getpc()); goto %s; }\n", curi->cc, endlabelstr);
+	sync_m68k_pc ();
+	printf ("\tif (cctrue(%d)) { Exception(7,oldpc); goto %s; }\n", curi->cc, endlabelstr);
 	need_endlabel = 1;
 	break;
      case i_DIVL:
@@ -2035,7 +2076,14 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tuae_s32 offset = extra & 0x800 ? m68k_dreg(regs, (extra >> 6) & 7) : (extra >> 6) & 0x1f;\n");
 	printf ("\tint width = (((extra & 0x20 ? m68k_dreg(regs, extra & 7) : extra) -1) & 0x1f) +1;\n");
 	if (curi->dmode == Dreg) {
-	    printf ("\tuae_u32 tmp = m68k_dreg(regs, dstreg) << (offset & 0x1f);\n");
+	    /* Rotate so a field that runs past bit 0 wraps around to bit 31, and keep
+	     * the bits outside the field for the write-back. */
+	    printf ("\tint boff = offset & 0x1f;\n");
+	    printf ("\tuae_u32 tmp = m68k_dreg(regs, dstreg);\n");
+	    printf ("\tif (boff) tmp = (tmp << boff) | (tmp >> (32 - boff));\n");
+	    if (curi->mnemo == i_BFCHG || curi->mnemo == i_BFCLR || curi->mnemo == i_BFSET || curi->mnemo == i_BFINS) {
+		printf ("\tuae_u32 bdata = tmp & (((uae_u32)1 << (32 - width)) - 1);\n");
+	    }
 	} else {
 	    printf ("\tuae_u32 tmp,bf0,bf1;\n");
 	    printf ("\tdsta += (offset >> 3) | (offset & 0x80000000 ? ~0x1fffffff : 0);\n");
@@ -2071,6 +2119,7 @@ static void gen_opcode (unsigned long int opcode)
 	    break;
 	 case i_BFINS:
 	    printf ("\ttmp = m68k_dreg(regs, (extra >> 12) & 7);\n");
+	    printf ("\ttmp &= 0xffffffffu >> (32 - width);\n");
 	    printf ("\tSET_NFLG_ALWAYS (tmp & (1 << (width - 1)) ? 1 : 0);\n");
 	    printf ("\tSET_ZFLG (tmp == 0);\n");
 	    break;
@@ -2084,11 +2133,8 @@ static void gen_opcode (unsigned long int opcode)
 	{
 	    printf ("\ttmp <<= (32 - width);\n");
 	    if (curi->dmode == Dreg) {
-		printf ("\tm68k_dreg(regs, dstreg) = (m68k_dreg(regs, dstreg) & ((offset & 0x1f) == 0 ? 0 :\n");
-		printf ("\t\t(0xffffffff << (32 - (offset & 0x1f))))) |\n");
-		printf ("\t\t(tmp >> (offset & 0x1f)) |\n");
-		printf ("\t\t(((offset & 0x1f) + width) >= 32 ? 0 :\n");
-		printf (" (m68k_dreg(regs, dstreg) & ((uae_u32)0xffffffff >> ((offset & 0x1f) + width))));\n");
+		printf ("\ttmp |= bdata;\n");
+		printf ("\tm68k_dreg(regs, dstreg) = boff ? (tmp >> boff) | (tmp << (32 - boff)) : tmp;\n");
 	    } else {
 		printf ("\tbf0 = (bf0 & (0xff000000 << (8 - (offset & 7)))) |\n");
 		printf ("\t\t(tmp >> (offset & 7)) |\n");
@@ -2259,6 +2305,7 @@ static void gen_opcode (unsigned long int opcode)
 static void generate_includes (FILE * f)
 {
     fprintf (f, "#include \"sysdeps.h\"\n");
+    fprintf (f, "#include \"main.h\"\n");
 	
     fprintf (f, "#include \"m68k.h\"\n");
     fprintf (f, "#include \"memory.h\"\n");
