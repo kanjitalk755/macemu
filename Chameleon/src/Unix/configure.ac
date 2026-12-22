@@ -85,7 +85,6 @@ if test "$OS_TYPE" = "darwin"; then
   AC_DEFINE(HAVE_MACH_VM, 1, [Define if Mach VM is available.])
   AC_DEFINE(HAVE_MACH_EXCEPTIONS, 1, [Define if Mach exceptions are available.])
   AC_DEFINE(HAVE_MACH_TASK_SELF, 1, [Define if mach_task_self is available.])
-  AC_DEFINE(HAVE_SPINLOCKS, 1, [Define if spinlocks are available.])
   AC_DEFINE(HAVE_FRAMEWORK_APPKIT, 1, [Define if AppKit framework is available.])
   AC_DEFINE(HAVE_FRAMEWORK_CARBON, 1, [Define if Carbon framework is available.])
   AC_DEFINE(HAVE_FRAMEWORK_IOKIT, 1, [Define if IOKit framework is available.])

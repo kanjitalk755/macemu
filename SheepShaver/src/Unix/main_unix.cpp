@@ -318,38 +318,19 @@ uintptr SignalStackBase(void)
  *  Atomic operations
  */
 
-#if HAVE_SPINLOCKS
-static spinlock_t atomic_ops_lock = SPIN_LOCK_UNLOCKED;
-#else
-#define spin_lock(LOCK)
-#define spin_unlock(LOCK)
-#endif
-
 int atomic_add(int *var, int v)
 {
-	spin_lock(&atomic_ops_lock);
-	int ret = *var;
-	*var += v;
-	spin_unlock(&atomic_ops_lock);
-	return ret;
+	return __atomic_fetch_add(var, v, __ATOMIC_SEQ_CST);
 }
 
 int atomic_and(int *var, int v)
 {
-	spin_lock(&atomic_ops_lock);
-	int ret = *var;
-	*var &= v;
-	spin_unlock(&atomic_ops_lock);
-	return ret;
+	return __atomic_fetch_and(var, v, __ATOMIC_SEQ_CST);
 }
 
 int atomic_or(int *var, int v)
 {
-	spin_lock(&atomic_ops_lock);
-	int ret = *var;
-	*var |= v;
-	spin_unlock(&atomic_ops_lock);
-	return ret;
+	return __atomic_fetch_or(var, v, __ATOMIC_SEQ_CST);
 }
 #endif
 

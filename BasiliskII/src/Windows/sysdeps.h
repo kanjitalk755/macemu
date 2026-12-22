@@ -163,54 +163,40 @@ extern uint64 GetTicks_usec(void);
 extern void Delay_usec(uint32 usec);
 
 /* Spinlocks */
-#ifdef __GNUC__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	long int ret;
-	/* Note: the "xchg" instruction does not need a "lock" prefix */
-	__asm__ __volatile__("xchgl %k0, %1"
-						 : "=r" (ret), "=m" (*p)
-						 : "0" (1), "m" (*p)
-						 : "memory");
-	return ret;
-}
-#endif /* __GNUC__ */
-
 typedef volatile int spinlock_t;
 
 static const spinlock_t SPIN_LOCK_UNLOCKED = 0;
 
-#if HAVE_TEST_AND_SET
 #define HAVE_SPINLOCKS 1
+
+static inline int testandset(volatile int *p)
+{
+#ifdef _MSC_VER
+	return (int)InterlockedExchange((volatile LONG *)p, 1);
+#else
+	return __atomic_exchange_n(p, 1, __ATOMIC_ACQUIRE);
+#endif
+}
+
 static inline void spin_lock(spinlock_t *lock)
 {
-	while (testandset(lock));
+	while (testandset(lock)) {
+	}
 }
 
 static inline void spin_unlock(spinlock_t *lock)
 {
-	*lock = 0;
+#ifdef _MSC_VER
+	InterlockedExchange((volatile LONG *)lock, 0);
+#else
+	__atomic_store_n(lock, 0, __ATOMIC_RELEASE);
+#endif
 }
 
 static inline int spin_trylock(spinlock_t *lock)
 {
 	return !testandset(lock);
 }
-#else
-static inline void spin_lock(spinlock_t *lock)
-{
-}
-
-static inline void spin_unlock(spinlock_t *lock)
-{
-}
-
-static inline int spin_trylock(spinlock_t *lock)
-{
-	return 1;
-}
-#endif
 
 #define HAVE_OPTIMIZED_BYTESWAP_32
 #define HAVE_OPTIMIZED_BYTESWAP_16

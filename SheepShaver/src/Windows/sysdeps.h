@@ -40,7 +40,7 @@
 #include <tchar.h>
 #undef _TEXT
 #include <time.h>
-#ifdef __WIN32__
+#if defined(__WIN32__) || defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <WinSock2.h>
@@ -261,96 +261,40 @@ inline uint16 sysdeps_inline_bswap_16(uint16 x)
  *  Spin locks
  */
 
-#ifdef __GNUC__
-
-#if defined(__powerpc__) || defined(__ppc__)
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-	__asm__ __volatile__("0:    lwarx	%0,0,%1\n"
-						 "      xor.	%0,%3,%0\n"
-						 "      bne		1f\n"
-						 "      stwcx.	%2,0,%1\n"
-						 "      bne-	0b\n"
-						 "1:    "
-						 : "=&r" (ret)
-						 : "r" (p), "r" (1), "r" (0)
-						 : "cr0", "memory");
-	return ret;
-}
-#endif
-
-#if defined(__i386__) || defined(__x86_64__)
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	long int ret;
-	/* Note: the "xchg" instruction does not need a "lock" prefix */
-	__asm__ __volatile__("xchgl %k0, %1"
-						 : "=r" (ret), "=m" (*p)
-						 : "0" (1), "m" (*p)
-						 : "memory");
-	return ret;
-}
-#endif
-
-#ifdef __alpha__
-#define HAVE_TEST_AND_SET 1
-static inline int testandset(volatile int *p)
-{
-	int ret;
-	unsigned long one;
-
-	__asm__ __volatile__("0:	mov 1,%2\n"
-						 "	ldl_l %0,%1\n"
-						 "	stl_c %2,%1\n"
-						 "	beq %2,1f\n"
-						 ".subsection 2\n"
-						 "1:	br 0b\n"
-						 ".previous"
-						 : "=r" (ret), "=m" (*p), "=r" (one)
-						 : "m" (*p));
-	return ret;
-}
-#endif
-
-#endif /* __GNUC__ */
-
 typedef volatile int spinlock_t;
 
 static const spinlock_t SPIN_LOCK_UNLOCKED = 0;
 
-#if HAVE_TEST_AND_SET
 #define HAVE_SPINLOCKS 1
+
+static inline int testandset(volatile int *p)
+{
+#ifdef _MSC_VER
+	return (int)InterlockedExchange((volatile LONG *)p, 1);
+#else
+	return __atomic_exchange_n(p, 1, __ATOMIC_ACQUIRE);
+#endif
+}
+
 static inline void spin_lock(spinlock_t *lock)
 {
-	while (testandset(lock));
+	while (testandset(lock)) {
+	}
 }
 
 static inline void spin_unlock(spinlock_t *lock)
 {
-	*lock = 0;
+#ifdef _MSC_VER
+	InterlockedExchange((volatile LONG *)lock, 0);
+#else
+	__atomic_store_n(lock, 0, __ATOMIC_RELEASE);
+#endif
 }
 
 static inline int spin_trylock(spinlock_t *lock)
 {
 	return !testandset(lock);
 }
-#else
-static inline void spin_lock(spinlock_t *lock)
-{
-}
-
-static inline void spin_unlock(spinlock_t *lock)
-{
-}
-
-static inline int spin_trylock(spinlock_t *lock)
-{
-	return 1;
-}
-#endif
 
 // Time data type for Time Manager emulation
 typedef int64 tm_time_t;
