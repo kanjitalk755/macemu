@@ -53,6 +53,13 @@ extern bool tick_inhibit;
 
 void PlayStartupSound();
 
+// A ClkNoMem read shifts the byte into D2's low 8 bits only, as the ROM's
+// does: the boot-time PRAM check builds the 4-byte signature up in D2.
+static void set_clk_read_byte(M68kRegisters *r, uint8 b)
+{
+	r->d[2] = (r->d[2] & 0xffffff00) | b;
+}
+
 /*
  *  Execute EMUL_OP opcode (called by 68k emulator or Illegal Instruction trap handler)
  */
@@ -124,34 +131,35 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 				// XPRAM
 				uint8 reg = ((r->d[1] << 5) & 0xe0) | ((r->d[1] >> 10) & 0x1f);
 				if (is_read) {
-					r->d[2] = XPRAM[reg];
+					uint8 b = XPRAM[reg];
 					bool localtalk = !(XPRAM[0xe0] || XPRAM[0xe1]);	// LocalTalk enabled?
 					switch (reg) {
 						case 0x08:
 							if (ROMVersion != ROM_VERSION_32)
-								r->d[2] &= 0xf8;
+								b &= 0xf8;
 							break;
 						case 0x8a:
-							r->d[2] |= 0x05;	// 32bit mode is always enabled
+							b |= 0x05;	// 32bit mode is always enabled
 							break;
 						case 0xe0:				// Disable LocalTalk (use EtherTalk instead)
 							if (localtalk)
-								r->d[2] = 0x00;
+								b = 0x00;
 							break;
 						case 0xe1:
 							if (localtalk)
-								r->d[2] = 0xf1;
+								b = 0xf1;
 							break;
 						case 0xe2:
 							if (localtalk)
-								r->d[2] = 0x00;
+								b = 0x00;
 							break;
 						case 0xe3:
 							if (localtalk)
-								r->d[2] = 0x0a;
+								b = 0x0a;
 							break;
 					}
-					D(bug("Read XPRAM %02x->%02lx\n", reg, r->d[2]));
+					set_clk_read_byte(r, b);
+					D(bug("Read XPRAM %02x->%02x\n", reg, b));
 				} else {
 					D(bug("Write XPRAM %02x<-%02lx\n", reg, r->d[2] & 0xff));
 					if (reg == 0x8a && !TwentyFourBitAddressing)
@@ -163,7 +171,7 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 				uint8 reg = (r->d[1] >> 2) & 0x1f;
 				if (reg >= 0x10 || (reg >= 0x08 && reg < 0x0c)) {
 					if (is_read) {
-						r->d[2] = XPRAM[reg];
+						set_clk_read_byte(r, XPRAM[reg]);
 						D(bug("Read XPRAM %02x->%02x\n", reg, XPRAM[reg]));
 					} else {
 						D(bug("Write PRAM %02x<-%02lx\n", reg, r->d[2]));
@@ -177,11 +185,12 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
 						case 2: b = t >> 16; break;
 						case 3: b = t >> 24; break;
 					}
-					r->d[2] = b;
+					set_clk_read_byte(r, b);
 				} else
 					D(bug("RTC %s op %d, d1 %08lx d2 %08lx\n", is_read ? "read" : "write", reg, r->d[1], r->d[2]));
 			}
-			r->d[0] = 0;
+			// D0 is left alone, as the ROM's ClkNoMem leaves it: _ReadXPRam and
+			// _WriteXPRam keep the next byte's clock command in D0 across calls.
 			r->d[1] = r->d[2];
 			break;
 		}
