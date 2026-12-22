@@ -84,8 +84,8 @@ DIRECT_ADDRESSING and EMULATED_68K defines in "sysdeps.h"):
    global variables (e.g. the above mentioned "MemTop" variable which is
    located at 0x0108). For the real addressing mode to work, the host CPU
    needs access to 0x0000..0x1fff. Under most operating systems, this is a
-   big problem. On some systems, patches (like PrepareEmul on the Amiga or
-   the sheep_driver under BeOS) can be installed to "open up" this area. On
+   big problem. On some systems, patches (like PrepareEmul on the Amiga)
+   can be installed to "open up" this area. On
    other systems, it might be possible to use access exception handlers to
    emulate accesses to this area. But if the Low Memory Globals area cannot
    be made available, using the real addressing mode is not possible.
@@ -257,7 +257,7 @@ which are relatively independent from each other:
  - preferences management ("prefs.cpp" and "prefs_editor_*.cpp")
 
 Most modules consist of a platform-independant part (such as video.cpp) and a
-platform-dependant part (such as video_beos.cpp). The "dummy" directory
+platform-dependant part (such as video_sdl2.cpp). The "dummy" directory
 contains generic "do-nothing" versions of some of the platform-dependant
 parts to aid in testing and porting.
 
@@ -456,7 +456,7 @@ non-standard way of tunneling, it is only possible to set up a "virtual"
 network amongst machines running Basilisk II in this way.
 
 Writing packets works as in the serial drivers. The ether_write() routine
-may choose to send the packet immediately (e.g. under BeOS) and return noErr
+may choose to send the packet immediately and return noErr
 or to delegate the sending to a separate thread (e.g. under AmigaOS) and
 return "1" to indicate that the operation is still in progress. For the
 latter case, a Deferred Task structure is provided in the ether_data area to

@@ -30,12 +30,6 @@ AmigaOS:
 - Last sound buffer is not played
 - Sound output rate/bits/channels switching
 
-BeOS:
-- clip_beos.cpp: clip BeOS->Basilisk
-- Last sound buffer is not played
-- Sound output rate/bits/channels switching
-- Video depth/resolution switching
-
 Unix:
 - sys_unix.cpp: SysFormat(), SysIsFixedDisk(), SysIsDiskInserted(),
   prevent/allow for non-floppy/CDROM devices

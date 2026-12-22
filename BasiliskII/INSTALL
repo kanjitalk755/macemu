@@ -15,10 +15,6 @@ ROM files. No, I won't send you one.
 
 Depending on the platform you use, Basilisk II has additional requirements:
 
-BeOS:
-  You need BeOS R4 or later versions.
-  Basilisk II cannot do Mac Classic emulation.
-
 Unix:
   You need X11R6 and a "make" utility with the VPATH feature (e.g. GNU make).
   For serial, ethernet and audio support, you need pthreads. To use the GUI
@@ -45,28 +41,6 @@ Mac OS X:
 
 Installation
 ------------
-
-BeOS:
-  If you have a binary distribution of Basilisk II for BeOS, there are
-  executables for BeOS/PPC and/or BeOS/x86 included. Basilisk II cannot run
-  concurrently with SheepShaver. Trying to do so will crash Basilisk II, or
-  SheepShaver, or both.
-
-  If you have the source distribution, do the following:
-
-    cd src/BeOS
-    make
-
-  This will produce an executable "BasiliskII" in the "obj.ppc" or "obj.x86"
-  directory. To use Ethernet, you also have to do:
-
-    cd SheepNet
-    make install
-
-  On a PowerPC system, you also have to do:
-
-    cd SheepDriver
-    make install
 
 Unix:
   To compile Basilisk II, do the following:

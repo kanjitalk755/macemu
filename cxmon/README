@@ -35,9 +35,6 @@ Please consult the file "INSTALL" for installation instructions.
 Usage
 -----
 
-cxmon can be started from the Shell or from the Tracker (BeOS), but command
-line history doesn't work when started from the Tracker.
-
 Options:
   -m  enables symbolic MacOS A-Trap and low memory globals display in the
       680x0 disassembler

@@ -21,9 +21,7 @@ different operating system. However, you still need a copy of MacOS and
 a Macintosh ROM image to use Basilisk II.
 
 Basilisk II has currently been ported to the following systems:
-  - BeOS R4 (PowerPC and x86)
-  - Unix (tested under Linux, Solaris 2.x, FreeBSD 3.x, NetBSD 1.4.x and
-    IRIX 6.5)
+  - Unix (tested under Linux, Solaris 2.x, FreeBSD 3.x and NetBSD 1.4.x)
   - AmigaOS 3.x
   - Windows NT 4.0 (mostly works under Windows 95/98, too)
   - Mac OS X 10.1 thru 10.4
@@ -66,9 +64,6 @@ under Unix), you have to edit the preferences file manually.
 
 The settings are stored in a text file:
 
-BeOS:
-  /boot/home/config/settings/BasiliskII_prefs
-
 Unix, Mac OS X:
   ~/.basilisk_ii_prefs
 
@@ -103,11 +98,6 @@ disk <volume description>
 
   Basilisk II can also handle some types of Mac "disk image" files directly,
   as long as they are uncompressed and unencoded.
-
-  BeOS:
-    To specify an HFS partition, simply specify its path (e.g.
-    "/dev/disk/scsi/0/1/0/0_3"). If you don't specify any volumes, Basilisk II
-    will search for and use all available HFS partitions.
 
   Unix:
     To specify an HFS partition, simply specify its path (e.g. "/dev/sda5").
@@ -152,7 +142,7 @@ cdrom <CD-ROM drive description>
 extfs <directory path>
 
   This item specifies the root directory for the "Host Directory Tree"
-  file system (the "Unix/BeOS/Amiga/..." icon on the Finder desktop).
+  file system (the "Unix/Amiga/..." icon on the Finder desktop).
   All objects contained in that directory are accessible by Mac applications.
 
   This feature is only available when File System Manager V1.2 or later
@@ -168,11 +158,6 @@ scsi0 <SCSI target> ... scsi6 <SCSI target>
   same SCSI bus) for each SCSI ID (0..6) as seen by the MacOS. "scsi0"
   describes the target for ID 0, "scsi1" the target for ID 1 etc.
   The format of the "SCSI target" is platform specific.
-
-  BeOS:
-    The "SCSI target" has the format "<bus>/<unit>" (e.g. "0/2").
-    Due to a bug in BeOS, using SCSI with Basilisk II may cause the
-    SCSI bus to hang. Use with caution.
 
   Linux:
     The "SCSI target" has to be the name of a device that complies to
@@ -198,21 +183,6 @@ screen <video mode>
   Basilisk II. If you are using a Mac Classic ROM, the display is always
   1-bit 512x342 and this item is ignored. The format of the "video mode" is
   platform specific.
-
-  BeOS:
-    The "video mode" is one of the following:
-      win/<width>/<height>
-        8-bit color display in a window of the given size. This is the
-        default.
-      scr/<mode>
-        Full-screen display in BWindowScreen. <mode> is the bit number of
-        the video mode to use (see headers/be/interface/GraphicsDefs.h).
-        E.g. 0 = 640x480x8, 1 = 800x600x8 etc., 10 = 640x480x24,
-        11 = 800x600x24 etc., 18 = 640x480x15, 19 = 800x600x15 etc.
-        15 bit modes are preferable to 16 bit modes (which may show false
-        colors on PowerPC machines).
-    When you run in full-screen mode and switch to another Workspace,
-    Basilisk II is put in "suspend" mode (i.e. MacOS will be frozen).
 
   Unix:
     The "video mode" is one of the following:
@@ -304,11 +274,6 @@ seriala <serial port description>
   automatically detect and use installed serial ports. The "serial port
   description" is a platform-dependant description of a serial port.
 
-  BeOS:
-    Either specify the name of a serial port (e.g. "serial1") or one of
-    "parallel1", "parallel2" or "parallel3". See below for more information
-    about parallel ports.
-
   Unix:
     Specify the device name of a serial port (e.g. "/dev/ttyS0") or a
     parallel "lp" port (e.g. "/dev/lp1"; this only works under Linux and
@@ -351,14 +316,6 @@ ether <ethernet card description>
   address to the MacOS (entered into the MacOS TCP/IP (or MacTCP) control
   panel). Otherwise there will be confusion about which operating system will
   handle incoming packets.
-
-  BeOS:
-    It doesn't matter what you give as "ethernet card description", Basilisk II
-    will always use the first Ethernet card it finds as long an an "ether"
-    line exists (e.g. say "ether yes"). Using Ethernet requires the "sheep_net"
-    Net Server add-on to be installed. The first time you start Basilisk II
-    with Ethernet enabled you will be asked whether it's OK to make the
-    necessary changes to your BeOS network configuration to enable sheep_net.
 
   Linux:
     The "ethernet card description" is the name of an Ethernet interface.
@@ -841,9 +798,7 @@ Quitting:
 Suspending:
   The Unix version of Basilisk II can be suspended while running in DGA mode
   by pressing "Tab" while holding the Ctrl key. Pressing "Space" in the
-  "suspended" window will resume the emulation. Under BeOS, switching to
-  a different Workspace when BasiliskII is in full-screen mode will also
-  suspend the emulation.
+  "suspended" window will resume the emulation.
 
 Keyboard:
   On PC-style keyboards, "Alt" is the Mac "Command" key, while the "Windows"
@@ -858,8 +813,7 @@ Mouse:
 Floppy:
   Basilisk II can only handle 1.44MB MFM floppies. Depending on your platform,
   floppy disk changes might not be detected automatically. Under Unix, press
-  Ctrl-F1 to mount a floppy. Under BeOS, select the appropriate "Mount" menu
-  item or press Ctrl-F1 to mount a floppy. Under Windows, press Ctrl-Shift-F11.
+  Ctrl-F1 to mount a floppy. Under Windows, press Ctrl-Shift-F11.
 
 HFS partitions:
   Having HFS partitions mounted for read-write access under Basilisk II while
@@ -881,7 +835,7 @@ Hardfiles:
 Mac Classic emulation:
   Sound output and Ethernet are not supported if you are using a Mac Classic
   ROM. Also, the video display is fixed to 512x342 in monochrome. The AmigaOS
-  and BeOS/PPC versions of Basilisk II cannot do Mac Classic emulation.
+  version of Basilisk II cannot do Mac Classic emulation.
 
 Video resolution switching:
   Run-time switching of video resolutions requires the Display Manager. This
@@ -900,10 +854,9 @@ Sound output:
 Ethernet:
   Basilisk II supports all Ethernet protocols. Running a protocol under
   Basilisk II that already runs within the host operating system on the same
-  network card (e.g. running MacTCP under Basilisk II on a BeOS machine) may
-  or may not work (generally, it should work, but some specific things like
-  "ping" may not). If you have problems with FTP, try setting the FTP client
-  to passive mode.
+  network card may or may not work (generally, it should work, but some
+  specific things like "ping" may not). If you have problems with FTP, try
+  setting the FTP client to passive mode.
 
 LocalTalk:
   LocalTalk is not supported by Basilisk II. There is no way of getting
@@ -926,7 +879,7 @@ Acknowledgements
 
 Contributions by (in alphabetical order):
  - Orlando Bassotto <future@powercube.mediabit.net>: FreeBSD support
- - Gwenolé Beauchesne <gb@dial.oleane.com>: SPARC assembly optimizations,
+ - GwenolÃ© Beauchesne <gb@dial.oleane.com>: SPARC assembly optimizations,
    lots of work on the Unix video code, fixes and improvements to the
    JIT compiler
  - Marc Chabanas <Marc.Chabanas@france.sun.com>: Solaris sound support
@@ -935,7 +888,7 @@ Contributions by (in alphabetical order):
  - Bill Huey <billh@mag.ucsd.edu>: 15/16 bit DGA and 15/16/32 bit X11
    window support
  - Brian J. Johnson <bjohnson@sgi.com>: IRIX support
- - Jürgen Lachmann <juergen_lachmann@t-online.de>: AmigaOS CyberGraphX support
+ - JÃ¼rgen Lachmann <juergen_lachmann@t-online.de>: AmigaOS CyberGraphX support
  - Samuel Lander <blair_sp@hotmail.com>: tile-based window refresh code
  - David Lawrence <davidl@jlab.org>: incremental window refresh code
  - Bernie Meyer <bmeyer@csse.monash.edu.au>: original UAE-JIT code
@@ -989,8 +942,8 @@ You are encouraged to contact me personally when
 
 There is no point in sending me questions about
  - ROM files and how/where to get them
- - versions of Basilisk II that run on operating systems other than Unix,
-   BeOS and AmigaOS. If you are using any other operating system, there's
+ - versions of Basilisk II that run on operating systems other than Unix
+   and AmigaOS. If you are using any other operating system, there's
    no point in asking me how to to X or why Y doesn't work because I won't
    know either. Instead, you should look in the "Acknowledgements" section
    of this manual to find the person responsible. For example, if your

@@ -21,9 +21,7 @@
 /*
  *  NOTES:
  *
- *  See main_beos.cpp for a description of the three operating modes.
- *
- *  In addition to that, we have to handle the fact that the MacOS ABI
+ *  We have to handle the fact that the MacOS ABI
  *  is slightly different from the SysV ABI used by Linux:
  *    - Stack frames are different (e.g. LR is stored in 8(r1) under
  *      MacOS, but in 4(r1) under Linux)
@@ -41,7 +39,7 @@
  *  asm_linux.S that create a MacOS stack frame, load the TOC pointer
  *  and put the arguments into the right registers.
  *
- *  As on the BeOS, we have to specify an alternate signal stack because
+ *  We have to specify an alternate signal stack because
  *  interrupts (and, under Linux, Low Memory accesses) may occur when r1
  *  is pointing to the Kernel Data or to Low Memory. There is one
  *  problem, however, due to the alternate signal stack being global to
