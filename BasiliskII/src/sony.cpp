@@ -49,14 +49,6 @@ using std::vector;
 #include "debug.h"
 
 
-// Check for inserted disks by polling?
-#ifdef AMIGA
-#define DISK_INSERT_CHECK 1
-#else
-#define DISK_INSERT_CHECK 0
-#endif
-
-
 // Floppy disk icon
 const uint8 SonyDiskIcon[258] = {
 	0x7f, 0xff, 0xff, 0xf8, 0x81, 0x00, 0x01, 0x04, 0x81, 0x00, 0x71, 0x02, 0x81, 0x00, 0x89, 0x01,
@@ -217,16 +209,6 @@ static void mount_mountable_volumes(void)
 {
 	drive_vec::iterator info, end = drives.end();
 	for (info = drives.begin(); info != end; ++info) {
-
-#if DISK_INSERT_CHECK
-		// Disk in drive?
-		if (ReadMacInt8(info->status + dsDiskInPlace) == 0) {
-
-			// No, check if disk was inserted
-			if (SysIsDiskInserted(info->fh))
-				SonyMountVolume(info->fh);
-		}
-#endif
 
 		// Mount disk if flagged
 		if (info->to_be_mounted) {

@@ -6,7 +6,6 @@ RELEASE := $(shell sed <BasiliskII.spec -n '/^\%define release */s///p')
 VERNAME := BasiliskII-$(VERSION)
 
 SRCARCHIVE := $(shell date +BasiliskII_src_%d%m%Y.tar.gz)
-AMIGAARCHIVE := $(VERNAME)-$(RELEASE).amiga.lzh
 MACOSXARCHIVE := $(VERNAME)-$(RELEASE).tar.gz
 
 TMPDIR := $(shell date +/tmp/build%M%S)
@@ -25,12 +24,10 @@ help:
 	@echo "The following targets are available:"
 	@echo "  tarball  source tarball ($(SRCARCHIVE))"
 	@echo "  rpm      source and binary RPMs"
-	@echo "  amiga    AmigaOS binary archive ($(AMIGAARCHIVE))"
 	@echo "  macosx   MacOS X binary archive ($(MACOSXARCHIVE))"
 
 clean:
 	-rm -f $(SRCARCHIVE)
-	-rm -f $(AMIGAARCHIVE)
 
 #
 # Source tarball
@@ -54,23 +51,6 @@ $(SRCARCHIVE): $(SRCS) $(DOCS)
 #
 rpm: $(SRCARCHIVE)
 	rpmbuild -ta --clean $(SRCARCHIVE)
-
-#
-# Binary archive for AmigaOS
-#
-amiga: $(AMIGAARCHIVE)
-
-$(AMIGAARCHIVE): $(SRCS) $(DOCS) src/AmigaOS/BasiliskII
-	-rm -rf $(TMPDIR)
-	mkdir $(TMPDIR)
-	mkdir $(TMPDIR)/$(VERNAME)
-	cp $(DOCS) $(TMPDIR)/$(VERNAME)
-	cp src/AmigaOS/BasiliskII $(TMPDIR)/$(VERNAME)
-	cp src/AmigaOS/BasiliskII.info $(TMPDIR)/$(VERNAME)
-	chmod 775 $(TMPDIR)/$(VERNAME)/BasiliskII
-	cd $(TMPDIR); lha a $@ $(VERNAME)
-	mv $(TMPDIR)/$@ .
-	rm -rf $(TMPDIR)
 
 #
 # Binary archive for MacOS X

@@ -1312,14 +1312,7 @@ static bool patch_rom_32(void)
 	*wp++ = htons(ScratchMemBase >> 16);
 	*wp = htons(ScratchMemBase);
 
-#if REAL_ADDRESSING && defined(AMIGA)
-	// Don't overwrite SysBase under AmigaOS
-	wp = (uint16 *)(ROMBaseHost + 0xccb4);
-	*wp++ = htons(M68K_NOP);
-	*wp = htons(M68K_NOP);
-#endif
-	
-#if REAL_ADDRESSING && !defined(AMIGA)
+#if REAL_ADDRESSING
 	// gb-- Temporary hack to get rid of crashes in Speedometer
 	wp = (uint16 *)(ROMBaseHost + 0xdba2);
 	if (ntohs(*wp) == 0x662c)		// bne.b	#$2c

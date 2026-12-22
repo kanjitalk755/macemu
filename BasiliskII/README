@@ -22,7 +22,6 @@ a Macintosh ROM image to use Basilisk II.
 
 Basilisk II has currently been ported to the following systems:
   - Unix (tested under Linux, Solaris 2.x, FreeBSD 3.x and NetBSD 1.4.x)
-  - AmigaOS 3.x
   - Windows NT 4.0 (mostly works under Windows 95/98, too)
   - Mac OS X 10.1 thru 10.4
 
@@ -41,7 +40,7 @@ Some features of Basilisk II:
   - Serial drivers
   - SCSI Manager (old-style) emulation
   - Emulates extended ADB keyboard and 3-button mouse
-  - Uses UAE 68k emulation or (under AmigaOS and NetBSD/m68k) real 68k
+  - Uses UAE 68k emulation or (under NetBSD/m68k) real 68k
     processor
 
 The emulator is not yet complete. See the file "TODO" for a list of
@@ -66,9 +65,6 @@ The settings are stored in a text file:
 
 Unix, Mac OS X:
   ~/.basilisk_ii_prefs
-
-AmigaOS:
-  ENV:BasiliskII_prefs
 
 Windows:
   BasiliskII_prefs (in the same directory as the executable)
@@ -108,12 +104,6 @@ disk <volume description>
     don't specify any volumes, Basilisk II will search /etc/fstab for
     unmounted HFS partitions and use these.
 
-  AmigaOS:
-    Partitions/drives are specified in the following format:
-      /dev/<device name>/<unit>/<open flags>/<start block>/<size>/<block size>
-    "start block" and "size" are given in blocks, "block size" is given in
-    bytes.
-
   Windows:
     To define a logical volume (Windows NT only), specify its path (e.g. "c:\").
     To define a physical volume (NT and 9x), additionally give the "physical"
@@ -142,7 +132,7 @@ cdrom <CD-ROM drive description>
 extfs <directory path>
 
   This item specifies the root directory for the "Host Directory Tree"
-  file system (the "Unix/Amiga/..." icon on the Finder desktop).
+  file system (the "Unix/..." icon on the Finder desktop).
   All objects contained in that directory are accessible by Mac applications.
 
   This feature is only available when File System Manager V1.2 or later
@@ -168,10 +158,6 @@ scsi0 <SCSI target> ... scsi6 <SCSI target>
 
   FreeBSD:
     The "SCSI target" has the format "<id>/<lun>" (e.g. "2/0").
-
-  AmigaOS:
-    The "SCSI target" has the format "<device name>/<unit>" (e.g.
-    "scsi.device/2").
 
   Windows:
     The "SCSI target" has the format <"Vendor"> <"Model"> (e.g.
@@ -206,22 +192,6 @@ screen <video mode>
         path can be specified with the "fbdevicefile" prefs item) to determine
         certain characteristics of the device (doing a "ls -l /dev/fb" should
         tell you what your frame buffer name is).
-
-  AmigaOS:
-    The "video mode" is one of the following:
-      win/<width>/<height>
-        Black-and-white display in a window of the given size on the
-        Workbench screen. This is the default and will also be used when
-        one of the other options (PIP/screen) fails to open.
-      pip/<width>/<height>
-        15-bit truecolor display in a Picasso96 PIP. This requires
-        Picasso96 as well as a PIP-capable graphics card (e.g. Picasso IV).
-      scr/<hexadecimal mode ID>
-        8/15/24-bit fullscreen display on a Picasso96/CyberGraphX screen with
-        the given mode ID. This requires Picasso96 or CyberGraphX. For 15 and
-        24 bit, the frame buffer format must be QuickDraw-compatible
-        (big-endian, xRGB 1:5:5:5 or xRGB 8:8:8:8). The screen size will be
-        the default size for that mode ID.
 
   Windows:
     The "video mode" is one of the following:
@@ -278,14 +248,6 @@ seriala <serial port description>
     Specify the device name of a serial port (e.g. "/dev/ttyS0") or a
     parallel "lp" port (e.g. "/dev/lp1"; this only works under Linux and
     FreeBSD). See below for more information about parallel ports.
-
-  AmigaOS:
-    You have to specify the name of the serial device and the device unit
-    as "<device name>/<unit>" (e.g. "serial.device/0"). If the given device
-    is not compatible to serial.device, Basilisk II will crash. If the
-    device name starts with an asterisk (e.g. "*parallel.device/0"), the
-    device is treated as a parallel.device compatible device. See below for
-    more information about parallel ports.
 
   Windows:
     Specify "COM1" or "COM2" for com port 1 or 2, respectively.
@@ -472,13 +434,6 @@ ether <ethernet card description>
     no-one has found the time to write a section for this manual, you're on
     your own here...
 
-  AmigaOS:
-    You have to specify the name of the SANA-II Ethernet device and the device
-    unit as "<device name>/<unit>" (e.g. "ariadne.device/0"). If the given
-    device is not a SANA-II device, Basilisk II will crash. If the device is
-    not an Ethernet device, Basilisk II will display a warning message and
-    disable Ethernet networking.
-
   Mac OS X:
     The "slirp" method described above now seems to work.
 
@@ -650,29 +605,6 @@ Unix:
     output and volume control, respectively. The defaults are "/dev/dsp" and
     "/dev/mixer".
 
-AmigaOS:
-
-  sound <sound output description>
-
-    This item specifies what method to use for sound output. The only choice
-    is currently AHI, but you can specify the AHI mode ID to be used. The
-    "sound output description" looks like this:
-
-      ahi/<hexadecimal mode ID>
-
-  scsimemtype <type>
-
-    This item controls the type of memory to use for SCSI buffers. Possible
-    values are:
-      0 Chip memory
-      1 24-bit DMA capable memory
-      2 Any memory
-
-    Be warned that many SCSI host adapters will not work with the "Any memory"
-    setting. Basilisk II has no way of knowing which memory type is supported
-    by the host adapter and setting an unsupported type will result in data
-    corruption.
-
 Windows:
 
   noscsi <"true" or "false">
@@ -834,8 +766,7 @@ Hardfiles:
 
 Mac Classic emulation:
   Sound output and Ethernet are not supported if you are using a Mac Classic
-  ROM. Also, the video display is fixed to 512x342 in monochrome. The AmigaOS
-  version of Basilisk II cannot do Mac Classic emulation.
+  ROM. Also, the video display is fixed to 512x342 in monochrome.
 
 Video resolution switching:
   Run-time switching of video resolutions requires the Display Manager. This
@@ -942,8 +873,8 @@ You are encouraged to contact me personally when
 
 There is no point in sending me questions about
  - ROM files and how/where to get them
- - versions of Basilisk II that run on operating systems other than Unix
-   and AmigaOS. If you are using any other operating system, there's
+ - versions of Basilisk II that run on operating systems other than Unix.
+   If you are using any other operating system, there's
    no point in asking me how to to X or why Y doesn't work because I won't
    know either. Instead, you should look in the "Acknowledgements" section
    of this manual to find the person responsible. For example, if your

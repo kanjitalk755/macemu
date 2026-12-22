@@ -21,14 +21,6 @@ Unix:
   preferences editor, you also need GTK+ version 1.2 or better. On Linux, you
   need glibc 2.0 or better.
 
-AmigaOS:
-  You need at least a 68020 and AmigaOS 3.0 or better. To get the GUI
-  preferences editor, you need gtlayout.library V39 or later. To get sound
-  output, you need AHI V2 or later. Both items can be found on Aminet. You
-  also need the "PrepareEmul" utility that somes with ShapeShifter (or any
-  equivalent PrepareEmul substitute). The AmigaOS version of Basilisk II
-  cannot do Mac Classic emulation.
-
 Windows:
   You need at least Windows NT 4.0. Windows 95 and 98 can be used too, with a
   somewhat reduced set of features. Basilisk II supports DirectX version 5 or
@@ -93,19 +85,6 @@ Unix:
      Lalnosup:
      #define FR_PC (FR_HW+2)
             movl    sp@(FR_PC + 4), a0      | retrieve PC
-
-AmigaOS:
-  If you have a binary distribution of Basilisk II for AmigaOS, there is an
-  executable included. You must also have the "PrepareEmul" utility installed
-  that comes with ShapeShifter (or any equivalent PrepareEmul substitute,
-  see the ShapeShifter docs). If you have the source distribution, do the
-  following:
-
-    cd src/AmigaOS
-    make
-
-  To recompile Basilisk II, you need the GeekGadgets development suite and
-  PhxAss (which can be found on Aminet).
 
 Windows NT:
   If you have a binary distribution of Basilisk II for Windows, there is a

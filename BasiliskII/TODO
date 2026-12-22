@@ -19,17 +19,6 @@ General:
 - Fix video mode switch to cope with different mac_frame_base
   (CrsrBase is overridden with the previous base after the mode switch)
 
-AmigaOS:
-- "Create Hardfile..." button
-- Support for ShapeShifter External Video Drivers
-- clip_amiga.cpp: clip AmigaOS->Basilisk
-- sys_amiga.cpp: MaxTransfer/BufMemType/TransferMask, SysAddCDROMPrefs(),
-  SysFormat()
-- Patch 512K ROM for 68040/060 caches
-- Input handler instead of IDCMP?
-- Last sound buffer is not played
-- Sound output rate/bits/channels switching
-
 Unix:
 - sys_unix.cpp: SysFormat(), SysIsFixedDisk(), SysIsDiskInserted(),
   prevent/allow for non-floppy/CDROM devices
