@@ -75,6 +75,15 @@ static constexpr const char *kArchLabels[] = {"68k (Basilisk II)", "PowerPC (She
 static constexpr ImGuiHoveredFlags kTooltipHoverFlags =
 	ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay;
 
+static float CalcArchComboWidth()
+{
+	float max_label_w = 0.0f;
+	for (const char *label : kArchLabels) {
+		max_label_w = std::max(max_label_w, ImGui::CalcTextSize(label).x);
+	}
+	return max_label_w + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight() + 8.0f * UiScale();
+}
+
 static std::string ToLowerStr(std::string s)
 {
 	std::transform(s.begin(), s.end(), s.begin(),
@@ -1418,7 +1427,7 @@ void LauncherApp::DrawVmWorkspacePane()
 		ImGui::TextDisabled("Architecture");
 		ImGui::SameLine();
 		int arch_idx = (vm.arch == VmArch::M68k) ? 0 : 1;
-		ImGui::SetNextItemWidth(160.0f * ui_s);
+		ImGui::SetNextItemWidth(CalcArchComboWidth());
 		if (ImGui::Combo("##VmArch", &arch_idx, kArchLabels, IM_ARRAYSIZE(kArchLabels))) {
 			vm.arch = (arch_idx == 0) ? VmArch::M68k : VmArch::PPC;
 			vm.prefs->SetString("arch", VmArchToPrefString(vm.arch));
@@ -1480,7 +1489,7 @@ void LauncherApp::DrawNewVmModal()
 	ImGui::SetNextItemWidth(320.0f * ui_s);
 	ImGui::InputText("VM Name", &new_vm_name_);
 
-	ImGui::SetNextItemWidth(220.0f * ui_s);
+	ImGui::SetNextItemWidth(std::max(220.0f * ui_s, CalcArchComboWidth()));
 	if (ImGui::Combo("Architecture", &new_vm_arch_idx_, kArchLabels, IM_ARRAYSIZE(kArchLabels))) {
 		new_vm_disk_mb_ = (new_vm_arch_idx_ == 0) ? 128 : 512;
 	}
