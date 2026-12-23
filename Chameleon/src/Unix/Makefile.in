@@ -6,6 +6,10 @@ SHELL = /bin/sh
 CC = @CC@
 CXX = @CXX@
 AR = @AR@
+WINDRES = @WINDRES@
+INSTALL = @INSTALL@
+INSTALL_PROGRAM = @INSTALL_PROGRAM@
+INSTALL_DATA = @INSTALL_DATA@
 CFLAGS = @CFLAGS@
 CXXFLAGS = @CXXFLAGS@
 CPPFLAGS = @CPPFLAGS@
@@ -14,6 +18,16 @@ LIBS = @LIBS@
 EXEEXT = @EXEEXT@
 OS_DEFINES = @OS_DEFINES@
 PERL = @PERL@
+WIN_RES_OBJS = @WIN_RES_OBJS@
+
+prefix = @prefix@
+exec_prefix = @exec_prefix@
+datarootdir = @datarootdir@
+bindir = @bindir@
+datadir = @datadir@
+DESTDIR =
+
+APP_ID = org.macemu.Chameleon
 
 B2_SRC = ../../../BasiliskII/src
 SS_SRC = ../../../SheepShaver/src
@@ -21,7 +35,7 @@ CH_SRC = ..
 
 APP = Chameleon$(EXEEXT)
 
-BASE_DEFS   = -DHAVE_CONFIG_H -DCHAMELEON_UNIFIED $(OS_DEFINES) -D_REENTRANT -DDATADIR=\"/usr/local/share/Chameleon\"
+BASE_DEFS   = -DHAVE_CONFIG_H -DCHAMELEON_UNIFIED $(OS_DEFINES) -D_REENTRANT -DDATADIR=\"$(datadir)/Chameleon\"
 COMMON_DEFS = $(BASE_DEFS) -DDIRECT_ADDRESSING @COMMON_JIT_DEFS@
 B2_DEFS     = $(BASE_DEFS) -DDIRECT_ADDRESSING -DFPU_UAE
 SS_DEFS     = $(BASE_DEFS) -DCHAMELEON_SS_CORE @SS_JIT_DEFS@
@@ -44,7 +58,7 @@ OBJ_SS     = obj_ss
 # 1. Shared common library (compiled once)
 # -------------------------------------------------------------------------
 COMMON_SRCS = \
-	main_chameleon.cpp emu_runtime.cpp prefs_items_unified.cpp user_strings_unified.cpp launcher_app.cpp \
+	main_chameleon.cpp emu_runtime.cpp chameleon_icon.cpp prefs_items_unified.cpp user_strings_unified.cpp launcher_app.cpp \
 	prefs.cpp vm_bundle.cpp timer.cpp adb.cpp sony.cpp disk.cpp cdrom.cpp scsi.cpp audio.cpp extfs.cpp bincue.cpp pict.c \
 	vm_alloc.cpp sigsegv.cpp video_blit.cpp \
 	sys_unix.cpp prefs_unix.cpp timer_unix.cpp serial_unix.cpp disk_sparsebundle.cpp tinyxml2.cpp sshpty.c strlcpy.c \
@@ -91,7 +105,7 @@ SS_OBJS = \
 	$(addprefix $(OBJ_SS)/,$(addsuffix .o,$(basename $(SS_SRCS)))) \
 	$(addprefix $(OBJ_SS)/gfx_,$(addsuffix .o,$(notdir $(basename $(SS_GFX_SRCS)))))
 
-.PHONY: all clean distclean Chameleon_app universal_app
+.PHONY: all Chameleon_app universal_app install uninstall clean distclean
 
 all: $(APP)
 
@@ -107,18 +121,39 @@ libchameleon_b2.a: $(B2_OBJS)
 libchameleon_ss.a: $(SS_OBJS)
 	$(AR) rcs $@ $(SS_OBJS)
 
-$(APP): libchameleon_common.a libchameleon_b2.a libchameleon_ss.a
-	$(CXX) -o $@ $(LDFLAGS) $(OBJ_COMMON)/main_chameleon.o libchameleon_b2.a libchameleon_ss.a libchameleon_common.a $(LIBS)
+$(OBJ_COMMON)/Chameleon_res.o: $(CH_SRC)/Windows/Chameleon.rc $(CH_SRC)/Windows/Chameleon.ico | $(OBJ_COMMON)
+	$(WINDRES) -I$(CH_SRC)/Windows -O coff $< $@
 
-Chameleon_app: $(APP) ../MacOSX/Info.plist $(SS_SRC)/MacOSX/SheepShaver.icns $(SS_SRC)/MacOSX/SheepShaver.entitlements
+$(APP): libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(WIN_RES_OBJS)
+	$(CXX) -o $@ $(LDFLAGS) $(OBJ_COMMON)/main_chameleon.o $(WIN_RES_OBJS) libchameleon_b2.a libchameleon_ss.a libchameleon_common.a $(LIBS)
+
+Chameleon_app: $(APP) $(CH_SRC)/MacOSX/Info.plist $(CH_SRC)/MacOSX/Chameleon.icns $(B2_SRC)/MacOSX/BasiliskII.icns $(SS_SRC)/MacOSX/SheepShaver.icns $(SS_SRC)/MacOSX/SheepShaver.entitlements
 	rm -rf Chameleon.app/Contents
 	mkdir -p Chameleon.app/Contents/MacOS Chameleon.app/Contents/Resources
-	cp ../MacOSX/Info.plist Chameleon.app/Contents/
+	cp $(CH_SRC)/MacOSX/Info.plist Chameleon.app/Contents/
 	printf 'APPL????' > Chameleon.app/Contents/PkgInfo
 	cp $(APP) Chameleon.app/Contents/MacOS/Chameleon
 	strip -x Chameleon.app/Contents/MacOS/Chameleon
+	cp $(CH_SRC)/MacOSX/Chameleon.icns Chameleon.app/Contents/Resources/
+	cp $(B2_SRC)/MacOSX/BasiliskII.icns Chameleon.app/Contents/Resources/
 	cp $(SS_SRC)/MacOSX/SheepShaver.icns Chameleon.app/Contents/Resources/
 	codesign --force --sign - --entitlements $(SS_SRC)/MacOSX/SheepShaver.entitlements Chameleon.app
+
+install: $(APP)
+	mkdir -p $(DESTDIR)$(bindir) \
+		$(DESTDIR)$(datadir)/applications \
+		$(DESTDIR)$(datadir)/icons/hicolor/scalable/apps \
+		$(DESTDIR)$(datadir)/icons/hicolor/256x256/apps
+	$(INSTALL_PROGRAM) $(APP) $(DESTDIR)$(bindir)/$(APP)
+	$(INSTALL_DATA) ../../dist/freedesktop/$(APP_ID).desktop $(DESTDIR)$(datadir)/applications/$(APP_ID).desktop
+	$(INSTALL_DATA) ../../dist/freedesktop/$(APP_ID).svg $(DESTDIR)$(datadir)/icons/hicolor/scalable/apps/$(APP_ID).svg
+	$(INSTALL_DATA) ../../dist/freedesktop/$(APP_ID).png $(DESTDIR)$(datadir)/icons/hicolor/256x256/apps/$(APP_ID).png
+
+uninstall:
+	rm -f $(DESTDIR)$(bindir)/$(APP)
+	rm -f $(DESTDIR)$(datadir)/applications/$(APP_ID).desktop
+	rm -f $(DESTDIR)$(datadir)/icons/hicolor/scalable/apps/$(APP_ID).svg
+	rm -f $(DESTDIR)$(datadir)/icons/hicolor/256x256/apps/$(APP_ID).png
 
 universal_app:
 	../../../tools/build_universal_app.sh Chameleon $(SS_SRC)/MacOSX/SheepShaver.entitlements
@@ -129,7 +164,14 @@ universal_app:
 COMPILE_COMMON_CXX = $(CXX) $(CPPFLAGS) $(COMMON_INC) $(COMMON_DEFS) $(CXXFLAGS) -c $< -o $@
 COMPILE_COMMON_CC  = $(CC)  $(CPPFLAGS) $(COMMON_INC) $(COMMON_DEFS) $(CFLAGS) -c $< -o $@
 
+$(OBJ_COMMON)/chameleon_icon.o: chameleon_icon_data.h
+$(OBJ_COMMON)/chameleon_icon_macos.o: chameleon_icon_data.h
+
+chameleon_icon_data.h: $(CH_SRC)/gen_icon_data.pl $(B2_SRC)/MacOSX/BasiliskII.icns $(SS_SRC)/MacOSX/SheepShaver.icns
+	$(PERL) $(CH_SRC)/gen_icon_data.pl $(B2_SRC)/MacOSX/BasiliskII.icns $(SS_SRC)/MacOSX/SheepShaver.icns $@
+
 $(OBJ_COMMON)/%.o: $(CH_SRC)/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(CH_SRC)/%.mm | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/%.c | $(OBJ_COMMON) ; $(COMPILE_COMMON_CC)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/CrossPlatform/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
@@ -203,7 +245,7 @@ ppc-execute-impl.cpp: $(SS_SRC)/kpx_cpu/src/cpu/ppc/ppc-decode.cpp $(GENEXECPL)
 $(OBJ_SS)/ppc-execute.o: ppc-execute-impl.cpp
 
 clean:
-	rm -rf $(APP) Chameleon.app libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS) cpudefs.cpp cpuemu.cpp cpuemu_nf.cpp cpustbl.cpp cpustbl_nf.cpp cputbl.h ppc-execute-impl.cpp
+	rm -rf $(APP) Chameleon.app chameleon_icon_data.h libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS) cpudefs.cpp cpuemu.cpp cpuemu_nf.cpp cpustbl.cpp cpustbl_nf.cpp cputbl.h ppc-execute-impl.cpp
 
 distclean: clean
 	rm -rf autom4te.cache Makefile config.cache config.*.cache config.log config.status config.h

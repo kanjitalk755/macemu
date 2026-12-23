@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="ch-wool" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="52%" stop-color="#FFF5B8"/>
+      <stop offset="100%" stop-color="#F2CC42"/>
+    </linearGradient>
+    <linearGradient id="ch-lizard" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="55%" stop-color="#16A34A"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="ch-rainbow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#61BB46"/>
+      <stop offset="18%" stop-color="#61BB46"/>
+      <stop offset="18.5%" stop-color="#FDB827"/>
+      <stop offset="34%" stop-color="#FDB827"/>
+      <stop offset="34.5%" stop-color="#F5821F"/>
+      <stop offset="50%" stop-color="#F5821F"/>
+      <stop offset="50.5%" stop-color="#E03A3E"/>
+      <stop offset="65%" stop-color="#E03A3E"/>
+      <stop offset="65.5%" stop-color="#963D97"/>
+      <stop offset="79%" stop-color="#963D97"/>
+      <stop offset="79.5%" stop-color="#009DDC"/>
+      <stop offset="100%" stop-color="#009DDC"/>
+    </linearGradient>
+    <linearGradient id="ch-ear" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A1A8B3"/>
+      <stop offset="100%" stop-color="#4B5563"/>
+    </linearGradient>
+    <linearGradient id="ch-blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#DCE3EC"/>
+      <stop offset="100%" stop-color="#8B96A6"/>
+    </linearGradient>
+    <linearGradient id="ch-hair6" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="52%" stop-color="#F2C94C"/>
+      <stop offset="100%" stop-color="#D49B1A"/>
+    </linearGradient>
+    <linearGradient id="ch-handle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DC2626"/>
+      <stop offset="50%" stop-color="#B91C1C"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
+    </linearGradient>
+    <linearGradient id="ch-tail-blue" gradientUnits="userSpaceOnUse" x1="210" y1="12" x2="245" y2="50">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#009DDC"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Freeform Bold Chameleon-in-Sheep-Costume (organic 6-hairdo, 7-ear, 8-shear-handle, 9-tail) -->
+  <g stroke="#141416" stroke-width="5.2" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(0, 14)">
+      <!-- Restored original 9 tail shape (Mac OS 9 blue) + clean circular inner hole -->
+      <path d="M 206 58 C 228 46, 246 32, 242 20 C 238 12, 224 16, 222 26 C 220 34, 228 40, 234 35"
+            fill="none" stroke="#141416" stroke-width="21"/>
+      <path d="M 206 58 C 228 46, 246 32, 242 20 C 238 12, 224 16, 222 26 C 220 34, 228 40, 234 35"
+            fill="none" stroke="url(#ch-tail-blue)" stroke-width="11.5"/>
+      <circle cx="231" cy="25" r="7.2" fill="url(#ch-tail-blue)" stroke="none"/>
+      <circle cx="231" cy="25" r="4.6" fill="#141416" stroke="none"/>
+
+      <!-- All 4 Reptile Legs (uniform vibrant green #22C55E) -->
+      <path d="M 180 112 L 180 148 C 180 157, 198 157, 198 148 L 198 112 Z" fill="#22C55E"/>
+      <path d="M 208 100 L 208 146 C 208 156, 226 156, 226 146 L 226 96 Z" fill="#22C55E"/>
+      <path d="M 54 130 L 54 182 C 54 192, 76 192, 76 182 L 76 130 Z" fill="#22C55E"/>
+      <path d="M 88 134 L 88 190 C 88 200, 110 200, 110 190 L 110 134 Z" fill="#22C55E"/>
+
+      <!-- 6-Color Classic Mac Rainbow Shaved Rear Half (balanced with visible blue bottom band) -->
+      <path d="M 124 38 C 148 26, 172 26, 196 32 C 222 40, 236 62, 236 92 C 236 114, 224 126, 204 132 C 180 138, 152 142, 112 144 Z"
+            fill="url(#ch-rainbow)"/>
+
+      <!-- Fluffy Warm Cream-Yellow Sheep Hoodie -->
+      <path d="M 76 54
+               C 84 40, 106 30, 124 34
+               C 136 26, 152 30, 156 46
+               C 170 50, 176 66, 170 80
+               C 182 86, 186 104, 176 116
+               C 184 122, 180 138, 166 142
+               C 146 148, 124 150, 98 150
+               C 80 150, 68 140, 70 124
+               C 62 112, 66 90, 76 80
+               C 72 68, 72 60, 76 54 Z"
+            fill="url(#ch-wool)"/>
+      <path d="M 116 56 Q 128 48 140 56 M 114 108 Q 128 100 140 108 M 134 128 Q 146 121 156 127"
+            fill="none" stroke="#DFC045" stroke-width="3.2"/>
+
+      <!-- Bold Left-Facing Reptile Head -->
+      <path d="M 96 52
+               C 80 44, 52 54, 28 78
+               C 12 92, 6 106, 10 122
+               C 14 138, 42 148, 70 140
+               C 92 136, 104 116, 102 92
+               C 101 74, 99 60, 96 52 Z"
+            fill="url(#ch-lizard)"/>
+
+      <!-- Uniform-Width Pool-Noodle '6' Hairdo (clean unbroken rounded cap, solid black inner loop) -->
+      <path d="M 92 56 C 90 43, 74 39, 54 41 C 33 43, 31 64, 52 66 C 68 68, 72 53, 57 50"
+            fill="none" stroke="#141416" stroke-width="19"/>
+      <circle cx="51" cy="54" r="5.2" fill="#141416" stroke="none"/>
+      <path d="M 92 56 C 90 43, 74 39, 54 41 C 33 43, 31 64, 52 66 C 68 68, 72 53, 57 50"
+            fill="none" stroke="url(#ch-hair6)" stroke-width="10.4"/>
+
+      <!-- Bigger Compact Sloped Wavy Grey '7' Ear -->
+      <path d="M 77 60 C 91 58, 104 61, 117 68 C 124 72, 122 82, 115 92 C 109 101, 102 109, 94 114 C 86 117, 80 110, 85 103 C 90 95, 96 87, 99 81 C 91 79, 84 79, 77 75 C 73 72, 73 63, 77 60 Z" fill="url(#ch-ear)"/>
+
+      <!-- Expressive Bright Reptile Eye + Friendly Smile -->
+      <circle cx="49" cy="92" r="15" fill="#FEF9C3" stroke="#141416" stroke-width="4.8"/>
+      <circle cx="53.5" cy="90" r="7.2" fill="#141416" stroke="none"/>
+      <circle cx="56" cy="87.5" r="2.5" fill="#FFFFFF" stroke="none"/>
+      <path d="M 18 122 Q 36 131 56 124" fill="none" stroke="#064E3B" stroke-width="5"/>
+    </g>
+
+    <!-- Large Symmetrical Forged-Steel Hand Sheep Shears with Darker Symmetric Red Figure-'8' Handle -->
+    <g transform="translate(180, 192) rotate(-46) scale(1.58)">
+      <path d="M -2.5 5 L -16 -38 C -30 -25, -28 -3, -9 7 Z" fill="url(#ch-blade)"/>
+      <path d="M 2.5 5 L 16 -38 C 30 -25, 28 -3, 9 7 Z" fill="url(#ch-blade)"/>
+      <path d="M 0 -3
+               C -14.5 -3, -15.5 15, -7 21
+               C -15.5 27, -14.5 45, 0 45
+               C 14.5 45, 15.5 27, 7 21
+               C 15.5 15, 14.5 -3, 0 -3 Z" fill="url(#ch-handle)"/>
+      <circle cx="0" cy="10.5" r="5.4" fill="#141416" stroke="none"/>
+      <circle cx="0" cy="31.5" r="5.4" fill="#141416" stroke="none"/>
+    </g>
+  </g>
+</svg>

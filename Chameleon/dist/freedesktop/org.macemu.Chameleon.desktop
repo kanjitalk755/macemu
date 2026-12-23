@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories=Utility;Emulator;
+Comment=Unified Classic Macintosh (68k & PowerPC) emulator
+Exec=Chameleon
+Icon=org.macemu.Chameleon
+Keywords=emulator;mac;apple;macos;basilisk;sheepshaver;
+Name=Chameleon
+StartupNotify=true
+Terminal=false
+Type=Application

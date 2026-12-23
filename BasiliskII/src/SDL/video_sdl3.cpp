@@ -40,6 +40,9 @@
  */
 
 #include "sysdeps.h"
+#ifdef CHAMELEON_UNIFIED
+#include "chameleon_icon.h"
+#endif
 
 #include "my_sdl.h"
 #if SDL_VERSION_ATLEAST(3, 0, 0)
@@ -885,6 +888,13 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 		}
 		SDL_SyncWindow(sdl_window); // needed for fullscreen
 		set_window_name();
+#ifdef CHAMELEON_UNIFIED
+#ifdef CHAMELEON_SS_CORE
+		::ChameleonApplyVmWindowIcon(sdl_window, true);
+#else
+		::ChameleonApplyVmWindowIcon(sdl_window, false);
+#endif
+#endif
 #ifdef WIN32
 		// Windows only lets the foreground process activate a window. When
 		// started from the launcher/GUI (which may have closed first) we are

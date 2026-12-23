@@ -19,7 +19,9 @@ AC_CANONICAL_TARGET
 AC_PROG_CC
 AC_PROG_CPP
 AC_PROG_CXX
+AC_PROG_INSTALL
 AC_CHECK_TOOL([AR], [ar], [ar])
+AC_CHECK_TOOL([WINDRES], [windres])
 AC_PROG_MAKE_SET
 
 dnl C++17 required for Dear ImGui launcher and std::filesystem
@@ -27,12 +29,19 @@ CXXFLAGS="$CXXFLAGS -std=c++17"
 
 dnl OS classification
 case "$target_os" in
-  darwin*)  OS_TYPE="darwin" ;;
-  linux*)   OS_TYPE="linux" ;;
-  freebsd*) OS_TYPE="freebsd" ;;
-  netbsd*)  OS_TYPE="netbsd" ;;
-  *)        OS_TYPE="unix" ;;
+  darwin*)            OS_TYPE="darwin" ;;
+  linux*)             OS_TYPE="linux" ;;
+  freebsd*)           OS_TYPE="freebsd" ;;
+  netbsd*)            OS_TYPE="netbsd" ;;
+  mingw*|msys*|cygwin*) OS_TYPE="windows" ;;
+  *)                  OS_TYPE="unix" ;;
 esac
+
+WIN_RES_OBJS=""
+if test "$OS_TYPE" = "windows" -a -n "$WINDRES"; then
+  WIN_RES_OBJS="\$(OBJ_COMMON)/Chameleon_res.o"
+fi
+AC_SUBST(WIN_RES_OBJS)
 
 dnl Standard headers & types
 AC_SYS_LARGEFILE
@@ -192,7 +201,7 @@ fi
 
 dnl Platform-specific common sources (sys_unix.cpp is already in COMMON_SRCS)
 if test "$OS_TYPE" = "darwin"; then
-  PLAT_COMMON_SRCS="sys_darwin.cpp extfs_macosx.cpp clip_macosx64.mm utils_macosx.mm"
+  PLAT_COMMON_SRCS="sys_darwin.cpp extfs_macosx.cpp clip_macosx64.mm utils_macosx.mm chameleon_icon_macos.mm"
   OS_DEFINES="-DOS_darwin"
 else
   PLAT_COMMON_SRCS="extfs_unix.cpp clip_dummy.cpp"

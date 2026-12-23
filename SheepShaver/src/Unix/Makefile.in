@@ -6,6 +6,7 @@ SHELL = /bin/sh
 
 prefix = @prefix@
 exec_prefix = @exec_prefix@
+datarootdir = @datarootdir@
 bindir = @bindir@
 datadir = @datadir@
 mandir = @mandir@
@@ -103,6 +104,12 @@ install: $(PROGS) installdirs
 	$(INSTALL_DATA) $(KEYCODES) $(DESTDIR)$(datadir)/$(APP)/keycodes
 	$(INSTALL_DATA) tunconfig $(DESTDIR)$(datadir)/$(APP)/tunconfig
 	chmod 755 $(DESTDIR)$(datadir)/$(APP)/tunconfig
+	mkdir -p $(DESTDIR)$(datadir)/applications \
+		$(DESTDIR)$(datadir)/icons/hicolor/scalable/apps \
+		$(DESTDIR)$(datadir)/icons/hicolor/256x256/apps
+	$(INSTALL_DATA) ../../dist/freedesktop/org.macemu.SheepShaver.desktop $(DESTDIR)$(datadir)/applications/org.macemu.SheepShaver.desktop
+	$(INSTALL_DATA) ../../dist/freedesktop/org.macemu.SheepShaver.svg $(DESTDIR)$(datadir)/icons/hicolor/scalable/apps/org.macemu.SheepShaver.svg
+	$(INSTALL_DATA) ../../dist/freedesktop/org.macemu.SheepShaver.png $(DESTDIR)$(datadir)/icons/hicolor/256x256/apps/org.macemu.SheepShaver.png
 
 installdirs:
 	$(SHELL) mkinstalldirs $(DESTDIR)$(bindir) $(DESTDIR)$(man1dir) $(DESTDIR)$(datadir)/$(APP)
@@ -112,7 +119,10 @@ uninstall:
 	rm -f $(DESTDIR)$(man1dir)/$(APP).1
 	rm -f $(DESTDIR)$(datadir)/$(APP)/keycodes
 	rm -f $(DESTDIR)$(datadir)/$(APP)/tunconfig
-	rmdir $(DESTDIR)$(datadir)/$(APP)
+	rm -f $(DESTDIR)$(datadir)/applications/org.macemu.SheepShaver.desktop
+	rm -f $(DESTDIR)$(datadir)/icons/hicolor/scalable/apps/org.macemu.SheepShaver.svg
+	rm -f $(DESTDIR)$(datadir)/icons/hicolor/256x256/apps/org.macemu.SheepShaver.png
+	-rmdir $(DESTDIR)$(datadir)/$(APP) 2>/dev/null || true
 
 clean:
 	rm -f $(PROGS) $(OBJ_DIR)/* core* *.core *~ *.bak ppc-execute-impl.cpp

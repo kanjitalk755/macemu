@@ -40,6 +40,9 @@
  */
 
 #include "sysdeps.h"
+#ifdef CHAMELEON_UNIFIED
+#include "chameleon_icon.h"
+#endif
 
 #include "my_sdl.h"
 #if SDL_VERSION_ATLEAST(2, 0, 0) && !SDL_VERSION_ATLEAST(3, 0, 0)
@@ -815,6 +818,13 @@ static SDL_Surface *init_sdl_video(int width, int height, int depth, Uint32 flag
 			return NULL;
 		}
 		set_window_name();
+#ifdef CHAMELEON_UNIFIED
+#ifdef CHAMELEON_SS_CORE
+		::ChameleonApplyVmWindowIcon(sdl_window, true);
+#else
+		::ChameleonApplyVmWindowIcon(sdl_window, false);
+#endif
+#endif
 	}
 	if (flags & SDL_WINDOW_FULLSCREEN) SDL_SetWindowGrab(sdl_window, SDL_TRUE);
 	

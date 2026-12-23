@@ -34,7 +34,7 @@
 	<key>CFBundleExecutable</key>
 	<string>Chameleon</string>
 	<key>CFBundleIconFile</key>
-	<string>SheepShaver.icns</string>
+	<string>Chameleon.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>org.macemu.Chameleon</string>
 	<key>CFBundleInfoDictionaryVersion</key>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories=Utility;Emulator;
+Comment=A classic PowerPC Macintosh emulator
+Exec=SheepShaver
+Icon=org.macemu.SheepShaver
+Keywords=emulator;mac;apple;macos;powerpc;
+Name=SheepShaver
+StartupNotify=true
+Terminal=false
+Type=Application
