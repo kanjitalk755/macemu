@@ -2385,6 +2385,20 @@ static int event2keycode(SDL_KeyboardEvent const &ev, bool key_down)
 	return kc_decode(ev.keysym, key_down);
 }
 
+static void sync_cursor_visibility(void)
+{
+	bool show_cursor = false;
+#ifdef SHEEPSHAVER
+	if (video_can_change_cursor()) {
+		show_cursor = (private_data == NULL || private_data->cursorVisible);
+	}
+#endif
+	SDL_ShowCursor(show_cursor ? SDL_ENABLE : SDL_DISABLE);
+	// Force host cursor redraw in case the initial hide at startup happened
+	// before the window gained focus/mouse entry (e.g. macOS Cocoa).
+	SDL_SetCursor(NULL);
+}
+
 static void force_complete_window_refresh()
 {
 	if (display_type == DISPLAY_WINDOW) {
@@ -2442,6 +2456,12 @@ static int SDLCALL on_sdl_event_generated(void *userdata, SDL_Event * event)
 
 		case SDL_WINDOWEVENT: {
 			switch (event->window.event) {
+				case SDL_WINDOWEVENT_FOCUS_GAINED:
+				case SDL_WINDOWEVENT_ENTER:
+					if (drv && sdl_window && event->window.windowID == SDL_GetWindowID(sdl_window)) {
+						sync_cursor_visibility();
+					}
+					break;
 				case SDL_WINDOWEVENT_RESIZED: {
 					if (!redraw_thread_active) break;
 					// Handle changes of fullscreen.  This is done here, in

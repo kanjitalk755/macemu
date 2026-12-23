@@ -2417,6 +2417,24 @@ static int event2keycode(SDL_KeyboardEvent const &key, bool key_down)
 	return CODE_INVALID;
 }
 
+static void sync_cursor_visibility(void)
+{
+	bool show_cursor = false;
+#ifdef SHEEPSHAVER
+	if (video_can_change_cursor()) {
+		show_cursor = (private_data == NULL || private_data->cursorVisible);
+	}
+#endif
+	if (show_cursor) {
+		SDL_ShowCursor();
+	} else {
+		SDL_HideCursor();
+	}
+	// Force host cursor redraw in case the initial hide at startup happened
+	// before the window gained focus/mouse entry (e.g. macOS Cocoa).
+	SDL_SetCursor(NULL);
+}
+
 static void force_complete_window_refresh()
 {
 	if (display_type == DISPLAY_WINDOW) {
@@ -2469,6 +2487,13 @@ static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event)
 		case SDL_EVENT_DROP_FILE:
 			CDROMDrop(event->drop.data);
 			return EVENT_DROP_FROM_QUEUE;
+			break;
+
+		case SDL_EVENT_WINDOW_FOCUS_GAINED:
+		case SDL_EVENT_WINDOW_MOUSE_ENTER:
+			if (drv && sdl_window && event->window.windowID == SDL_GetWindowID(sdl_window)) {
+				sync_cursor_visibility();
+			}
 			break;
 	}
 	
