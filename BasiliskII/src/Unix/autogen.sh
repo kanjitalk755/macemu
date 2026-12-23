@@ -52,10 +52,16 @@ aclocalinclude="$ACLOCAL_FLAGS"; \
 rm -f config.cache
 
 if [ x"$NO_CONFIGURE" = "x" ]; then
-    echo " + Running 'configure $@':"
+    CACHE_FLAG="-C"
+    for arg in "$@"; do
+        case "$arg" in
+        -C|--config-cache|--cache-file|--cache-file=*) CACHE_FLAG="" ;;
+        esac
+    done
+    echo " + Running 'configure $CACHE_FLAG $@':"
     if [ -z "$*" ]; then
         echo "   ** If you wish to pass arguments to ./configure, please"
         echo "   ** specify them on the command line."
     fi
-    ./configure "$@"
+    ./configure $CACHE_FLAG "$@"
 fi

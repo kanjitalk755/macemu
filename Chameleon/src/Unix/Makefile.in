@@ -193,4 +193,4 @@ clean:
 	rm -rf $(APP) libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS) cpudefs.cpp cpuemu.cpp cpuemu_nf.cpp cpustbl.cpp cpustbl_nf.cpp cputbl.h ppc-execute-impl.cpp
 
 distclean: clean
-	rm -rf autom4te.cache Makefile config.cache config.log config.status config.h
+	rm -rf autom4te.cache Makefile config.cache config.*.cache config.log config.status config.h

@@ -30,6 +30,12 @@ echo " + Running autoconf..." && autoconf
 rm -f config.cache
 
 if [ x"$NO_CONFIGURE" = "x" ]; then
-    echo " + Running ./configure $@"
-    ./configure "$@"
+    CACHE_FLAG="-C"
+    for arg in "$@"; do
+        case "$arg" in
+        -C|--config-cache|--cache-file|--cache-file=*) CACHE_FLAG="" ;;
+        esac
+    done
+    echo " + Running ./configure $CACHE_FLAG $@"
+    ./configure $CACHE_FLAG "$@"
 fi

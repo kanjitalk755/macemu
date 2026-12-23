@@ -4,6 +4,10 @@
 # Backups
 *~
 
+# Autoconf cache files
+config.cache
+config.*.cache
+
 # Mac OS X metadata
 *.DS_Store
 

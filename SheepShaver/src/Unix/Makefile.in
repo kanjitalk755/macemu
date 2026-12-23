@@ -118,7 +118,7 @@ clean:
 distclean: clean
 	rm -rf $(OBJ_DIR)
 	rm -f Makefile
-	rm -f config.cache config.log config.status config.h
+	rm -f config.cache config.*.cache config.log config.status config.h
 	rm -f ../MacOSX/Info.plist
 
 depend dep:

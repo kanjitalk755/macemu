@@ -35,7 +35,7 @@ AC_ARG_ENABLE(fbdev-dga,    [  --enable-fbdev-dga      use direct frame buffer a
 AC_ARG_ENABLE(xf86-dga,     [  --enable-xf86-dga       use the XFree86 DGA extension [default=yes]], [WANT_XF86_DGA=$enableval], [WANT_XF86_DGA=yes])
 AC_ARG_ENABLE(xf86-vidmode, [  --enable-xf86-vidmode   use the XFree86 VidMode extension [default=yes]], [WANT_XF86_VIDMODE=$enableval], [WANT_XF86_VIDMODE=yes])
 AC_ARG_ENABLE(vosf,         [  --enable-vosf           enable video on SEGV signals [default=no]], [WANT_VOSF=$enableval], [WANT_VOSF=no])
-AC_ARG_WITH(esd,            [  --with-esd              support ESD for sound under Linux/FreeBSD [default=yes]], [WANT_ESD=$withval], [WANT_ESD=yes])
+AC_ARG_WITH(esd,            [  --with-esd              support ESD for sound under Linux/FreeBSD [default=no]], [WANT_ESD=$withval], [WANT_ESD=no])
 AC_ARG_ENABLE(imgui,        [  --enable-imgui          use Dear ImGui preferences editor (requires SDL2 or SDL3) [default=auto]], [WANT_IMGUI=$enableval], [WANT_IMGUI=auto])
 AC_ARG_ENABLE(sandbox,      [  --enable-sandbox        enable OS sandboxing for emulator processes [default=yes]], [WANT_SANDBOX=$enableval], [WANT_SANDBOX=yes])
 AC_ARG_ENABLE(gfxaccel,     [  --enable-gfxaccel       enable OpenGL gfxaccel compositor and RAVE 3D (requires SDL2) [default=auto]], [WANT_GFXACCEL=$enableval], [WANT_GFXACCEL=auto])
@@ -135,7 +135,12 @@ fi
 AC_SUBST(MONSRCS)
 
 dnl Checks for libraries.
-AC_CHECK_LIB(posix4, sem_init)
+case "$target_os" in
+darwin*) ;;
+*)
+  AC_CHECK_LIB(posix4, sem_init)
+  ;;
+esac
 AC_CHECK_LIB(m, cos)
 
 dnl AC_CHECK_SDLFRAMEWORK($1=NAME, $2=INCLUDES, $3=ACTION_IF_SUCCESSFUL, $4=ACTION_IF_UNSUCCESSFUL)
@@ -157,13 +162,24 @@ AC_DEFUN([AC_CHECK_SDLFRAMEWORK], [
     AC_TRY_LINK(
       [$2
 #undef main], [],
-      [AS_VAR_SET(ac_Framework, yes); $3], [AS_VAR_SET(ac_Framework, no);
-LIBS="$saved_LIBS"; CPPFLAGS="$saved_CPPFLAGS"; $4]
+      [AS_VAR_SET(ac_Framework, yes)], [AS_VAR_SET(ac_Framework, no)]
     )
+    LIBS="$saved_LIBS"
+    CPPFLAGS="$saved_CPPFLAGS"
   ])
-  AS_IF([test AS_VAR_GET(ac_Framework) = yes],
-    [AC_DEFINE(AS_TR_CPP(HAVE_FRAMEWORK_$1), 1, [Define if framework $1 is available.])]
-  )
+  AS_IF([test AS_VAR_GET(ac_Framework) = yes], [
+    if [[ "x$SDL_FRAMEWORK" != "x/System/Library/Frameworks" ]]; then
+      LIBS="$LIBS -F$SDL_FRAMEWORK -framework $1 -Wl,-rpath,$SDL_FRAMEWORK"
+      CPPFLAGS="$CPPFLAGS -F$SDL_FRAMEWORK"
+    else
+      LIBS="$LIBS -framework $1"
+    fi
+    CPPFLAGS="$CPPFLAGS -I$SDL_FRAMEWORK/$1.framework/Headers"
+    AC_DEFINE(AS_TR_CPP(HAVE_FRAMEWORK_$1), 1, [Define if framework $1 is available.])
+    $3
+  ], [
+    $4
+  ])
   AS_VAR_POPDEF([ac_Framework])
 ])
 
@@ -650,12 +666,14 @@ AC_DEFUN([AC_CHECK_FRAMEWORK], [
     LIBS="$LIBS -framework $1"
     AC_TRY_LINK(
       [$2], [],
-      [AS_VAR_SET(ac_Framework, yes)], [AS_VAR_SET(ac_Framework, no); LIBS="$saved_LIBS"]
+      [AS_VAR_SET(ac_Framework, yes)], [AS_VAR_SET(ac_Framework, no)]
     )
+    LIBS="$saved_LIBS"
   ])
-  AS_IF([test AS_VAR_GET(ac_Framework) = yes],
-    [AC_DEFINE(AS_TR_CPP(HAVE_FRAMEWORK_$1), 1, [Define if framework $1 is available.])]
-  )
+  AS_IF([test AS_VAR_GET(ac_Framework) = yes], [
+    LIBS="$LIBS -framework $1"
+    AC_DEFINE(AS_TR_CPP(HAVE_FRAMEWORK_$1), 1, [Define if framework $1 is available.])
+  ])
   AS_VAR_POPDEF([ac_Framework])dnl
 ])
 
@@ -1092,24 +1110,35 @@ AC_TRANSLATE_DEFINE(SIGACTION_NEED_REINSTALL, "$ac_cv_sigaction_need_reinstall",
   [Define if your system requires sigactions to be reinstalled.])
 
 dnl Check if Mach exceptions supported.
-AC_CACHE_CHECK([whether your system supports Mach exceptions],
-  ac_cv_have_mach_exceptions, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
-    #define HAVE_MACH_EXCEPTIONS 1
-    #define CONFIGURE_TEST_SIGSEGV_RECOVERY
-    #include "../CrossPlatform/vm_alloc.cpp"
-    #include "../CrossPlatform/sigsegv.cpp"
-  ],
-  ac_cv_have_mach_exceptions=yes,
-  ac_cv_have_mach_exceptions=no,
-  dnl When cross-compiling, do not assume anything.
-  ac_cv_have_mach_exceptions=no
+sigsegv_recovery=""
+case $target_os:$target_cpu in
+darwin*:arm|darwin*:arm64|darwin*:aarch64)
+  ac_cv_have_mach_exceptions=yes
+  ;;
+darwin*:*)
+  AC_CACHE_CHECK([whether your system supports Mach exceptions],
+    ac_cv_have_mach_exceptions, [
+    AC_LANG_SAVE
+    AC_LANG_CPLUSPLUS
+    AC_TRY_RUN([
+      #define HAVE_MACH_EXCEPTIONS 1
+      #define CONFIGURE_TEST_SIGSEGV_RECOVERY
+      #include "../CrossPlatform/vm_alloc.cpp"
+      #include "../CrossPlatform/sigsegv.cpp"
+    ],
+    ac_cv_have_mach_exceptions=yes,
+    ac_cv_have_mach_exceptions=no,
+    dnl When cross-compiling, do not assume anything.
+    ac_cv_have_mach_exceptions=no
+    )
+    AC_LANG_RESTORE
+    ]
   )
-  AC_LANG_RESTORE
-  ]
-)
+  ;;
+*)
+  ac_cv_have_mach_exceptions=no
+  ;;
+esac
 if [[ "$ac_cv_have_mach_exceptions" = "yes" ]]; then
   sigsegv_recovery=mach
 fi
@@ -1117,26 +1146,35 @@ AC_TRANSLATE_DEFINE(HAVE_MACH_EXCEPTIONS, "$ac_cv_have_mach_exceptions",
   [Define if your system supports Mach exceptions.])
 
 dnl Check if Windows exceptions are supported.
-AC_CACHE_CHECK([whether your system supports Windows exceptions],
-  ac_cv_have_win32_exceptions, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
-    #define HAVE_WIN32_EXCEPTIONS 1
-    #define CONFIGURE_TEST_SIGSEGV_RECOVERY
-    #include "../CrossPlatform/vm_alloc.cpp"
-    #include "../CrossPlatform/sigsegv.cpp"
-  ], [
-  sigsegv_recovery=win32
-  ac_cv_have_win32_exceptions=yes
-  ],
-  ac_cv_have_win32_exceptions=no,
-  dnl When cross-compiling, do not assume anything.
-  ac_cv_have_win32_exceptions=no
+case $target_os in
+cygwin*|mingw*)
+  AC_CACHE_CHECK([whether your system supports Windows exceptions],
+    ac_cv_have_win32_exceptions, [
+    AC_LANG_SAVE
+    AC_LANG_CPLUSPLUS
+    AC_TRY_RUN([
+      #define HAVE_WIN32_EXCEPTIONS 1
+      #define CONFIGURE_TEST_SIGSEGV_RECOVERY
+      #include "../CrossPlatform/vm_alloc.cpp"
+      #include "../CrossPlatform/sigsegv.cpp"
+    ], [
+    ac_cv_have_win32_exceptions=yes
+    ],
+    ac_cv_have_win32_exceptions=no,
+    dnl When cross-compiling, do not assume anything.
+    ac_cv_have_win32_exceptions=no
+    )
+    AC_LANG_RESTORE
+    ]
   )
-  AC_LANG_RESTORE
-  ]
-)
+  ;;
+*)
+  ac_cv_have_win32_exceptions=no
+  ;;
+esac
+if [[ -z "$sigsegv_recovery" -a "x$ac_cv_have_win32_exceptions" = "xyes" ]]; then
+  sigsegv_recovery=win32
+fi
 AC_TRANSLATE_DEFINE(HAVE_WIN32_EXCEPTIONS, "$ac_cv_have_win32_exceptions",
   [Define if your system supports Windows exceptions.])
 
@@ -1194,26 +1232,29 @@ if [[ -z "$sigsegv_recovery" ]]; then
 fi
 
 dnl Check if we can ignore the fault (instruction skipping in SIGSEGV handler)
-AC_CACHE_CHECK([whether we can skip instruction in SIGSEGV handler],
-  ac_cv_have_skip_instruction, [
-  AC_LANG_SAVE
-  AC_LANG_CPLUSPLUS
-  AC_TRY_RUN([
-    #define HAVE_SIGSEGV_SKIP_INSTRUCTION 1
-    #define CONFIGURE_TEST_SIGSEGV_RECOVERY
-    #include "../CrossPlatform/vm_alloc.cpp"
-    #include "../CrossPlatform/sigsegv.cpp"
-  ], ac_cv_have_skip_instruction=yes, ac_cv_have_skip_instruction=no,
-  dnl When cross-compiling, do not assume anything.
-  ac_cv_have_skip_instruction=no
-  )
-  AC_LANG_RESTORE
-  ]
-)
-
-if [[ "$target_cpu" = "arm" -o "$target_cpu" = "aarch64" ]]; then
+case "$target_cpu" in
+arm|arm64|aarch64)
   ac_cv_have_skip_instruction=yes
-fi
+  ;;
+*)
+  AC_CACHE_CHECK([whether we can skip instruction in SIGSEGV handler],
+    ac_cv_have_skip_instruction, [
+    AC_LANG_SAVE
+    AC_LANG_CPLUSPLUS
+    AC_TRY_RUN([
+      #define HAVE_SIGSEGV_SKIP_INSTRUCTION 1
+      #define CONFIGURE_TEST_SIGSEGV_RECOVERY
+      #include "../CrossPlatform/vm_alloc.cpp"
+      #include "../CrossPlatform/sigsegv.cpp"
+    ], ac_cv_have_skip_instruction=yes, ac_cv_have_skip_instruction=no,
+    dnl When cross-compiling, do not assume anything.
+    ac_cv_have_skip_instruction=no
+    )
+    AC_LANG_RESTORE
+    ]
+  )
+  ;;
+esac
 
 AC_TRANSLATE_DEFINE(HAVE_SIGSEGV_SKIP_INSTRUCTION, "$ac_cv_have_skip_instruction",
   [Define if we can ignore the fault (instruction skipping in SIGSEGV handler).])
@@ -1622,11 +1663,13 @@ if [[ -n "$LINKER_SCRIPT_FLAGS" ]]; then
       [ac_cv_linker_script_works="guessing yes"]
     )
     AC_LANG_RESTORE
-    if [[ "$ac_cv_linker_script_works" = "no" ]]; then
-      LDFLAGS="$saved_LDFLAGS"
-      LINKER_SCRIPT_FLAGS=""
-    fi
+    LDFLAGS="$saved_LDFLAGS"
   ])
+  if [[ "$ac_cv_linker_script_works" = "no" ]]; then
+    LINKER_SCRIPT_FLAGS=""
+  else
+    LDFLAGS="$LDFLAGS $LINKER_SCRIPT_FLAGS"
+  fi
 fi
 AC_TRANSLATE_DEFINE(HAVE_LINKER_SCRIPT, "$ac_cv_linker_script_works",
   [Define if there is a linker script to relocate the executable above 0x70000000.])
