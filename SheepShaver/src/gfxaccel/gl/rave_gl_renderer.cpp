@@ -83,22 +83,6 @@ struct MultiTexUV {
 	float u2_ow, v2_ow, invW2;
 };
 
-enum { kZSortTagCount = 6 };
-
-static const uint32_t kZSortTags[kZSortTagCount] = {
-	kQATag_Texture, kQATag_TextureOp, kQATag_Blend,
-	kQATagGL_BlendSrc, kQATagGL_BlendDst, kQATag_TextureFilter
-};
-
-struct ZSortTriangle {
-	HostV    verts[3];
-	float    sortKey;
-	bool     textured;
-	uint32_t tags[kZSortTagCount];
-};
-
-#define RAVE_ZSORT_MAX_TRIANGLES 16384
-
 struct RaveDrawStateKey {
 	bool textured = false;
 	bool multi = false;
@@ -145,7 +129,6 @@ struct RaveRendererState {
 	float fog_max_depth = 1.f;
 	std::vector<HostV> vertex_staging;
 	std::vector<MultiTexUV> multitex_staging;
-	std::vector<ZSortTriangle> zsort_buffer;
 };
 
 // Compatibility OpenGL state is context-global, not RaveDrawPrivate-local.
@@ -371,6 +354,8 @@ void RaveReleaseRendererResources(RaveDrawPrivate *priv, bool for_reboot)
 	priv->renderer = NULL;
 }
 
+static uint32_t s_render_pass_gen = 0;
+
 void RaveResetRendererForReboot(void)
 {
 	discard_draw_batch();
@@ -379,6 +364,7 @@ void RaveResetRendererForReboot(void)
 	rave_release_overlay_for_detach();
 	s_write = 0;
 	s_dst_l = s_dst_t = s_dst_w = s_dst_h = 0;
+	s_render_pass_gen = 0;
 }
 
 static void setup_rave_fbo_state(RaveRendererState *rs, uint32_t w, uint32_t h)
@@ -860,6 +846,10 @@ static RaveResourceEntry *resolve_gpu_texture_entry(uint32_t mac_addr)
 	if (!entry) {
 		return NULL;
 	}
+	if (!entry->detached && entry->last_refresh_gen != s_render_pass_gen) {
+		entry->last_refresh_gen = s_render_pass_gen;
+		RaveRefreshResourceFromGuest(entry);
+	}
 	if (!entry->gpu_texture && (entry->cpu_pixel_mac_addr != 0 || entry->pixmap_mac_addr != 0)) {
 		RaveRealizeDeferredTexture(entry);
 	}
@@ -910,7 +900,7 @@ static GLuint bind_current_texture(RaveDrawPrivate *priv)
 	return tex;
 }
 
-// ---- Vertices (defined before z-sort / emit helpers) ----
+// ---- Vertices (defined before emit helpers) ----
 
 static bool accept_draw(RaveDrawPrivate *priv)
 {
@@ -1281,90 +1271,6 @@ static void queue_draw_triangle(RaveDrawPrivate *priv, bool textured,
 	s_draw_batch.push_back(c);
 }
 
-// ---- Z-sorted transparency (kQATag_ZSortedHint = state[kQATag_ZSortedHint]) ----
-
-static inline bool zsort_enabled(const RaveDrawPrivate *priv)
-{
-	// RAVE kQATag_ZSortedHint enables software Z-sorting when == 1.
-	assert(priv != NULL);
-	return priv->state[kQATag_ZSortedHint].i == 1;
-}
-
-static void buffer_zsort_tri(RaveDrawPrivate *priv, const HostV &a, const HostV &b, const HostV &c, bool textured)
-{
-	RaveRendererState *rs = priv->renderer;
-	if (!rs || rs->zsort_buffer.size() >= RAVE_ZSORT_MAX_TRIANGLES) {
-		return;
-	}
-	ZSortTriangle tri;
-	tri.verts[0] = a;
-	tri.verts[1] = b;
-	tri.verts[2] = c;
-	tri.sortKey = (RaveClampDepth(a.z) + RaveClampDepth(b.z) + RaveClampDepth(c.z)) / 3.0f;
-	tri.textured = textured;
-	for (int k = 0; k < kZSortTagCount; k++) {
-		tri.tags[k] = priv->state[kZSortTags[k]].i;
-	}
-	rs->zsort_buffer.push_back(tri);
-}
-
-static bool ZSortTriangleFartherFirst(const ZSortTriangle &x, const ZSortTriangle &y)
-{
-	return x.sortKey > y.sortKey;
-}
-
-static bool zsort_same_state(const ZSortTriangle &a, const ZSortTriangle &b)
-{
-	return a.textured == b.textured && std::memcmp(a.tags, b.tags, sizeof(a.tags)) == 0;
-}
-
-static void flush_zsort_buffer(RaveDrawPrivate *priv)
-{
-	flush_draw_batch();
-	if (!priv || !priv->renderer || priv->renderer->zsort_buffer.empty() || !GfxSharedDevice()) {
-		return;
-	}
-
-	auto &buf = priv->renderer->zsort_buffer;
-	std::sort(buf.begin(), buf.end(), ZSortTriangleFartherFirst);
-
-	uint32_t saved_tags[kZSortTagCount];
-	for (int k = 0; k < kZSortTagCount; k++) {
-		saved_tags[k] = priv->state[kZSortTags[k]].i;
-	}
-	bool saved_multi = priv->multiTextureActive;
-	priv->multiTextureActive = false;
-
-	size_t i = 0;
-	while (i < buf.size()) {
-		const ZSortTriangle &head = buf[i];
-		for (int k = 0; k < kZSortTagCount; k++) {
-			priv->state[kZSortTags[k]].i = head.tags[k];
-		}
-		const int32_t top = (int32_t)head.tags[1];
-		invalidate_draw_state(priv->renderer);
-		apply_draw_state(priv, head.textured);
-		glDepthMask(GL_FALSE);
-		glBegin(GL_TRIANGLES);
-		do {
-			const ZSortTriangle &tri = buf[i];
-			emit_v(priv->renderer, tri.verts[0], head.textured, top);
-			emit_v(priv->renderer, tri.verts[1], head.textured, top);
-			emit_v(priv->renderer, tri.verts[2], head.textured, top);
-			i++;
-		} while (i < buf.size() && zsort_same_state(head, buf[i]));
-		glEnd();
-	}
-
-	for (int k = 0; k < kZSortTagCount; k++) {
-		priv->state[kZSortTags[k]].i = saved_tags[k];
-	}
-	priv->multiTextureActive = saved_multi;
-	buf.clear();
-	apply_depth(priv);
-	invalidate_draw_state(priv->renderer);
-}
-
 static bool copy_initial_texture(GLuint source, uint32_t w, uint32_t h)
 {
 	const GLuint cur = current_overlay_tex();
@@ -1426,6 +1332,9 @@ int32_t NativeRenderStart(uint32_t drawContextAddr, uint32_t, uint32_t initialCo
 	// precede the logical display snapshot becoming current.
 	set_compositor_destination_rect(priv->left, priv->top,
 									priv->width, priv->height);
+	if (++s_render_pass_gen == 0) {
+		s_render_pass_gen = 1;
+	}
 
 	// Flush and close any prior active render pass cleanly on nested RenderStart.
 	const bool closed_prior_pass = (s_active_render_pass != NULL);
@@ -1465,7 +1374,6 @@ int32_t NativeRenderStart(uint32_t drawContextAddr, uint32_t, uint32_t initialCo
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	glDepthMask(GL_TRUE);
 	rs->pass_active = true;
-	rs->zsort_buffer.clear();
 
 	// RAVE clear state is alpha at tag 1 and RGB at tags 2/3/4 (premultiplied overlay).
 	float clear_col[4];
@@ -1500,7 +1408,7 @@ int32_t NativeRenderEnd(uint32_t drawContextAddr, uint32_t)
 		}
 		return kQANoErr;
 	}
-	flush_zsort_buffer(priv);
+	flush_draw_batch();
 	// Selector 4 lets titles (e.g. Descent II) composite CPU-side 2D UI.
 	fire_notice_method(priv, kRaveNotice_ImageBuffer2DComposite);
 	// Re-fetch after guest callback in case the callback deleted the context.
@@ -1573,7 +1481,6 @@ int32_t NativeRenderAbort(uint32_t drawContextAddr)
 		s_active_render_pass = NULL;
 	}
 	invalidate_draw_state(rs);
-	rs->zsort_buffer.clear();
 	priv->multiTextureActive = false;
 	rs->multitex_staging.clear();
 	GfxCompositorFlushDeferredPresent();
@@ -1607,7 +1514,7 @@ int32_t NativeATIGetDrawBuffer(uint32_t drawContextAddr, uint32_t deviceStructAd
 	if (!priv || !priv->renderer || !RaveGuestRangeValid(deviceStructAddr, 24u)) {
 		return kQAError;
 	}
-	flush_zsort_buffer(priv);
+	flush_draw_batch();
 	RaveRendererState *rs = priv->renderer;
 
 	GfxAccelScreenSurface screen = {};
@@ -1739,16 +1646,6 @@ static inline void apply_multitex_uv(const RaveRendererState *rs, uint32_t idx, 
 	}
 }
 
-static inline void emit_tri_or_zsort(RaveDrawPrivate *priv, bool textured, bool zsort,
-									 int top, const HostV &a, const HostV &b, const HostV &c)
-{
-	if (zsort) {
-		buffer_zsort_tri(priv, a, b, c, textured);
-	} else {
-		queue_draw_triangle(priv, textured, top, a, b, c);
-	}
-}
-
 static inline HostV read_vertex_ptr(RaveDrawPrivate *priv, uint32_t addr,
 									uint32_t mtIdx, bool textured)
 {
@@ -1775,7 +1672,7 @@ int32_t NativeDrawTri(uint32_t drawContextAddr, uint32_t v0, uint32_t v1,
 	HostV a = read_vertex_ptr(priv, v0, 0, textured);
 	HostV b = read_vertex_ptr(priv, v1, 1, textured);
 	HostV c = read_vertex_ptr(priv, v2, 2, textured);
-	emit_tri_or_zsort(priv, textured, zsort_enabled(priv), top, a, b, c);
+	queue_draw_triangle(priv, textured, top, a, b, c);
 	return kQANoErr;
 }
 
@@ -1801,7 +1698,6 @@ int32_t NativeDrawVertexArray(uint32_t drawContextAddr, uint32_t nVertices,
 		return kQAError;
 	}
 	const int top = textured ? (int)priv->state[kQATag_TextureOp].i : 0;
-	const bool zsort = zsort_enabled(priv) && (vertexMode >= 3 && vertexMode <= 5);
 
 	// vertexMode: 0=points 1=lines 2=polyline 3=triangles 4=strip 5=fan
 	if (vertexMode >= 3 && vertexMode <= 5) {
@@ -1811,13 +1707,13 @@ int32_t NativeDrawVertexArray(uint32_t drawContextAddr, uint32_t nVertices,
 		if (vertexMode == 5) {
 			HostV v0 = read_vertex_at(priv, verticesAddr, 0, textured);
 			for (uint32 i = 1; i + 1 < nVertices; i++) {
-				emit_tri_or_zsort(priv, textured, zsort, top, v0,
+				queue_draw_triangle(priv, textured, top, v0,
 					read_vertex_at(priv, verticesAddr, i, textured),
 					read_vertex_at(priv, verticesAddr, i + 1, textured));
 			}
 		} else if (vertexMode == 3) {
 			for (uint32 i = 0; i + 2 < nVertices; i += 3) {
-				emit_tri_or_zsort(priv, textured, zsort, top,
+				queue_draw_triangle(priv, textured, top,
 					read_vertex_at(priv, verticesAddr, i, textured),
 					read_vertex_at(priv, verticesAddr, i + 1, textured),
 					read_vertex_at(priv, verticesAddr, i + 2, textured));
@@ -1828,9 +1724,9 @@ int32_t NativeDrawVertexArray(uint32_t drawContextAddr, uint32_t nVertices,
 			for (uint32 i = 2; i < nVertices; i++) {
 				HostV c = read_vertex_at(priv, verticesAddr, i, textured);
 				if ((i & 1) == 0) {
-					emit_tri_or_zsort(priv, textured, zsort, top, a, b, c);
+					queue_draw_triangle(priv, textured, top, a, b, c);
 				} else {
-					emit_tri_or_zsort(priv, textured, zsort, top, b, a, c);
+					queue_draw_triangle(priv, textured, top, b, a, c);
 				}
 				a = b;
 				b = c;
@@ -2042,7 +1938,6 @@ int32_t NativeDrawTriMesh(uint32_t drawContextAddr, uint32_t numTriangles,
 	}
 	const int top = textured ? (int)priv->state[kQATag_TextureOp].i : 0;
 	const bool apply_mt = textured && priv->multiTextureActive && !rs->multitex_staging.empty();
-	const bool zsort = zsort_enabled(priv);
 	for (uint32 t = 0; t < numTriangles; t++) {
 		uint32 triAddr = trianglesAddr + t * 16;
 		uint32 i0 = ReadMacInt32(triAddr + 4);
@@ -2057,7 +1952,7 @@ int32_t NativeDrawTriMesh(uint32_t drawContextAddr, uint32_t numTriangles,
 			apply_multitex_uv(rs, i1, b);
 			apply_multitex_uv(rs, i2, c);
 		}
-		emit_tri_or_zsort(priv, textured, zsort, top, a, b, c);
+		queue_draw_triangle(priv, textured, top, a, b, c);
 	}
 	return kQANoErr;
 }
@@ -2121,7 +2016,7 @@ int32_t NativeClearBuffer(uint32_t drawContextAddr, uint32_t rectAddr,
 	if (!GfxSharedDevice()) {
 		return kQAError;
 	}
-	flush_zsort_buffer(priv);
+	flush_draw_batch();
 	invalidate_draw_state(priv->renderer);
 	RaveDrawPrivate *initCtx = RaveGetContextFromDrawAddr(initialContextAddr);
 	RaveDrawPrivate *srcCtx = initCtx ? initCtx : priv;

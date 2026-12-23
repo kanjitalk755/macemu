@@ -81,8 +81,6 @@ static const uint32 kAllOptionalFeatures =
 	(1u << 3)  | // TextureColor
 	(1u << 4)  | // Blend
 	(1u << 5)  | // BlendAlpha
-	(1u << 6)  | // Antialias
-	(1u << 7)  | // ZSorted
 	(1u << 9)  | // OpenGL
 	(1u << 13) | // CL4
 	(1u << 14) | // CL8
@@ -103,7 +101,7 @@ static const uint32 kAllOptionalFeatures2 =
 	(1u << 3) | (1u << 4) | (1u << 8) | (1u << 10); // Busy | SwapBuffers | PriorityBits | BitmapScale
 
 static const uint32 kAllFastFeatures =
-	(1u << 13) - 1u; // Line..BitmapScale (bits 0..12)
+	((1u << 13) - 1u) & ~((1u << 5) | (1u << 6)); // Line..BitmapScale (bits 0..12), excluding Antialiasing (bit 5) and ZSorted (bit 6)
 
 // Resource handle table -- 1-based handles (same pattern as draw context table)
 static RaveResourceEntry rave_resource_table[RAVE_MAX_RESOURCES] = {};
@@ -497,36 +495,6 @@ static RaveResourceEntry *RaveLookupResource(uint32_t addr, RaveResourceType exp
 	return (entry && entry->type == expectedType) ? entry : NULL;
 }
 
-// Classic QD3D/RAVE clients can submit ARGB32 coverage masks with all-black RGB;
-// whiten non-zero alpha texels so GL_MODULATE doesn't make them invisible.
-static void RaveBGRAWhitenAlphaOnlyMask(uint8_t *pixels, uint32_t pixelCount)
-{
-	if (!pixels || pixelCount == 0) {
-		return;
-	}
-	bool anyAlpha = false;
-	for (uint32_t i = 0; i < pixelCount; i++) {
-		const uint32_t off = i * 4;
-		if (pixels[off] | pixels[off + 1] | pixels[off + 2]) {
-			return;
-		}
-		if (pixels[off + 3]) {
-			anyAlpha = true;
-		}
-	}
-	if (!anyAlpha) {
-		return;
-	}
-	for (uint32_t i = 0; i < pixelCount; i++) {
-		const uint32_t off = i * 4;
-		if (pixels[off + 3]) {
-			pixels[off] = 0xFF;
-			pixels[off + 1] = 0xFF;
-			pixels[off + 2] = 0xFF;
-		}
-	}
-}
-
 static inline bool RaveIsIndexedPixelType(uint32_t pixelType)
 {
 	return pixelType == kQAPixel_CL8 || pixelType == kQAPixel_CL4 ||
@@ -572,15 +540,11 @@ static void RaveUploadBGRAPixels(RaveResourceEntry *entry, const uint8_t *bgra, 
 
 static bool RaveConvertAndUploadDirectPixels(RaveResourceEntry *entry, uint32_t pixelType,
 											 uint32_t srcAddr, uint32_t rowBytes,
-											 bool isTexture, bool createIfNull,
-											 bool uploadOnConvertFail)
+											 bool createIfNull, bool uploadOnConvertFail)
 {
 	const uint32_t w = entry->width, h = entry->height;
 	uint8_t *expanded = new uint8_t[(size_t)w * (size_t)h * 4u]();
 	const bool converted = ConvertPixels(pixelType, srcAddr, expanded, w, h, rowBytes);
-	if (converted && isTexture && (pixelType == kQAPixel_ARGB32 || pixelType == kQATIPixel_ARGB8)) {
-		RaveBGRAWhitenAlphaOnlyMask(expanded, w * h);
-	}
 	if (converted || uploadOnConvertFail) {
 		RaveUploadBGRAPixels(entry, expanded, createIfNull);
 	}
@@ -633,10 +597,12 @@ static bool RaveCreateImageResource(uint32_t flags, uint32_t pixelType, uint32 i
 			Mac2Host_memcpy(entry->cpu_pixel_data, img.pixmap, cpuBufSize);
 		}
 	}
+	entry->pixmap_mac_addr = img.pixmap;
+	entry->detached = false;
+	entry->last_refresh_gen = 0;
 	if (!RaveIsIndexedPixelType(pixelType)) {
-		entry->pixmap_mac_addr = img.pixmap;
 		RaveConvertAndUploadDirectPixels(entry, pixelType, img.pixmap, img.rowBytes,
-										 isTexture, true, !isTexture);
+										 true, !isTexture);
 	}
 	return true;
 }
@@ -655,9 +621,8 @@ void RaveRealizeDeferredTexture(RaveResourceEntry *entry)
 		return;
 	}
 
-	const bool isTexture = (entry->type == kRaveResourceTexture);
 	RaveConvertAndUploadDirectPixels(entry, entry->pixel_type, src_mac,
-									 entry->row_bytes, isTexture, true, true);
+									 entry->row_bytes, true, true);
 }
 
 
@@ -723,6 +688,38 @@ static void RaveReExpandWithCLUT(RaveResourceEntry *texEntry, RaveResourceEntry 
 	RaveExpandAndUploadIndexedPixels(texEntry, texEntry->cpu_pixel_data, clutEntry, true);
 }
 
+void RaveRefreshResourceFromGuest(RaveResourceEntry *entry)
+{
+	if (!entry || entry->detached || entry->pixmap_mac_addr == 0) {
+		return;
+	}
+	const uint64_t needed = (uint64_t)entry->row_bytes * (uint64_t)entry->height;
+	if (needed == 0 || !RaveGuestRangeValid(entry->pixmap_mac_addr, needed)) {
+		return;
+	}
+	const uint8_t *guestPixels = Mac2HostAddr(entry->pixmap_mac_addr);
+	if (!guestPixels) {
+		return;
+	}
+	if (entry->cpu_pixel_data && entry->cpu_pixel_data_size >= needed) {
+		if (memcmp(entry->cpu_pixel_data, guestPixels, (size_t)needed) == 0) {
+			return;
+		}
+		memcpy(entry->cpu_pixel_data, guestPixels, (size_t)needed);
+	}
+	if (RaveIsIndexedPixelType(entry->pixel_type)) {
+		if (entry->bound_clut != 0 && entry->cpu_pixel_data) {
+			RaveResourceEntry *clutEntry = RaveResourceGet(entry->bound_clut);
+			if (clutEntry && clutEntry->clut_data) {
+				RaveExpandAndUploadIndexedPixels(entry, entry->cpu_pixel_data, clutEntry, true);
+			}
+		}
+	} else {
+		RaveConvertAndUploadDirectPixels(entry, entry->pixel_type, entry->pixmap_mac_addr,
+										 entry->row_bytes, true, false);
+	}
+}
+
 template <typename InitFn>
 static int32_t RaveAllocAndInitResource(RaveResourceType type, uint32_t outPtr, InitFn init)
 {
@@ -764,6 +761,17 @@ void NativeEngineResourceDelete(uint32_t addr)
 	}
 }
 
+int32_t NativeEngineResourceDetach(uint32_t resAddr, RaveResourceType expectedType)
+{
+	RaveResourceEntry *entry = RaveLookupResource(resAddr, expectedType);
+	if (entry) {
+		RaveRefreshResourceFromGuest(entry);
+		entry->detached = true;
+		entry->pixmap_mac_addr = 0;
+	}
+	return kQANoErr;
+}
+
 int32_t NativeEngineBindColorTable(uint32_t resAddr, uint32_t colorTableAddr)
 {
 	uint32_t resHandle = RaveResourceFindByAddr(resAddr);
@@ -777,9 +785,15 @@ int32_t NativeEngineBindColorTable(uint32_t resAddr, uint32_t colorTableAddr)
 		(resEntry->type != kRaveResourceTexture && resEntry->type != kRaveResourceBitmap)) {
 		return kQANotSupported;
 	}
-	resEntry->bound_clut = clutHandle;
 	if (RaveIsIndexedPixelType(resEntry->pixel_type)) {
+		// Sync any live guest pixel edits into cpu_pixel_data without uploading
+		// under the old CLUT, then bind and upload once with the new CLUT.
+		resEntry->bound_clut = 0;
+		RaveRefreshResourceFromGuest(resEntry);
+		resEntry->bound_clut = clutHandle;
 		RaveReExpandWithCLUT(resEntry, clutEntry);
+	} else {
+		resEntry->bound_clut = clutHandle;
 	}
 	return kQANoErr;
 }
@@ -804,6 +818,7 @@ int32_t NativeEngineAccessResource(uint32_t resAddr, RaveResourceType expectedTy
 	if (!entry || !entry->cpu_pixel_data || entry->cpu_pixel_mac_addr == 0) {
 		return kQANotSupported;
 	}
+	RaveRefreshResourceFromGuest(entry);
 
 	WriteMacInt32(bufferStructAddr + 0,  entry->row_bytes);
 	WriteMacInt32(bufferStructAddr + 4,  entry->pixel_type);
@@ -820,6 +835,8 @@ int32_t NativeEngineAccessResourceEnd(uint32_t resAddr, RaveResourceType expecte
 		return kQANotSupported;
 	}
 
+	entry->detached = true;
+	entry->pixmap_mac_addr = 0;
 	if (RaveIsIndexedPixelType(entry->pixel_type)) {
 		if (entry->bound_clut != 0 && entry->gpu_texture) {
 			RaveResourceEntry *clutEntry = RaveResourceGet(entry->bound_clut);
@@ -829,8 +846,7 @@ int32_t NativeEngineAccessResourceEnd(uint32_t resAddr, RaveResourceType expecte
 		}
 	} else if (entry->gpu_texture) {
 		RaveConvertAndUploadDirectPixels(entry, entry->pixel_type, entry->cpu_pixel_mac_addr,
-										 entry->row_bytes, expectedType == kRaveResourceTexture,
-										 false, false);
+										 entry->row_bytes, false, false);
 	} else {
 		entry->pixmap_mac_addr = entry->cpu_pixel_mac_addr;
 	}
@@ -1347,12 +1363,14 @@ int32_t NativeATITextureUpdate(uint32_t, uint32_t pixelType, uint32_t imagesAddr
 	}
 
 	if (!RaveConvertAndUploadDirectPixels(entry, pixelType, img.pixmap, img.rowBytes,
-										  true, true, false)) {
+										  true, false)) {
 		RAVE_LOG("ATITextureUpdate: unsupported pixel type %u", pixelType);
 		return kQAError;
 	}
 	entry->pixel_type = pixelType;
 	entry->row_bytes = img.rowBytes;
+	entry->detached = true;
+	entry->pixmap_mac_addr = 0;
 	const uint32_t neededBytes = (uint32_t)img.imgBytes;
 	if (entry->cpu_pixel_mac_addr != 0) {
 		RaveReallocGuestBuffer(&entry->cpu_pixel_mac_addr, &entry->cpu_pixel_data,

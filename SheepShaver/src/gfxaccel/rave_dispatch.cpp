@@ -133,8 +133,8 @@ uint32_t RaveDispatch(uint32 method_id, uint32 r3, uint32 r4, uint32 r5,
 	case kRaveEngineGestalt:                return (uint32)NativeEngineGestalt(r3, r4);
 	case kRaveEngineTextureNew:             return (uint32)NativeEngineImageNew(r3, r4, r5, r6, true);
 	case kRaveEngineBitmapNew:              return (uint32)NativeEngineImageNew(r3, r4, r5, r6, false);
-	case kRaveEngineTextureDetach:
-	case kRaveEngineBitmapDetach:           return kQANoErr;
+	case kRaveEngineTextureDetach:          return (uint32)NativeEngineResourceDetach(r3, kRaveResourceTexture);
+	case kRaveEngineBitmapDetach:           return (uint32)NativeEngineResourceDetach(r3, kRaveResourceBitmap);
 	case kRaveEngineTextureDelete:
 	case kRaveEngineBitmapDelete:
 	case kRaveEngineColorTableDelete:       NativeEngineResourceDelete(r3); return kQANoErr;

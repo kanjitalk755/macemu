@@ -101,8 +101,11 @@ static void InitStateDefaults(RaveDrawPrivate *ctx, uint32 flags)
 {
 	ctx->state[kQATag_ZFunction].i = (flags & kQAContext_NoZBuffer) ? 0 : 1;
 	ctx->state[kQATag_Width].f = 1.0f;
-	ctx->state[kQATag_ZMinScale].f = 1.0f / 65535.0f;
-	ctx->state[kQATag_Antialias].i = 1;           // Fast
+	// 24-bit fixed-point GL depth buffer: two depth steps for coplanar decals
+	// (z' = z * ZMinScale + ZMinOffset).
+	ctx->state[kQATag_ZMinOffset].f = -2.0f / 16777215.0f;
+	ctx->state[kQATag_ZMinScale].f = 1.0f;
+	ctx->state[kQATag_Antialias].i = 0;           // Off (not implemented)
 	ctx->state[kQATag_CSGTag].i = 0xFFFFFFFF;     // None
 	ctx->state[kQATag_FogEnd].f = 1.0f;
 	ctx->state[kQATag_FogDensity].f = 1.0f;

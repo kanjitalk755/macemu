@@ -421,7 +421,9 @@ struct RaveResourceEntry {
 	uint32_t         mip_levels;      // number of mipmap levels
 	uint32_t         row_bytes;       // original row bytes for level 0
 	uint32_t         bound_clut;      // resource handle of bound color table (0 = none)
-	uint32_t         pixmap_mac_addr; // deferred direct texture Mac address
+	uint32_t         pixmap_mac_addr; // guest pixel buffer address (live until Detach)
+	bool             detached;        // true after QATextureDetach/QABitmapDetach or explicit update
+	uint32_t         last_refresh_gen;// render-pass generation of last live-buffer check
 
 	// CPU pixel access (AccessTexture/AccessBitmap support)
 	uint8_t         *cpu_pixel_data;      // permanent CPU copy in original Mac format
@@ -443,6 +445,8 @@ extern uint32_t RaveResourceFindByAddr(uint32_t mac_addr);
 
 // Deferred texture creation: creates texture from current Mac memory contents.
 extern void RaveRealizeDeferredTexture(RaveResourceEntry *entry);
+// Refresh un-detached texture/bitmap if guest modified its pixel buffer.
+extern void RaveRefreshResourceFromGuest(RaveResourceEntry *entry);
 
 //  Engine method dispatch functions (called from rave_dispatch.cpp)
 //  Implemented in rave_engine.cpp
@@ -450,6 +454,7 @@ extern int32_t NativeEngineGetMethod(uint32_t methodTag, uint32_t methodPtr);
 extern int32_t NativeEngineGestalt(uint32_t selector, uint32_t responsePtr);
 extern int32_t NativeEngineCheckDevice(uint32_t devicePtr);
 extern int32_t NativeEngineImageNew(uint32_t flags, uint32_t pixelType, uint32_t imageAddr, uint32_t outPtr, bool isTexture);
+extern int32_t NativeEngineResourceDetach(uint32_t resAddr, RaveResourceType expectedType);
 extern int32_t NativeEngineColorTableNew(uint32_t tableType, uint32_t pixelDataAddr, uint32_t transparentIndexOrFlag, uint32_t newTablePtr);
 extern void NativeEngineResourceDelete(uint32_t addr);
 extern int32_t NativeEngineBindColorTable(uint32_t resAddr, uint32_t colorTableAddr);
