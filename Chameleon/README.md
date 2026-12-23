@@ -10,7 +10,7 @@ cd Chameleon/src/Unix
 make -j8
 ```
 
-Uses SDL2 by default (including OpenGL `gfxaccel` / RAVE 3D for PowerPC mode) with the Dear ImGui launcher and preferences UI built in. Pass `--with-sdl3`, `--disable-sandbox`, or `--disable-gfxaccel` to `./configure` as needed.
+Uses SDL2 by default (including PowerPC JIT on `arm64`/`x86_64`/`i386` and OpenGL `gfxaccel` / RAVE 3D for PowerPC mode) with the Dear ImGui launcher and preferences UI built in. Pass `--with-sdl3`, `--disable-sandbox`, or `--disable-gfxaccel` to `./configure` as needed.
 
 ## Running
 

@@ -2,6 +2,8 @@
 
 This fork is based on [kanjitalk755/macemu](https://github.com/kanjitalk755/macemu) and adds:
 
+- **SheepShaver pure-C++ ARM64 & x86/x86_64 PPC JIT:** Native PPC-to-ARM64 JIT (Apple Silicon `MAP_JIT` W^X, NEON AltiVec, and Linux AArch64) and pure-C++ x86/x86_64 JIT replacing `dyngen.c` and precompiled blobs, with inline fastmem and no build-time codegen dependencies.
+- **Chameleon unified binary:** Single executable hosting both Basilisk II (68k) and SheepShaver (PowerPC, with PPC JIT) alongside the Dear ImGui VM launcher — see [Chameleon/README.md](Chameleon/README.md).
 - **Dear ImGui preferences editor:** Cross-platform SDL2/SDL3 preferences UI (enabled by default; `--disable-imgui` to omit) replacing the legacy GTK and macOS SheepShaver prefs editors.
 - **Cross-platform VM bundles (`.sheepvm` / `.b2vm`):** Portable self-contained VM folders across macOS, Linux, and Windows.
 - **SheepShaver 3D acceleration (`gfxaccel`):** OpenGL compositor and RAVE 3D backend on SDL2, toggleable from the ImGui preferences editor.
@@ -17,8 +19,8 @@ MinGW x86        JIT
 ```
 #### SheepShaver
 ```
-macOS     x86_64 JIT / arm64 non-JIT
-Linux x86 x86_64 JIT / arm64 non-JIT
+macOS     x86_64 JIT / arm64 JIT
+Linux x86 x86_64 JIT / arm64 JIT
 MinGW x86        JIT
 ```
 ### How To Build
@@ -58,13 +60,12 @@ $ CFLAGS="-arch arm64" CXXFLAGS="$CFLAGS" ./configure -host=aarch64-apple-darwin
 ```
 (from https://github.com/kanjitalk755/macemu/pull/96)
 
-about changing Deployment Target:  
-If you build with an older version of Xcode, you can change Deployment Target to the minimum it supports or 10.7, whichever is greater.
-
 build:
 ```
-$ cd macemu/BasiliskII/src/MacOSX
-$ xcodebuild build -project BasiliskII.xcodeproj -configuration Release
+$ cd macemu/BasiliskII/src/Unix
+$ ./autogen.sh
+$ make
+$ make BasiliskII_app   # optional: builds BasiliskII.app bundle
 ```
 
 ##### Linux
@@ -94,10 +95,13 @@ $ make
 ```
 #### SheepShaver
 ##### macOS
-about changing Deployment Target: see BasiliskII
 ```
-$ cd macemu/SheepShaver/src/MacOSX
-$ xcodebuild build -project SheepShaver_Xcode8.xcodeproj -configuration Release
+$ cd macemu/SheepShaver
+$ make links
+$ cd src/Unix
+$ ./autogen.sh
+$ make
+$ make SheepShaver_app   # optional: builds SheepShaver.app bundle
 ```
 
 ##### Linux
