@@ -18,3 +18,4 @@ cpuemu_nf.cpp
 cpustbl.cpp
 cpustbl_nf.cpp
 cputbl.h
+ppc-execute-impl.cpp

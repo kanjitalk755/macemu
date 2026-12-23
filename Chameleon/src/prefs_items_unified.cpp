@@ -109,7 +109,11 @@ void AddPrefsDefaults(void)
 		PrefsAddBool("raveaccel", true);
 		PrefsAddBool("nonet", false);
 		PrefsAddBool("ignoreillegal", true);
+#if USE_PPC_JIT
+		PrefsAddBool("jit", true);
+#else
 		PrefsAddBool("jit", false);
+#endif
 		PrefsAddBool("jit68k", false);
 	} else {
 		PrefsAddBool("udptunnel", false);

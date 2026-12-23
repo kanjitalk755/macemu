@@ -267,40 +267,13 @@ esac
 
 dnl Enable JIT compiler, if possible
 USE_DYNGEN="no"
-USE_PREGENERATED_DYNGEN="no"
 if [[ "x$WANT_JIT" = "xyes" ]]; then
-  case $host_cpu in
-  i?86)
-    DYNGEN_OP_FLAGS="-fomit-frame-pointer -mpreferred-stack-boundary=2"
-    if [[ "x$HAVE_GCC30" = "xyes" ]]; then
-      DYNGEN_OP_FLAGS="$DYNGEN_OP_FLAGS -falign-functions=0"
-    else
-      DYNGEN_OP_FLAGS="$DYNGEN_OP_FLAGS -malign-functions=0"
-    fi
-    ;;
-  esac
-
-  case $host_os in
-  cygwin)
-	USE_PREGENERATED_DYNGEN="no"
-	;;
-  *)
-	USE_PREGENERATED_DYNGEN="yes"
-	;;
-  esac
-
   USE_DYNGEN="yes"
-  DYNGEN_OP_FLAGS="$DYNGEN_OP_FLAGS -finline-limit=10000 -g0"
-  if [[ "x$HAVE_GCC30" = "xyes" ]]; then
-    DYNGEN_OP_FLAGS="$DYNGEN_OP_FLAGS -fno-reorder-blocks -fno-optimize-sibling-calls"
-  fi
   AC_DEFINE(ENABLE_DYNGEN, 1, [Define to enable dyngen engine])
-  DYNGENSRCS="\
-    ../kpx_cpu/src/cpu/jit/dyngen.c \
-    ../kpx_cpu/src/cpu/jit/cxxdemangle.cpp"
   CPUSRCS="\
     ../kpx_cpu/src/cpu/jit/jit-cache.cpp \
     ../kpx_cpu/src/cpu/jit/basic-dyngen.cpp \
+    ../kpx_cpu/src/cpu/jit/jit-helpers.cpp \
     ../kpx_cpu/src/cpu/ppc/ppc-dyngen.cpp \
     ../kpx_cpu/src/cpu/ppc/ppc-jit.cpp $CPUSRCS"
   CPPFLAGS="$CPPFLAGS -DUSE_JIT"
@@ -332,9 +305,6 @@ fi
 dnl Generate Makefile.
 AC_SUBST(PERL)
 AC_SUBST(USE_DYNGEN)
-AC_SUBST(USE_PREGENERATED_DYNGEN)
-AC_SUBST(DYNGENSRCS)
-AC_SUBST(DYNGEN_OP_FLAGS)
 AC_SUBST(CPUSRCS)
 AC_SUBST(EXTRASRCS)
 AC_CONFIG_FILES([Makefile])

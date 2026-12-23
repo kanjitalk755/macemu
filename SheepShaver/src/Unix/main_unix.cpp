@@ -961,7 +961,7 @@ int main(int argc, char **argv)
 	}
 #endif
 	if (!memory_mapped_from_zero) {
-#if !defined(PAGEZERO_HACK) && !defined(MEM_BULK)
+#if !defined(PAGEZERO_HACK) && !defined(MEM_BULK) && !(defined(__APPLE__) && defined(__x86_64__))
 		// Create Low Memory area (0x0000..0x3000)
 		if (vm_mac_acquire_fixed(0, 0x3000) < 0) {
 			snprintf(str, sizeof(str), GetString(STR_LOW_MEM_MMAP_ERR), strerror(errno));

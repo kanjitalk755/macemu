@@ -29,6 +29,10 @@
 
 #ifdef SHEEPSHAVER
 #include "cpu_emulation.h"
+#ifdef CHAMELEON_UNIFIED
+#include "main.h"
+SS_NS_USING
+#endif
 #endif
 
 #include <stdio.h>
@@ -43,6 +47,11 @@
 
 // Define to enable const branches optimization
 #define FOLLOW_CONST_JUMPS 1
+
+// Cap on const-jump splices per block: an unconditional branch cycle in
+// guest code (e.g. "b .") would otherwise keep compile_block translating
+// forever, since followed jumps emit no code and revisit the same PCs
+#define CONST_JUMP_FOLLOW_LIMIT 128
 
 #if PPC_ENABLE_JIT
 // FIXME: define ROM areas
@@ -65,6 +74,24 @@ static inline bool direct_chaining_possible(uint32 bpc, uint32 tpc)
 	return false;
 #endif
 	return ((bpc ^ tpc) >> 12) == 0 || is_read_only_memory(tpc);
+}
+#endif
+
+#if defined(SHEEPSHAVER) && defined(__aarch64__) && PPC_ENABLE_JIT
+// Trap chaining: SHEEP handlers that deterministically resume at the next
+// instruction need not end the block. Low 6 bits select the handler
+// (sheepshaver_glue.cpp execute_sheep): 0 = EMUL_RETURN (quits), 1 =
+// EXEC_RETURN (no pc advance), 2 = EXEC_NATIVE (pc += 4 unless the FN bit,
+// bit 19, redirects to LR), >= 3 = EMUL_OP (pc += 4). A resume guard after
+// the invoke re-checks pc and spcflags, so this predicate only needs the
+// handler's intended continuation.
+#define TRAP_CHAIN_LIMIT 32
+static inline bool sheep_op_resumes_inline(uint32 opcode)
+{
+	const uint32 op = opcode & 0x3f;
+	if (op >= 3)
+		return true;
+	return op == 2 && !(opcode & (1u << (31 - 19)));
 }
 #endif
 
@@ -175,6 +202,10 @@ powerpc_cpu::compile_block(uint32 entry_point)
 	min_pc = max_pc = entry_point;
 	uint32 sync_pc = dpc;
 	uint32 sync_pc_offset = 0;
+	int const_jump_follows = 0;
+#if defined(SHEEPSHAVER) && defined(__aarch64__)
+	int trap_chain_count = 0;
+#endif
 	bool done_compile = false;
 	while (!done_compile) {
 		uint32 opcode = vm_read_memory_4(dpc += 4);
@@ -514,7 +545,8 @@ powerpc_cpu::compile_block(uint32 entry_point)
 		{
 			const int bo = BO_field::extract(opcode);
 #if FOLLOW_CONST_JUMPS
-			if (!BO_CONDITIONAL_BRANCH(bo) && !BO_DECREMENT_CTR(bo)) {
+			if (!BO_CONDITIONAL_BRANCH(bo) && !BO_DECREMENT_CTR(bo)
+				&& const_jump_follows++ < CONST_JUMP_FOLLOW_LIMIT) {
 				if (LK_field::test(opcode)) {
 					const uint32 npc = dpc + 4;
 					dg.gen_store_im_LR(npc);
@@ -584,7 +616,7 @@ powerpc_cpu::compile_block(uint32 entry_point)
 			if (LK_field::test(opcode))
 				dg.gen_store_im_LR(npc);
 #if FOLLOW_CONST_JUMPS
-			else {
+			else if (const_jump_follows++ < CONST_JUMP_FOLLOW_LIMIT) {
 				op.jmp.target = tpc;
 				goto do_const_jump;
 			}
@@ -800,8 +832,12 @@ powerpc_cpu::compile_block(uint32 entry_point)
 				dg.gen_mov_32_T0_im(0xdead001f);
 				break;
 			case powerpc_registers::SPR_PVR: {
+#ifdef CHAMELEON_UNIFIED
+				dg.gen_mov_32_T0_im(SS_NS PVR);
+#else
 				extern uint32 PVR;
 				dg.gen_mov_32_T0_im(PVR);
+#endif
 				break;
 			}
 			default:
@@ -1552,6 +1588,23 @@ powerpc_cpu::compile_block(uint32 entry_point)
 				break;
 			}
 			done_compile = cg_context.done_compile;
+#if defined(SHEEPSHAVER) && defined(__aarch64__)
+			// Trap chaining: continue translating through a SHEEP op whose
+			// handler resumes at dpc + 4. The guard falls through into the
+			// rest of the block iff the handler left pc at dpc + 4 and no
+			// spcflags are pending; otherwise it runs the exit stanza below.
+			if (done_compile
+				&& ii->mnemo == PPC_I(MAX)	// == PPC_I(SHEEP), glue-local alias
+				&& compile_status == COMPILE_CODE_OK
+				&& sheep_op_resumes_inline(opcode)
+				&& trap_chain_count++ < TRAP_CHAIN_LIMIT) {
+				dg.gen_sheep_guard_im(dpc + 4);
+				dg.gen_exec_return();
+				dg_set_jmp_target_noflush(dg.jmp_addr[0], dg.code_ptr());
+				dg.jmp_addr[0] = NULL;
+				done_compile = false;
+			}
+#endif
 		}
 		}
 		if (dg.full_translation_cache()) {

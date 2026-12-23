@@ -44,7 +44,7 @@ class powerpc_dyngen
 	// Code generators for PowerPC synthetic instructions
 #ifndef NO_DEFINE_ALIAS
 #	define DEFINE_GEN(NAME,RET,ARGS) RET NAME ARGS;
-#	include "ppc-dyngen-ops.hpp"
+#	include "cpu/jit/ppc-dyngen-ops.hpp"
 #endif
 
 public:
@@ -139,6 +139,10 @@ public:
 	DEFINE_ALIAS(jump_next_A0,0);
 
 	// Compare & Record instructions
+#if defined(__aarch64__)
+	// Trap-chaining resume guard (arm64-only op, no x86 counterpart)
+	DEFINE_ALIAS(sheep_guard_im,1);
+#endif
 	DEFINE_ALIAS(record_cr0_T0,0);
 	DEFINE_ALIAS(record_cr1,0);
 	void gen_compare_T0_T1(int crf);

@@ -39,7 +39,7 @@ jobs:
 
       - name: Run unit tests
         run: |
-          CXX=g++ python3 -m unittest tests/test_codegen_x86.py tests/test_fatal_fault_handler.py
+          CXX=g++ python3 -m unittest tests/test_codegen_x86.py tests/test_fatal_fault_handler.py tests/test_arm64_jit.py
 
   windows:
     name: Windows (MSYS2 MinGW32)
@@ -133,4 +133,4 @@ jobs:
 
       - name: Run unit tests
         run: |
-          python3 -m unittest tests/test_codegen_x86.py tests/test_fatal_fault_handler.py
+          python3 -m unittest tests/test_codegen_x86.py tests/test_fatal_fault_handler.py tests/test_arm64_jit.py

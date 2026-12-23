@@ -13,6 +13,7 @@ LDFLAGS = @LDFLAGS@
 LIBS = @LIBS@
 EXEEXT = @EXEEXT@
 OS_DEFINES = @OS_DEFINES@
+PERL = @PERL@
 
 B2_SRC = ../../../BasiliskII/src
 SS_SRC = ../../../SheepShaver/src
@@ -21,9 +22,9 @@ CH_SRC = ..
 APP = Chameleon$(EXEEXT)
 
 BASE_DEFS   = -DHAVE_CONFIG_H -DCHAMELEON_UNIFIED $(OS_DEFINES) -D_REENTRANT -DDATADIR=\"/usr/local/share/Chameleon\"
-COMMON_DEFS = $(BASE_DEFS) -DDIRECT_ADDRESSING
+COMMON_DEFS = $(BASE_DEFS) -DDIRECT_ADDRESSING @COMMON_JIT_DEFS@
 B2_DEFS     = $(BASE_DEFS) -DDIRECT_ADDRESSING -DFPU_UAE
-SS_DEFS     = $(BASE_DEFS) -DCHAMELEON_SS_CORE
+SS_DEFS     = $(BASE_DEFS) -DCHAMELEON_SS_CORE @SS_JIT_DEFS@
 
 SHARED_INC  = -I$(B2_SRC)/CrossPlatform -I$(B2_SRC)/SDL -I$(B2_SRC)/slirp -I$(B2_SRC)/MacOSX
 IMGUI_INC   = -I$(B2_SRC)/third_party/imgui -I$(B2_SRC)/third_party/imgui/backends -I$(B2_SRC)/third_party/imgui/misc/cpp
@@ -80,6 +81,7 @@ SS_SRCS = \
 	main_unix.cpp xpram_unix.cpp ether_unix.cpp \
 	video_sdl.cpp video_sdl2.cpp video_sdl3.cpp \
 	ieeefp.cpp mathlib.cpp \
+	@SS_JIT_SRCS@ \
 	ppc-cpu.cpp ppc-decode.cpp ppc-execute.cpp ppc-translate.cpp utils-cpuinfo.cpp \
 	sheepshaver_glue.cpp ppc-dis.c
 
@@ -175,14 +177,20 @@ $(OBJ_SS)/%.o: $(B2_SRC)/SDL/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/%.c | $(OBJ_SS) ; $(COMPILE_SS_CC)
 $(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/src/mathlib/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/src/cpu/jit/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/src/cpu/ppc/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/src/utils/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/gfx_%.o: $(SS_SRC)/gfxaccel/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/gfx_%.o: $(SS_SRC)/gfxaccel/gl/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/gfx_%.o: $(SS_SRC)/gfxaccel/sdl/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 
+GENEXECPL = $(SS_SRC)/kpx_cpu/src/cpu/ppc/genexec.pl
+ppc-execute-impl.cpp: $(SS_SRC)/kpx_cpu/src/cpu/ppc/ppc-decode.cpp $(GENEXECPL)
+	$(CXX) -E $(CPPFLAGS) $(SS_INC) $(SS_DEFS) -DGENEXEC $< | $(PERL) $(GENEXECPL) > $@
+$(OBJ_SS)/ppc-execute.o: ppc-execute-impl.cpp
+
 clean:
-	rm -rf $(APP) libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS) cpudefs.cpp cpuemu.cpp cpuemu_nf.cpp cpustbl.cpp cpustbl_nf.cpp cputbl.h
+	rm -rf $(APP) libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS) cpudefs.cpp cpuemu.cpp cpuemu_nf.cpp cpustbl.cpp cpustbl_nf.cpp cputbl.h ppc-execute-impl.cpp
 
 distclean: clean
 	rm -rf autom4te.cache Makefile config.cache config.log config.status config.h

@@ -40,7 +40,6 @@ AC_ARG_ENABLE(imgui,        [  --enable-imgui          use Dear ImGui preference
 AC_ARG_ENABLE(sandbox,      [  --enable-sandbox        enable OS sandboxing for emulator processes [default=yes]], [WANT_SANDBOX=$enableval], [WANT_SANDBOX=yes])
 AC_ARG_ENABLE(gfxaccel,     [  --enable-gfxaccel       enable OpenGL gfxaccel compositor and RAVE 3D (requires SDL2) [default=auto]], [WANT_GFXACCEL=$enableval], [WANT_GFXACCEL=auto])
 AC_ARG_WITH(mon,            [  --with-mon              use mon as debugger [default=yes]], [WANT_MON=$withval], [WANT_MON=no])
-AC_ARG_WITH(dgcc,           [  --with-dgcc=COMPILER    use C++ COMPILER to compile synthetic opcodes or 'precompiled'], [DYNGEN_CC=$withval], [DYNGEN_CC=precompiled])
 
 AC_ARG_WITH(bincue,   
   AS_HELP_STRING([--with-bincue], [Allow cdrom image files in bin/cue mode]))
@@ -1526,27 +1525,6 @@ if $CXX -V -v 2>&1 | grep -q "Intel(R) C++ Compiler"; then
 fi
 AC_MSG_RESULT($HAVE_ICC)
 
-dnl Determine the generated object format
-AC_CACHE_CHECK([the format of compiler generated objects],
-  ac_cv_object_format, [
-  echo 'int i;' > conftest.$ac_ext
-  ac_cv_object_format=no
-  if AC_TRY_EVAL(ac_compile); then
-    case `/usr/bin/file conftest.$ac_objext` in
-    *"ELF"*)
-      ac_cv_object_format=elf
-      ;;
-    *"Mach-O"*)
-      ac_cv_object_format=mach
-      ;;
-    *)
-      ac_cv_object_format=unknown
-      ;;
-    esac
-  fi
-  rm -rf conftest*
-])
-
 dnl Add -fno-strict-aliasing for slirp sources
 if [[ "x$HAVE_GCC30" = "xyes" ]]; then
   SAVED_CFLAGS="$CFLAGS"
@@ -1590,115 +1568,24 @@ if [[ "x$EMULATED_PPC" = "xyes" ]]; then
 
   dnl Enable JIT compiler, if possible
   if [[ "x$WANT_JIT" = "xyes" ]]; then
-    ac_cv_use_dyngen_precompiled=no
-    AC_CACHE_CHECK([whether dyngen can be used],
+    AC_CACHE_CHECK([whether JIT backend is supported],
       ac_cv_use_dyngen, [
-      case $host_cpu:$ac_cv_object_format in
-      powerpc:elf)
+      ac_cv_use_dyngen=no
+      case $host_os:$host_cpu in
+      *:x86_64|*:amd64|*:i?86|*:aarch64|*:arm64|darwin*:arm)
         ac_cv_use_dyngen=yes
-        ;;
-      x86_64:elf)
-        ac_cv_use_dyngen=yes
-        ;;
-      i?86:elf)
-        ac_cv_use_dyngen=yes
-        ;;
-      mips:elf)
-        ac_cv_use_dyngen=yes
-        ;;
-      powerpc:mach)
-        ac_cv_use_dyngen=yes
-        ;;
-      x86_64:mach)
-        ac_cv_use_dyngen=yes
-        ;;
-      i?86:mach)
-        ac_cv_use_dyngen=yes
-        ;;
-      *:*)
-        ac_cv_use_dyngen=no
         ;;
       esac
-      dnl Check for a suitable synthetic opcodes compiler (icc is faking itself as gcc 3.2.2)
-      if [[ -z "$DYNGEN_CC" ]]; then
-        if [[ "x$HAVE_GCC27" = "xyes" -a "x$HAVE_GCC40" = "xno" -a "x$HAVE_ICC" = "xno" ]]; then
-          DYNGEN_CC=$CXX
-        elif command -v g++ >/dev/null; then
-          vers=`g++ -dumpversion`
-          version() { echo "$@" | awk -F. '{ printf("%d%03d%03d%03d\n", $1,$2,$3,$4); }'; }
-          if [[ $(version $vers) -ge $(version "2.7.0") ]] && [[ $(version $vers) -lt $(version "4.0.0") ]]; then
-            DYNGEN_CC="$gxx"
-          fi
-        fi
-      fi
-      if [[ -z "$DYNGEN_CC" -o "x$DYNGEN_CC" = "xprecompiled" ]]; then
-        case $host_cpu in
-          i?86)
-            ac_cv_use_dyngen_precompiled=yes
-            ;;
-          x86_64)
-            ac_cv_use_dyngen_precompiled=yes
-            ;;
-          *)
-            ac_cv_use_dyngen=no
-            ;;
-        esac
-      fi
-      if [[ "x$ac_cv_use_dyngen_precompiled" = "xyes" ]]; then DYNGEN_CC=precompiled; fi
     ])
-    if [[ "x$ac_cv_use_dyngen" = "xyes" ]]; then
-      case $host_cpu in
-      i?86)
-        DYNGEN_OP_FLAGS="-fomit-frame-pointer"
-        ;;
-      mips)
-        DYNGEN_OP_FLAGS="-fno-delayed-branch -mno-abicalls"
-        ;;
-      powerpc)
-        if [[ "x$ac_cv_object_format" = "xmach" ]]; then
-          DYNGEN_OP_FLAGS="-mdynamic-no-pic"
-        fi
-        ;;
-      esac
-      have_dyngen_gcc3=no
-      if [[ "$DYNGEN_CC" != "precompiled" ]]; then
-        case "x`$DYNGEN_CC -dumpversion`" in
-        x[12].*) ;;
-        x*) have_dyngen_gcc3=yes ;;
-        esac
-      else
-        case "x`$CXX -dumpversion`" in
-        x[12].*) ;;
-        x*) have_dyngen_gcc3=yes ;;
-        esac
-      fi
-      if [[ "x$have_dyngen_gcc3" = "xyes" ]]; then
-        DYNGEN_OP_FLAGS="$DYNGEN_OP_FLAGS -fno-align-functions -fno-stack-protector"
-      else
-        DYNGEN_OP_FLAGS="$DYNGEN_OP_FLAGS -malign-functions=0"
-      fi
-      DYNGEN_OP_FLAGS="$DYNGEN_OP_FLAGS -finline-functions -finline-limit=10000 -fno-exceptions -g0"
-      if [[ "x$have_dyngen_gcc3" = "xyes" ]]; then
-        DYNGEN_OP_FLAGS="$DYNGEN_OP_FLAGS -fno-reorder-blocks -fno-optimize-sibling-calls -fno-reorder-blocks-and-partition"
-      fi
-      if [[ "x$DYNGEN_CC" != "x$CXX" ]]; then
-        DYNGEN_CFLAGS="-O2 $CFLAGS"
-        DYNGEN_CXXFLAGS="-O2 $CXXFLAGS"
-      else
-        DYNGEN_CFLAGS="\$(CFLAGS)"
-        DYNGEN_CXXFLAGS="\$(CXXFLAGS)"
-      fi
-    else
+    if [[ "x$ac_cv_use_dyngen" != "xyes" ]]; then
       WANT_JIT=no
     fi
     AC_TRANSLATE_DEFINE(ENABLE_DYNGEN, $ac_cv_use_dyngen, [Define to enable dyngen engine])
     if [[ "x$WANT_JIT" = "xyes" ]]; then
-      DYNGENSRCS="\
-        ../kpx_cpu/src/cpu/jit/dyngen.c \
-        ../kpx_cpu/src/cpu/jit/cxxdemangle.cpp"
       CPUSRCS="\
         ../kpx_cpu/src/cpu/jit/jit-cache.cpp \
         ../kpx_cpu/src/cpu/jit/basic-dyngen.cpp \
+        ../kpx_cpu/src/cpu/jit/jit-helpers.cpp \
         ../kpx_cpu/src/cpu/ppc/ppc-dyngen.cpp \
         ../kpx_cpu/src/cpu/ppc/ppc-jit.cpp $CPUSRCS"
     fi
@@ -1747,12 +1634,6 @@ AC_TRANSLATE_DEFINE(HAVE_LINKER_SCRIPT, "$ac_cv_linker_script_works",
 dnl Generate Makefile.
 AC_SUBST(PERL)
 AC_SUBST(USE_DYNGEN, [$ac_cv_use_dyngen])
-AC_SUBST(USE_DYNGEN_PRECOMPILED, [$ac_cv_use_dyngen_precompiled])
-AC_SUBST(DYNGENSRCS)
-AC_SUBST(DYNGEN_CC)
-AC_SUBST(DYNGEN_CFLAGS)
-AC_SUBST(DYNGEN_CXXFLAGS)
-AC_SUBST(DYNGEN_OP_FLAGS)
 AC_SUBST(SYSSRCS)
 AC_SUBST(GFXACCEL_SRCS)
 AC_SUBST(CPUSRCS)

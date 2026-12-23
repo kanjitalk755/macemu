@@ -333,8 +333,45 @@ protected:
 	virtual int compile1(codegen_context_t & cg_context) { return COMPILE_FAILURE; }
 
 	bool use_jit;
+	uint32 cache_generation;
 public:
 	void enable_jit(uint32 cache_size = 0);
+	bool jit_enabled() const { return use_jit; }
+
+	// In-JIT block dispatch helper (called from generated code on hosts
+	// whose backend does not hand-emit the cache lookup).
+	void *jit_jump_next(powerpc_block_info *bi);
+
+	// Byte offsets of guest state within the CPU object, for emitters that
+	// address it relative to the pinned CPU register.
+	unsigned long jit_pc_offset() const
+		{ return (uintptr)&regs().pc - (uintptr)this; }
+	unsigned long jit_spcflags_offset() const
+		{ return (uintptr)&regs().spcflags - (uintptr)this; }
+	unsigned long jit_gpr_offset(int i) const
+		{ return (uintptr)&regs().gpr[i] - (uintptr)this; }
+	unsigned long jit_cr_offset() const
+		{ return (uintptr)&regs().cr - (uintptr)this; }
+	unsigned long jit_xer_offset() const
+		{ return (uintptr)&regs().xer - (uintptr)this; }
+	unsigned long jit_lr_offset() const
+		{ return (uintptr)&regs().lr - (uintptr)this; }
+	unsigned long jit_ctr_offset() const
+		{ return (uintptr)&regs().ctr - (uintptr)this; }
+	unsigned long jit_vrsave_offset() const
+		{ return (uintptr)&regs().vrsave - (uintptr)this; }
+	unsigned long jit_vscr_offset() const
+		{ return (uintptr)&regs().vscr - (uintptr)this; }
+	unsigned long jit_fpr_offset(int i) const
+		{ return (uintptr)&regs().fpr[i] - (uintptr)this; }
+	unsigned long jit_fpscr_offset() const
+		{ return (uintptr)&regs().fpscr - (uintptr)this; }
+	unsigned long jit_vr_offset(int i) const
+		{ return (uintptr)&regs().vr[i] - (uintptr)this; }
+
+	// Public register access for the JIT helpers (jit-helpers.cpp)
+	powerpc_xer_register & jit_xer() { return regs().xer; }
+	powerpc_registers & jit_regs() { return regs(); }
 #endif
 
 private:

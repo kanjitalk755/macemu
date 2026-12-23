@@ -24,12 +24,9 @@
 
 #include "basic-dyngen.hpp"
 
-int __op_param1, __op_param2, __op_param3;
-int __op_jmp0, __op_jmp1;
-
 #define DYNGEN_IMPL 1
 #define DEFINE_GEN(NAME,RET,ARGS) RET basic_dyngen::NAME ARGS
-#include "basic-dyngen-ops.hpp"
+#include "cpu/jit/basic-dyngen-ops.hpp"
 
 basic_dyngen::basic_dyngen(dyngen_cpu_base cpu)
 	: parent_cpu(cpu)
@@ -177,6 +174,10 @@ basic_dyngen::gen_align(int align)
 	if (nbytes)
 		emit_block(f32_patt[nbytes - 1], nbytes);
 #endif
+#elif defined(__aarch64__)
+	assert((nbytes & 3) == 0);
+	for (int i = 0; i < nbytes; i += 4)
+		emit_32(0xd503201fu);	// NOP
 #else
 #warning "FIXME: tune for your target"
 	for (int i = 0; i < nbytes; i++)

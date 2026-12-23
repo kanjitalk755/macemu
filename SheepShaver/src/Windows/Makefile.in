@@ -42,12 +42,7 @@ LIBS = @LIBS@ -lws2_32 -lwsock32 -liphlpapi
 CPUSRCS = @CPUSRCS@
 EXTRASRCS = @EXTRASRCS@
 PERL = @PERL@
-
 USE_DYNGEN = @USE_DYNGEN@
-USE_PREGENERATED_DYNGEN = @USE_PREGENERATED_DYNGEN@
-DYNGENSRCS = @DYNGENSRCS@
-DYNGEN_CC = $(CXX)
-DYNGEN_OP_FLAGS = @DYNGEN_OP_FLAGS@
 
 HOST_CC = gcc
 HOST_CXX = g++
@@ -100,12 +95,6 @@ define SRCS_LIST_TO_OBJS
 endef
 OBJS = $(SRCS_LIST_TO_OBJS)
 
-define DYNGENSRCS_LIST_TO_OBJS
-	$(addprefix $(OBJ_DIR)/, $(addsuffix .ho, $(foreach file, $(DYNGENSRCS), \
-	$(basename $(notdir $(file))))))
-endef
-DYNGENOBJS = $(DYNGENSRCS_LIST_TO_OBJS)
-
 SRC_PATHS += $(sort $(foreach file, $(SRCS), $(dir $(file))))
 VPATH :=
 VPATH += $(addprefix :, $(subst  ,:, $(filter-out $($(subst, :, ,$(VPATH))), $(SRC_PATHS))))
@@ -119,7 +108,7 @@ mostlyclean:
 clean: mostlyclean dyngenclean
 	rm -f $(XPLATSRCS)
 dyngenclean:
-	rm -f $(DYNGEN) basic-dyngen-ops.hpp ppc-dyngen-ops.hpp ppc-execute-impl.cpp
+	rm -f ppc-execute-impl.cpp
 
 distclean: clean
 	rm -rf $(OBJ_DIR)
@@ -156,51 +145,15 @@ $(OBJ_DIR)/%.o: %.rc
 # Kheperix CPU emulator
 kpxsrcdir = ../kpx_cpu/src
 GENEXECPL = $(kpxsrcdir)/cpu/ppc/genexec.pl
-DYNGEN    = dyngen.exe
-
-ifeq ($(USE_DYNGEN),yes)
-DYNGENDEPS = basic-dyngen-ops.hpp ppc-dyngen-ops.hpp
-dyngendeps: $(DYNGENDEPS)
-
-###
-
-$(OBJ_DIR)/basic-dyngen.o: basic-dyngen-ops.hpp
-$(OBJ_DIR)/ppc-dyngen.o: ppc-dyngen-ops.hpp
-
-ifeq ($(USE_PREGENERATED_DYNGEN),yes)
-
-basic-dyngen-ops.hpp: cygwin_precompiled_dyngen/basic-dyngen-ops.hpp
-	cp -f $< $@
-ppc-dyngen-ops.hpp: cygwin_precompiled_dyngen/ppc-dyngen-ops.hpp
-	cp -f $< $@
-
-else
-# Only GCC is supported for generating synthetic opcodes
-$(DYNGEN): $(DYNGENOBJS)
-	$(HOST_CXX) -o $@ $(LDFLAGS) $(DYNGENOBJS)
-
-$(OBJ_DIR)/basic-dyngen-ops.o: $(kpxsrcdir)/cpu/jit/basic-dyngen-ops.cpp
-	$(DYNGEN_CC) $(CPPFLAGS) $(DEFS) $(CXXFLAGS) $(DYNGEN_OP_FLAGS) -c $< -o $@
-basic-dyngen-ops.hpp: $(OBJ_DIR)/basic-dyngen-ops.o $(DYNGEN)
-	./$(DYNGEN) -o $@ $<
-
-$(OBJ_DIR)/ppc-dyngen-ops.o: $(kpxsrcdir)/cpu/ppc/ppc-dyngen-ops.cpp basic-dyngen-ops.hpp
-	$(DYNGEN_CC) $(CPPFLAGS) $(DEFS) $(CXXFLAGS) $(DYNGEN_OP_FLAGS) -c $< -o $@
-ppc-dyngen-ops.hpp: $(OBJ_DIR)/ppc-dyngen-ops.o $(DYNGEN)
-	./$(DYNGEN) -o $@ $<
-endif
-
-$(OBJ_DIR)/sheepshaver_glue.o $(OBJ_DIR)/ppc-cpu.o $(OBJ_DIR)/ppc-decode.o $(OBJ_DIR)/ppc-translate.o $(OBJ_DIR)/ppc-jit.o: basic-dyngen-ops.hpp ppc-dyngen-ops.hpp
-endif
 
 $(OBJ_DIR)/ppc-execute.o: ppc-execute-impl.cpp
-ppc-execute-impl.cpp: $(kpxsrcdir)/cpu/ppc/ppc-decode.cpp $(GENEXECPL) $(DYNGENDEPS)
+ppc-execute-impl.cpp: $(kpxsrcdir)/cpu/ppc/ppc-decode.cpp $(GENEXECPL)
 	$(CXX) -E $(CPPFLAGS) -DGENEXEC $< | $(PERL) $(GENEXECPL) > $@
 
 # PowerPC CPU tester
 TESTSRCS_ = mathlib/ieeefp.cpp mathlib/mathlib.cpp cpu/ppc/ppc-cpu.cpp cpu/ppc/ppc-decode.cpp cpu/ppc/ppc-execute.cpp cpu/ppc/ppc-translate.cpp test/test-powerpc.cpp $(MONSRCS) vm_alloc.cpp utils/utils-cpuinfo.cpp
 ifeq ($(USE_DYNGEN),yes)
-TESTSRCS_ += cpu/jit/jit-cache.cpp cpu/jit/basic-dyngen.cpp cpu/ppc/ppc-dyngen.cpp cpu/ppc/ppc-jit.cpp
+TESTSRCS_ += cpu/jit/jit-cache.cpp cpu/jit/basic-dyngen.cpp cpu/jit/jit-helpers.cpp cpu/ppc/ppc-dyngen.cpp cpu/ppc/ppc-jit.cpp
 endif
 TESTSRCS  = $(TESTSRCS_:%.cpp=$(kpxsrcdir)/%.cpp)
 

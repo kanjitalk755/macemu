@@ -2095,13 +2095,18 @@ void ImGuiPrefsPanel::DrawMemoryCpuRomTab(const DrawContext &ctx)
 
 	SectionHeader("JIT Compiler");
 
-#if !USE_JIT
+#if USE_JIT
+	const bool jit_supported = true;
+#elif USE_PPC_JIT
+	const bool jit_supported = (ctx.arch == VmArch::PPC) || ctx.callbacks.is_launcher;
+	if (!jit_supported) {
+		ImGui::TextDisabled("JIT compiler is not available for 68k in this build.");
+	}
+#else
 	const bool jit_supported = ctx.callbacks.is_launcher;
 	if (!jit_supported) {
 		ImGui::TextDisabled("JIT compiler is not available in this build.");
 	}
-#else
-	const bool jit_supported = true;
 #endif
 	ImGui::BeginDisabled(!jit_supported);
 	bool jit = PrefCheckbox(doc, "Enable JIT Compiler", "jit", true);

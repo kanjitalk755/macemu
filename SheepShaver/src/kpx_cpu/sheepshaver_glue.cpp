@@ -292,6 +292,11 @@ void sheepshaver_cpu::execute_sheep(uint32 opcode)
 #if PPC_ENABLE_JIT
 int sheepshaver_cpu::compile1(codegen_context_t & cg_context)
 {
+#if defined(__aarch64__)
+	// On arm64, SHEEP ops route through the generic interpreter invoke
+	// with trap-chaining resume guards (see ppc-translate.cpp).
+	return COMPILE_FAILURE;
+#endif
 	const instr_info_t *ii = cg_context.instr_info;
 	if (ii->mnemo != PPC_I(SHEEP))
 		return COMPILE_FAILURE;

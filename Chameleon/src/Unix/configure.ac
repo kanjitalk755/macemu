@@ -249,6 +249,28 @@ AC_SUBST(IMGUI_SDL_SRCS)
 AC_SUBST(SANDBOX_SRCS)
 AC_SUBST(PLAT_COMMON_SRCS)
 
+dnl PPC JIT (pure-C++ ops) and ppc-execute-impl.cpp (perl) for SheepShaver core
+AC_PATH_PROG(PERL, perl)
+if test -z "$PERL"; then
+  AC_MSG_ERROR([perl is required to generate ppc-execute-impl.cpp.])
+fi
+AC_SUBST(PERL)
+USE_PPC_JIT=no
+SS_JIT_SRCS=""
+SS_JIT_DEFS=""
+COMMON_JIT_DEFS=""
+case "$OS_TYPE:$target_cpu" in
+  darwin:arm|darwin:arm64|darwin:aarch64|linux:aarch64|linux:arm64|*:x86_64|*:amd64|*:i?86)
+    USE_PPC_JIT=yes
+    SS_JIT_SRCS="jit-cache.cpp basic-dyngen.cpp jit-helpers.cpp ppc-dyngen.cpp ppc-jit.cpp"
+    SS_JIT_DEFS="-DENABLE_DYNGEN=1 -DUSE_PPC_JIT=1"
+    COMMON_JIT_DEFS="-DUSE_PPC_JIT=1"
+    ;;
+esac
+AC_SUBST(SS_JIT_SRCS)
+AC_SUBST(SS_JIT_DEFS)
+AC_SUBST(COMMON_JIT_DEFS)
+
 AC_CONFIG_FILES([Makefile])
 AC_OUTPUT
 
@@ -258,5 +280,6 @@ echo "  Target OS ............... : $OS_TYPE"
 echo "  SDL major version ....... : SDL$WANT_SDL_VERSION_MAJOR"
 echo "  OS Sandboxing ........... : $WANT_SANDBOX"
 echo "  PPC OpenGL gfxaccel ..... : $USE_GFXACCEL"
+echo "  PPC JIT compiler ........ : $USE_PPC_JIT"
 echo "  Addressing mode ......... : DIRECT_ADDRESSING (B2 runtime + SS NATMEM_OFFSET)"
 echo ""

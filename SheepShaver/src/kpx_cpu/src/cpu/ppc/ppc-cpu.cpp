@@ -311,10 +311,53 @@ void powerpc_cpu::initialize()
 #if PPC_ENABLE_JIT
 void powerpc_cpu::enable_jit(uint32 cache_size)
 {
-	use_jit = true;
 	if (cache_size)
 		codegen.set_cache_size(cache_size);
-	codegen.initialize();
+	// A failed initialize (e.g. MAP_JIT refused without entitlement)
+	// must leave the interpreter tiers in charge
+	use_jit = codegen.initialize();
+}
+
+void *powerpc_cpu::jit_jump_next(powerpc_block_info *bi)
+{
+	const uint32 npc = pc();
+	if (bi->pc != npc && (bi = my_block_cache.fast_find(npc)) == NULL)
+		return NULL;
+	return bi->entry_point;
+}
+
+extern "C" void *kpx_jit_jump_next(void *cpu, void *bi)
+{
+	return ((powerpc_cpu *)cpu)->jit_jump_next((powerpc_block_info *)bi);
+}
+
+#define DEFINE_KPX_OFFSET(NAME) \
+	extern "C" unsigned long kpx_jit_##NAME##_offset(void *cpu) { return ((powerpc_cpu *)cpu)->jit_##NAME##_offset(); }
+#define DEFINE_KPX_IDX_OFFSET(NAME) \
+	extern "C" unsigned long kpx_jit_##NAME##_offset(void *cpu, int i) { return ((powerpc_cpu *)cpu)->jit_##NAME##_offset(i); }
+DEFINE_KPX_OFFSET(pc)
+DEFINE_KPX_OFFSET(spcflags)
+DEFINE_KPX_IDX_OFFSET(gpr)
+DEFINE_KPX_OFFSET(cr)
+DEFINE_KPX_OFFSET(xer)
+DEFINE_KPX_OFFSET(lr)
+DEFINE_KPX_OFFSET(ctr)
+DEFINE_KPX_OFFSET(vrsave)
+DEFINE_KPX_OFFSET(vscr)
+DEFINE_KPX_IDX_OFFSET(fpr)
+DEFINE_KPX_OFFSET(fpscr)
+DEFINE_KPX_IDX_OFFSET(vr)
+#undef DEFINE_KPX_OFFSET
+#undef DEFINE_KPX_IDX_OFFSET
+extern "C" unsigned long kpx_jit_bi_pc_offset(void)
+{
+	static const powerpc_block_info bi{};
+	return (unsigned long)((uintptr)&bi.pc - (uintptr)&bi);
+}
+extern "C" unsigned long kpx_jit_bi_entry_offset(void)
+{
+	static const powerpc_block_info bi{};
+	return (unsigned long)((uintptr)&bi.entry_point - (uintptr)&bi);
 }
 #endif
 
@@ -371,6 +414,7 @@ powerpc_cpu::powerpc_cpu(task_struct *parent_task)
 {
 #if PPC_ENABLE_JIT
 	use_jit = false;
+	cache_generation = 0;
 #endif
 	spcflags().init();
 	++ppc_refcount;
@@ -562,12 +606,16 @@ void * PF_CONVENTION powerpc_cpu::compile_chain_block(block_info *sbi)
 	sbi = (block_info *)(((uintptr)sbi) & ~3L);
 
 	const uint32 tpc = sbi->li[n].jmp_pc;
+	const uint32 gen = cache_generation;
 	block_info *tbi = my_block_cache.find(tpc);
 	if (tbi == NULL)
 		tbi = compile_block(tpc);
 	assert(tbi && tbi->pc == tpc);
 
-	dg_set_jmp_target(sbi->li[n].jmp_addr, tbi->entry_point);
+	// Only backpatch the source block if compile_block() did not flush the
+	// translation cache (which frees sbi and recycles its code buffer).
+	if (cache_generation == gen)
+		dg_set_jmp_target(sbi->li[n].jmp_addr, tbi->entry_point);
 	return tbi->entry_point;
 }
 #endif
@@ -581,7 +629,11 @@ void powerpc_cpu::execute(uint32 entry)
 #endif
 	execute_depth++;
 #if PPC_DECODE_CACHE || PPC_ENABLE_JIT
+#if PPC_ENABLE_JIT && PPC_REENTRANT_JIT
+	if (execute_depth == 1 || use_jit) {
+#else
 	if (execute_depth == 1 || (PPC_ENABLE_JIT && PPC_REENTRANT_JIT)) {
+#endif
 #if PPC_ENABLE_JIT
 		if (use_jit) {
 			block_info *bi = my_block_cache.find(pc());
@@ -800,6 +852,7 @@ void powerpc_cpu::invalidate_cache()
 	spcflags().set(SPCFLAG_JIT_EXEC_RETURN);
 #endif
 #if PPC_ENABLE_JIT
+	cache_generation++;
 	codegen.invalidate_cache();
 #endif
 #if PPC_DECODE_CACHE
