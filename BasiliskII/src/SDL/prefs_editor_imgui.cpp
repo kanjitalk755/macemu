@@ -28,6 +28,7 @@
 #include "imgui_backend.h"
 #include "imgui_file_dialog.h"
 #include "imgui_prefs_ui.h"
+#include "imgui_style.h"
 #include "vm_bundle.h"
 #include "imgui.h"
 
@@ -180,12 +181,13 @@ bool PrefsEditor(void)
 		ImGui::Spacing();
 
 		// Left side status text
+		const macemu_ui::SemanticColors sem = macemu_ui::GetSemanticColors();
 		if (!footer_error.empty()) {
-			ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", footer_error.c_str());
+			ImGui::TextColored(sem.error, "%s", footer_error.c_str());
 		} else if (ImGui::GetTime() < info_until && !footer_info.empty()) {
-			ImGui::TextColored(ImVec4(0.38f, 0.82f, 0.52f, 1.0f), "%s", footer_info.c_str());
+			ImGui::TextColored(sem.success, "%s", footer_info.c_str());
 		} else if (doc->IsDirty()) {
-			ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.25f, 1.0f), "Unsaved changes");
+			ImGui::TextColored(sem.warning, "Unsaved changes");
 		} else {
 			ImGui::TextDisabled("%s", kTitle);
 		}

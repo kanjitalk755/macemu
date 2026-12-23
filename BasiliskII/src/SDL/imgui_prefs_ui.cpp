@@ -18,6 +18,7 @@
 
 #include "imgui_prefs_ui.h"
 #include "imgui_file_dialog.h"
+#include "imgui_style.h"
 #include "vm_process.h"
 
 #include "imgui.h"
@@ -292,9 +293,9 @@ static void RevealInFileManager(const std::string &path)
 }
 
 static constexpr int kCdromBootDriver = -62;
-static const ImVec4 kColorWarning(0.95f, 0.72f, 0.25f, 1.0f);
-static const ImVec4 kColorError(0.95f, 0.42f, 0.42f, 1.0f);
-static const ImVec4 kColorSuccess(0.38f, 0.82f, 0.52f, 1.0f);
+static ImVec4 ColorWarning() { return macemu_ui::GetSemanticColors().warning; }
+static ImVec4 ColorError()   { return macemu_ui::GetSemanticColors().error; }
+static ImVec4 ColorSuccess() { return macemu_ui::GetSemanticColors().success; }
 
 // ============================================================================
 // PrefsDocument
@@ -1148,7 +1149,7 @@ bool ImGuiPrefsPanel::TryCopyIntoBundle(const std::string &bundle_dir,
 void ImGuiPrefsPanel::DrawCopyFeedback() const
 {
 	if (ImGui::GetTime() < copy_feedback_until_ && !copy_feedback_.empty()) {
-		ImGui::TextColored(copy_feedback_is_error_ ? kColorError : kColorSuccess, "%s", copy_feedback_.c_str());
+		ImGui::TextColored(copy_feedback_is_error_ ? ColorError() : ColorSuccess(), "%s", copy_feedback_.c_str());
 	}
 }
 
@@ -1245,19 +1246,15 @@ void ImGuiPrefsPanel::DrawSidebar(const DrawContext &ctx)
 	ImGui::Spacing();
 	{
 		const bool is_68k = (ctx.arch == VmArch::M68k);
-		const ImVec4 badge_bg = is_68k
-			? ImVec4(0.18f, 0.44f, 0.72f, 0.30f)
-			: ImVec4(0.54f, 0.28f, 0.72f, 0.30f);
-		const ImVec4 badge_fg = is_68k
-			? ImVec4(0.45f, 0.76f, 1.00f, 1.00f)
-			: ImVec4(0.82f, 0.62f, 1.00f, 1.00f);
+		const macemu_ui::ArchBadgeColors badge = macemu_ui::GetArchBadgeColors(is_68k, ctx.callbacks.is_dark_theme);
 
-		ImGui::PushStyleColor(ImGuiCol_Button, badge_bg);
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, badge_bg);
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, badge_bg);
-		ImGui::PushStyleColor(ImGuiCol_Text, badge_fg);
+		ImGui::PushStyleColor(ImGuiCol_Button, badge.bg);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, badge.bg);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, badge.bg);
+		ImGui::PushStyleColor(ImGuiCol_Text, badge.fg);
+		ImGui::PushStyleColor(ImGuiCol_Border, badge.border);
 		ImGui::Button(is_68k ? "68k  |  Basilisk II" : "PPC  |  SheepShaver", ImVec2(-1.0f, 28.0f * ui_s));
-		ImGui::PopStyleColor(4);
+		ImGui::PopStyleColor(5);
 	}
 	ImGui::Spacing();
 	ImGui::Separator();
@@ -1285,8 +1282,8 @@ void ImGuiPrefsPanel::DrawSidebar(const DrawContext &ctx)
 			ImGui::PopStyleColor(2);
 		}
 
-		ImU32 icon_col = ImGui::GetColorU32(selected ? ImGuiCol_Text : ImGuiCol_TextDisabled);
-		ImU32 text_col = ImGui::GetColorU32(ImGuiCol_Text);
+		ImU32 icon_col = selected ? IM_COL32(255, 255, 255, 255) : ImGui::GetColorU32(ImGuiCol_TextDisabled);
+		ImU32 text_col = selected ? IM_COL32(255, 255, 255, 255) : ImGui::GetColorU32(ImGuiCol_Text);
 		DrawCategoryIcon(dl, item.cat, ImVec2(pos.x + 17.0f * ui_s, pos.y + item_h * 0.5f), 7.5f * ui_s, icon_col);
 		float text_y = pos.y + (item_h - ImGui::GetFontSize()) * 0.5f;
 		dl->AddText(ImVec2(pos.x + 34.0f * ui_s, text_y), text_col, item.label);
@@ -1420,7 +1417,7 @@ void ImGuiPrefsPanel::DrawVolumesTab(const DrawContext &ctx)
 			ImGui::TableSetColumnIndex(2);
 			ImGui::AlignTextToFramePadding();
 			if (!exists) {
-				ImGui::TextColored(kColorError, "Missing");
+				ImGui::TextColored(ColorError(), "Missing");
 			} else if (fsize > 0) {
 				ImGui::TextDisabled("%s", FormatByteSize(fsize).c_str());
 			} else {
@@ -2007,18 +2004,18 @@ void ImGuiPrefsPanel::DrawMemoryCpuRomTab(const DrawContext &ctx)
 	}
 
 	if (rom.empty()) {
-		ImGui::TextColored(kColorWarning, "No ROM file selected. A valid Macintosh ROM is required to boot.");
+		ImGui::TextColored(ColorWarning(), "No ROM file selected. A valid Macintosh ROM is required to boot.");
 	} else if (!cached_rom_info_.readable) {
-		ImGui::TextColored(kColorError, "ROM file not found or unreadable: %s", resolved_rom.c_str());
+		ImGui::TextColored(ColorError(), "ROM file not found or unreadable: %s", resolved_rom.c_str());
 	} else {
 		bool mismatch = (ctx.arch != VmArch::Unknown &&
 		                 cached_rom_info_.detected_arch != VmArch::Unknown &&
 		                 cached_rom_info_.detected_arch != ctx.arch);
 		if (mismatch) {
-			ImGui::TextColored(kColorWarning, "Warning: %s (expected %s)",
+			ImGui::TextColored(ColorWarning(), "Warning: %s (expected %s)",
 			                   cached_rom_info_.description.c_str(), VmArchDisplayName(ctx.arch));
 		} else {
-			ImGui::TextColored(kColorSuccess, "Detected: %s", cached_rom_info_.description.c_str());
+			ImGui::TextColored(ColorSuccess(), "Detected: %s", cached_rom_info_.description.c_str());
 		}
 		ImGui::SameLine();
 		if (ImGui::SmallButton(kRevealInFileManagerLabel)) {
@@ -2319,7 +2316,7 @@ void ImGuiPrefsPanel::DrawJitMiscTab(const DrawContext &ctx)
 		}
 		if (ImGui::GetTime() < zap_pram_feedback_until_) {
 			ImGui::SameLine();
-			ImGui::TextColored(kColorSuccess, "PRAM cleared.");
+			ImGui::TextColored(ColorSuccess(), "PRAM cleared.");
 		}
 	}
 }
@@ -2385,13 +2382,13 @@ void ImGuiPrefsPanel::DrawCreateDiskModal(const DrawContext &ctx)
 		std::error_code ec_preview;
 		if (!resolved_preview.empty() && fs::exists(Utf8ToPath(resolved_preview), ec_preview)) {
 			ImGui::Spacing();
-			ImGui::TextColored(kColorWarning, "A file already exists at this path.");
+			ImGui::TextColored(ColorWarning(), "A file already exists at this path.");
 			ImGui::Checkbox("Overwrite existing file", &new_disk_overwrite_);
 		}
 
 		if (!create_disk_error_.empty()) {
 			ImGui::Spacing();
-			ImGui::PushStyleColor(ImGuiCol_Text, kColorError);
+			ImGui::PushStyleColor(ImGuiCol_Text, ColorError());
 			ImGui::TextWrapped("%s", create_disk_error_.c_str());
 			ImGui::PopStyleColor();
 		}

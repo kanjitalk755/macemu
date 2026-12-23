@@ -21,6 +21,7 @@
  */
 
 #include "imgui_backend.h"
+#define MACEMU_UI_LOAD_EMBEDDED_FONT
 #include "imgui_style.h"
 
 #if defined(__has_include)
@@ -123,7 +124,7 @@ bool ImGuiBackend::Init(const ImGuiBackendConfig &cfg)
 		io.IniFilename = nullptr;
 	}
 
-	current_theme_ = IsSystemDarkTheme() ? ImGuiTheme::Dark : ImGuiTheme::Light;
+	current_theme_ = ImGuiTheme::Dark;
 	macemu_ui::LoadEmbeddedFont(io);
 	ImGuiStyle &style = ImGui::GetStyle();
 	style = ImGuiStyle();

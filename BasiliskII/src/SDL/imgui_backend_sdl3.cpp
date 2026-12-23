@@ -17,6 +17,7 @@
  */
 
 #include "imgui_backend.h"
+#define MACEMU_UI_LOAD_EMBEDDED_FONT
 #include "imgui_style.h"
 
 #include <SDL3/SDL.h>
@@ -146,7 +147,7 @@ bool ImGuiBackend::Init(const ImGuiBackendConfig &cfg)
 		io.IniFilename = nullptr;
 	}
 
-	current_theme_ = IsSystemDarkTheme() ? ImGuiTheme::Dark : ImGuiTheme::Light;
+	current_theme_ = ImGuiTheme::Dark;
 	macemu_ui::LoadEmbeddedFont(io);
 	impl_->RebuildFontsAndStyle(current_theme_);
 

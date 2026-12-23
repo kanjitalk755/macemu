@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "launcher_app.h"
+#include "imgui_style.h"
 
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
@@ -68,8 +69,8 @@ static void HandleLauncherSignal(int)
 	g_sigint_requested = 1;
 }
 
-static const ImVec4 kErrorTextCol(0.95f, 0.42f, 0.42f, 1.0f);
-static const ImVec4 kSuccessTextCol(0.38f, 0.82f, 0.52f, 1.0f);
+static ImVec4 ErrorTextCol()   { return macemu_ui::GetSemanticColors().error; }
+static ImVec4 SuccessTextCol() { return macemu_ui::GetSemanticColors().success; }
 static constexpr const char *kArchLabels[] = {"68k (Basilisk II)", "PowerPC (SheepShaver)"};
 static constexpr ImGuiHoveredFlags kTooltipHoverFlags =
 	ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay;
@@ -144,7 +145,7 @@ static void DrawErrorText(const std::string &err)
 		return;
 	}
 	ImGui::Spacing();
-	ImGui::PushStyleColor(ImGuiCol_Text, kErrorTextCol);
+	ImGui::PushStyleColor(ImGuiCol_Text, ErrorTextCol());
 	ImGui::TextWrapped("%s", err.c_str());
 	ImGui::PopStyleColor();
 }
@@ -1193,6 +1194,8 @@ void LauncherApp::DrawVmLibraryPane()
 		}
 
 		const bool is_68k = (vm.arch == VmArch::M68k);
+		const bool is_dark = macemu_ui::IsCurrentStyleDark();
+		const macemu_ui::SemanticColors sem = macemu_ui::GetSemanticColors(is_dark);
 		ImU32 text_col = selected ? IM_COL32(255, 255, 255, 255) : ImGui::GetColorU32(ImGuiCol_Text);
 		ImU32 sub_col  = selected ? IM_COL32(225, 236, 255, 220) : ImGui::GetColorU32(ImGuiCol_TextDisabled);
 
@@ -1211,7 +1214,9 @@ void LauncherApp::DrawVmLibraryPane()
 		ImVec2 pill_max(pill_min.x + pill_w, pill_min.y + pill_h);
 		ImU32 pill_bg = selected
 			? IM_COL32(255, 255, 255, 48)
-			: (is_68k ? IM_COL32(48, 118, 200, 220) : IM_COL32(132, 74, 184, 220));
+			: (is_dark
+				? (is_68k ? IM_COL32(48, 118, 200, 220) : IM_COL32(132, 74, 184, 220))
+				: (is_68k ? IM_COL32(36, 108, 196, 255) : IM_COL32(120, 56, 176, 255)));
 		dl->AddRectFilled(pill_min, pill_max, pill_bg, 3.5f * ui_s);
 		if (selected) {
 			dl->AddRect(pill_min, pill_max, IM_COL32(255, 255, 255, 90), 3.5f * ui_s);
@@ -1220,10 +1225,10 @@ void LauncherApp::DrawVmLibraryPane()
 
 		const float sub_x = pill_max.x + 8.0f * ui_s;
 		if (vm.missing) {
-			ImU32 miss_col = selected ? IM_COL32(255, 190, 190, 255) : IM_COL32(242, 108, 108, 255);
+			ImU32 miss_col = selected ? IM_COL32(255, 190, 190, 255) : ImGui::ColorConvertFloat4ToU32(sem.error);
 			dl->AddText(ImVec2(sub_x, pill_min.y + 1.0f * ui_s), miss_col, "Missing");
 		} else if (is_running) {
-			ImU32 run_col = selected ? IM_COL32(140, 255, 175, 255) : IM_COL32(72, 210, 115, 255);
+			ImU32 run_col = selected ? IM_COL32(140, 255, 175, 255) : ImGui::ColorConvertFloat4ToU32(sem.success);
 			dl->AddCircleFilled(ImVec2(sub_x + 4.0f * ui_s, pill_min.y + pill_h * 0.5f), 3.5f * ui_s, run_col);
 			dl->AddText(ImVec2(sub_x + 12.0f * ui_s, pill_min.y + 1.0f * ui_s), run_col, "Running");
 		} else {
@@ -1302,7 +1307,7 @@ void LauncherApp::DrawVmWorkspacePane()
 		ImGui::BeginChild("##VmStatusBar", ImVec2(0.0f, status_bar_h), ImGuiChildFlags_Borders,
 		                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 		if (ImGui::GetTime() < status_until_ && !status_msg_.empty()) {
-			ImGui::TextColored(status_is_error_ ? kErrorTextCol : kSuccessTextCol, "%s", status_msg_.c_str());
+			ImGui::TextColored(status_is_error_ ? ErrorTextCol() : SuccessTextCol(), "%s", status_msg_.c_str());
 		} else {
 			ImGui::TextDisabled("%s", fallback_text.c_str());
 		}
@@ -1357,10 +1362,10 @@ void LauncherApp::DrawVmWorkspacePane()
 		ImGui::TextUnformatted(vm.display_name.c_str());
 		if (is_running) {
 			ImGui::SameLine();
-			ImGui::TextColored(kSuccessTextCol, "(Running - read-only)");
+			ImGui::TextColored(SuccessTextCol(), "(Running - read-only)");
 		} else if (vm.missing) {
 			ImGui::SameLine();
-			ImGui::TextColored(kErrorTextCol, "(Bundle missing)");
+			ImGui::TextColored(ErrorTextCol(), "(Bundle missing)");
 		}
 		ImGui::EndChild();
 
@@ -1773,9 +1778,9 @@ void LauncherApp::DrawLogModal()
 	ImGui::Text("%s", vm.display_name.c_str());
 	ImGui::SameLine();
 	if (vm.process.IsRunning()) {
-		ImGui::TextColored(kSuccessTextCol, "(Running)");
+		ImGui::TextColored(SuccessTextCol(), "(Running)");
 	} else if (vm.last_exit_error) {
-		ImGui::TextColored(kErrorTextCol, "(Exited with error)");
+		ImGui::TextColored(ErrorTextCol(), "(Exited with error)");
 	} else {
 		ImGui::TextDisabled("(Stopped)");
 	}
