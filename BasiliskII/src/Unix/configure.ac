@@ -1813,8 +1813,61 @@ for fpe in $FPE_CORE_TEST_ORDER; do
         FPE_CORE="IEEE fpu core (MPFR)"
         DEFINES="$DEFINES -DFPU_MPFR"
         FPUSRCS="$UAE_PATH/fpu/fpu_mpfr.cpp"
-	    LIBS="$LIBS -lmpfr -lgmp"
-	  else
+        MPFR_LIBS="-lmpfr -lgmp"
+        case "$target_os" in
+        darwin*)
+          MPFR_STATIC=""
+          GMP_STATIC=""
+          MPFR_INC=""
+          GMP_INC=""
+          dnl Collect user -L prefixes from LDFLAGS first, then standard prefixes.
+          MPFR_PREFIXES=""
+          for f in $LDFLAGS; do
+            case "$f" in
+            -L*/lib)
+              p=`echo "$f" | sed 's/^-L//; s|/lib$||'`
+              MPFR_PREFIXES="$MPFR_PREFIXES $p"
+              ;;
+            esac
+          done
+          MPFR_PREFIXES="$MPFR_PREFIXES ${HOMEBREW_PREFIX:-/opt/homebrew} /usr/local /opt/local"
+          dnl Prefer both static archives from the same prefix to avoid ABI mismatches.
+          for p in $MPFR_PREFIXES; do
+            if test -f "$p/lib/libmpfr.a" && test -f "$p/lib/libgmp.a" && \
+               lipo "$p/lib/libmpfr.a" -verify_arch arm64 2>/dev/null && \
+               lipo "$p/lib/libgmp.a" -verify_arch arm64 2>/dev/null; then
+              MPFR_STATIC="$p/lib/libmpfr.a"
+              GMP_STATIC="$p/lib/libgmp.a"
+              if test -f "$p/include/mpfr.h"; then MPFR_INC="$p/include"; fi
+              if test -f "$p/include/gmp.h"; then GMP_INC="$p/include"; fi
+              break
+            fi
+          done
+          dnl Fallback for keg-only Homebrew installs (opt/mpfr + opt/gmp).
+          if test -z "$MPFR_STATIC"; then
+            HB="${HOMEBREW_PREFIX:-/opt/homebrew}"
+            if test -f "$HB/opt/mpfr/lib/libmpfr.a" && test -f "$HB/opt/gmp/lib/libgmp.a" && \
+               lipo "$HB/opt/mpfr/lib/libmpfr.a" -verify_arch arm64 2>/dev/null && \
+               lipo "$HB/opt/gmp/lib/libgmp.a" -verify_arch arm64 2>/dev/null; then
+              MPFR_STATIC="$HB/opt/mpfr/lib/libmpfr.a"
+              GMP_STATIC="$HB/opt/gmp/lib/libgmp.a"
+              if test -f "$HB/opt/mpfr/include/mpfr.h"; then MPFR_INC="$HB/opt/mpfr/include"; fi
+              if test -f "$HB/opt/gmp/include/gmp.h"; then GMP_INC="$HB/opt/gmp/include"; fi
+            fi
+          fi
+          if test -n "$MPFR_STATIC" && test -n "$GMP_STATIC"; then
+            MPFR_LIBS="$MPFR_STATIC $GMP_STATIC"
+            for inc in $MPFR_INC $GMP_INC; do
+              case " $CPPFLAGS " in
+              *" -I$inc "*) ;;
+              *) CPPFLAGS="$CPPFLAGS -I$inc" ;;
+              esac
+            done
+          fi
+          ;;
+        esac
+        LIBS="$LIBS $MPFR_LIBS"
+      else
         FPE_CORE="IEEE fpu core"
         DEFINES="$DEFINES -DFPU_IEEE"
         FPUSRCS="$UAE_PATH/fpu/fpu_ieee.cpp"
