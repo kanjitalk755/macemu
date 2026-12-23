@@ -8,6 +8,8 @@ Chameleon is a unified executable that runs both **Basilisk II (68k)** and **She
 cd Chameleon/src/Unix
 ./autogen.sh
 make -j8
+make Chameleon_app    # optional (macOS): builds Chameleon.app bundle
+make universal_app    # optional (macOS Apple Silicon + Rosetta 2): builds Universal (arm64 + x86_64) Chameleon.app
 ```
 
 Uses SDL2 by default (including PowerPC JIT on `arm64`/`x86_64`/`i386` and OpenGL `gfxaccel` / RAVE 3D for PowerPC mode) with the Dear ImGui launcher and preferences UI built in. Pass `--with-sdl3`, `--disable-sandbox`, or `--disable-gfxaccel` to `./configure` as needed.

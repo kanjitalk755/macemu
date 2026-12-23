@@ -63,9 +63,10 @@ $ CFLAGS="-arch arm64" CXXFLAGS="$CFLAGS" ./configure -host=aarch64-apple-darwin
 build:
 ```
 $ cd macemu/BasiliskII/src/Unix
-$ ./autogen.sh
+$ ./autogen.sh --enable-sdl-framework=yes --enable-sdl-video --enable-sdl-audio
 $ make
 $ make BasiliskII_app   # optional: builds BasiliskII.app bundle
+$ make universal_app    # optional (Apple Silicon + Rosetta 2): builds Universal (arm64 + x86_64) BasiliskII.app
 ```
 
 ##### Linux
@@ -99,10 +100,12 @@ $ make
 $ cd macemu/SheepShaver
 $ make links
 $ cd src/Unix
-$ ./autogen.sh
+$ ./autogen.sh --enable-sdl-framework=yes
 $ make
 $ make SheepShaver_app   # optional: builds SheepShaver.app bundle
+$ make universal_app     # optional (Apple Silicon + Rosetta 2): builds Universal (arm64 + x86_64) SheepShaver.app
 ```
+> **Note:** `make universal_app` requires Apple Silicon with Rosetta 2 and the universal `SDL2.framework` in `/Library/Frameworks`. Extra `./configure` options can be passed via `UNIVERSAL_CONFIGURE_FLAGS="..." make universal_app`.
 
 ##### Linux
 ```

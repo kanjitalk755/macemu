@@ -62,7 +62,7 @@ APP_APP = $(APP).app
 PROGS = $(APP)$(EXEEXT)
 
 ## Rules
-.PHONY: modules install installdirs uninstall mostlyclean clean distclean depend dep
+.PHONY: modules install installdirs uninstall mostlyclean clean distclean depend dep universal_app
 .SUFFIXES:
 .SUFFIXES: .c .cpp .s .o .h
 
@@ -103,6 +103,10 @@ $(APP)_app: $(APP) $(OSX_DOCS) ../../README ../MacOSX/Info.plist ../MacOSX/$(APP
 	./cpr.sh ../MacOSX/English.lproj $(APP_APP)/Contents/Resources/
 	cp -f $(OSX_DOCS) $(APP_APP)/Contents/Resources/
 	cp -f ../../README $(APP_APP)/Contents/Resources/README.txt
+	codesign --force --sign - $(APP_APP)
+
+universal_app:
+	../../../tools/build_universal_app.sh $(APP_BASENAME)
 
 modules:
 	cd Linux/NetDriver; make
@@ -134,6 +138,7 @@ mostlyclean:
 
 clean: mostlyclean
 	rm -f cpuemu.cpp cpudefs.cpp cputmp*.s cpufast*.s cpustbl.cpp cputbl.h compemu.cpp compstbl.cpp comptbl.h
+	rm -rf $(APP_APP)
 
 distclean: clean
 	rm -rf $(OBJ_DIR)

@@ -1,6 +1,7 @@
 # Object files
 obj/*
 SheepShaver
+SheepShaver.app/
 
 # Autotools generated files
 Makefile

@@ -91,7 +91,7 @@ SS_OBJS = \
 	$(addprefix $(OBJ_SS)/,$(addsuffix .o,$(basename $(SS_SRCS)))) \
 	$(addprefix $(OBJ_SS)/gfx_,$(addsuffix .o,$(notdir $(basename $(SS_GFX_SRCS)))))
 
-.PHONY: all clean distclean
+.PHONY: all clean distclean Chameleon_app universal_app
 
 all: $(APP)
 
@@ -109,6 +109,19 @@ libchameleon_ss.a: $(SS_OBJS)
 
 $(APP): libchameleon_common.a libchameleon_b2.a libchameleon_ss.a
 	$(CXX) -o $@ $(LDFLAGS) $(OBJ_COMMON)/main_chameleon.o libchameleon_b2.a libchameleon_ss.a libchameleon_common.a $(LIBS)
+
+Chameleon_app: $(APP) ../MacOSX/Info.plist $(SS_SRC)/MacOSX/SheepShaver.icns $(SS_SRC)/MacOSX/SheepShaver.entitlements
+	rm -rf Chameleon.app/Contents
+	mkdir -p Chameleon.app/Contents/MacOS Chameleon.app/Contents/Resources
+	cp ../MacOSX/Info.plist Chameleon.app/Contents/
+	printf 'APPL????' > Chameleon.app/Contents/PkgInfo
+	cp $(APP) Chameleon.app/Contents/MacOS/Chameleon
+	strip -x Chameleon.app/Contents/MacOS/Chameleon
+	cp $(SS_SRC)/MacOSX/SheepShaver.icns Chameleon.app/Contents/Resources/
+	codesign --force --sign - --entitlements $(SS_SRC)/MacOSX/SheepShaver.entitlements Chameleon.app
+
+universal_app:
+	../../../tools/build_universal_app.sh Chameleon $(SS_SRC)/MacOSX/SheepShaver.entitlements
 
 # -------------------------------------------------------------------------
 # Compile rules: COMMON
@@ -190,7 +203,7 @@ ppc-execute-impl.cpp: $(SS_SRC)/kpx_cpu/src/cpu/ppc/ppc-decode.cpp $(GENEXECPL)
 $(OBJ_SS)/ppc-execute.o: ppc-execute-impl.cpp
 
 clean:
-	rm -rf $(APP) libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS) cpudefs.cpp cpuemu.cpp cpuemu_nf.cpp cpustbl.cpp cpustbl_nf.cpp cputbl.h ppc-execute-impl.cpp
+	rm -rf $(APP) Chameleon.app libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS) cpudefs.cpp cpuemu.cpp cpuemu_nf.cpp cpustbl.cpp cpustbl_nf.cpp cputbl.h ppc-execute-impl.cpp
 
 distclean: clean
 	rm -rf autom4te.cache Makefile config.cache config.*.cache config.log config.status config.h
