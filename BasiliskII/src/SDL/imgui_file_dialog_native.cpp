@@ -1,5 +1,5 @@
 /*
- *  imgui_file_dialog_sdl2.cpp - Cross-platform async native file/folder dialogs for SDL2 builds
+ *  imgui_file_dialog_native.cpp - Cross-platform async native file/folder dialogs (SDL1/SDL2)
  *
  *  Implements NativeFileDialog (matching imgui_file_dialog.h) without SDL3:
  *    - Windows: Win32 GetOpenFileNameW / GetSaveFileNameW / IFileOpenDialog (COM)
@@ -38,6 +38,9 @@
 #  include <cerrno>
 #  include <sys/wait.h>
 #  include <unistd.h>
+#  ifdef __APPLE__
+#    include <AvailabilityMacros.h>
+#  endif
 #endif
 
 namespace {
@@ -311,20 +314,37 @@ std::string RunNativeDialogBlocking(DialogMode mode,
 			loc_path = loc_path.parent_path();
 		}
 		if (!loc_path.empty() && std::filesystem::is_directory(loc_path, ec)) {
-			loc_clause = " default location POSIX file \"" + EscapeAppleScript(loc_path.string()) + "\"";
+			loc_path = std::filesystem::absolute(loc_path, ec);
+			if (!ec && loc_path.is_absolute()) {
+				loc_clause = " default location (POSIX file \"" + EscapeAppleScript(loc_path.string()) + "\" as alias)";
+			}
 		}
 	}
 
-	std::string script;
+	std::string choose_expr;
 	if (mode == DialogMode::OpenFolder) {
-		script = "POSIX path of (choose folder" + loc_clause + ")";
+		choose_expr = "choose folder" + loc_clause;
 	} else if (mode == DialogMode::SaveFile) {
-		script = "POSIX path of (choose file name" + loc_clause + ")";
+		choose_expr = "choose file name" + loc_clause;
 	} else {
-		script = "POSIX path of (choose file" + loc_clause + ")";
+		choose_expr = "choose file" + loc_clause;
 	}
 
-	return RunCommandCapture({"osascript", "-e", script});
+#if defined(MAC_OS_X_VERSION_MIN_REQUIRED) && MAC_OS_X_VERSION_MIN_REQUIRED < 1050
+	// On Mac OS X 10.4 Tiger, running choose file/folder directly in osascript
+	// fails with -1713 ("No user interaction allowed") unless routed through a GUI app.
+	// Keep POSIX path coercion outside System Events so SaveFile (non-existent path) works.
+	std::string script =
+		"tell application \"System Events\"\n"
+		"  activate\n"
+		"  set chosenItem to (" + choose_expr + ")\n"
+		"end tell\n"
+		"POSIX path of chosenItem";
+#else
+	std::string script = "POSIX path of (" + choose_expr + ")";
+#endif
+
+	return RunCommandCapture({"/usr/bin/osascript", "-e", script});
 }
 #else // Linux / BSD
 std::string RunNativeDialogBlocking(DialogMode mode,

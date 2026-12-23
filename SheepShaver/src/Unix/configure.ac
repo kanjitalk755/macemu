@@ -36,7 +36,7 @@ AC_ARG_ENABLE(xf86-dga,     [  --enable-xf86-dga       use the XFree86 DGA exten
 AC_ARG_ENABLE(xf86-vidmode, [  --enable-xf86-vidmode   use the XFree86 VidMode extension [default=yes]], [WANT_XF86_VIDMODE=$enableval], [WANT_XF86_VIDMODE=yes])
 AC_ARG_ENABLE(vosf,         [  --enable-vosf           enable video on SEGV signals [default=no]], [WANT_VOSF=$enableval], [WANT_VOSF=no])
 AC_ARG_WITH(esd,            [  --with-esd              support ESD for sound under Linux/FreeBSD [default=no]], [WANT_ESD=$withval], [WANT_ESD=no])
-AC_ARG_ENABLE(imgui,        [  --enable-imgui          use Dear ImGui preferences editor (requires SDL2 or SDL3) [default=auto]], [WANT_IMGUI=$enableval], [WANT_IMGUI=auto])
+AC_ARG_ENABLE(imgui,        [  --enable-imgui          use Dear ImGui preferences editor (requires SDL1, SDL2, or SDL3) [default=auto]], [WANT_IMGUI=$enableval], [WANT_IMGUI=auto])
 AC_ARG_ENABLE(sandbox,      [  --enable-sandbox        enable OS sandboxing for emulator processes [default=yes]], [WANT_SANDBOX=$enableval], [WANT_SANDBOX=yes])
 AC_ARG_ENABLE(gfxaccel,     [  --enable-gfxaccel       enable OpenGL gfxaccel compositor and RAVE 3D (requires SDL2) [default=auto]], [WANT_GFXACCEL=$enableval], [WANT_GFXACCEL=auto])
 AC_ARG_WITH(mon,            [  --with-mon              use mon as debugger [default=yes]], [WANT_MON=$withval], [WANT_MON=no])
@@ -341,19 +341,57 @@ if [[ "x$WANT_XF86_VIDMODE" = "xyes" ]]; then
   ])
 fi
 
-dnl We use Dear ImGui (SDL3 or SDL2) if enabled.
+dnl We use Dear ImGui (SDL3, SDL2, or SDL1 + OpenGL) if enabled.
 UISRCS=../dummy/prefs_editor_dummy.cpp
+IMGUI_EXPLICIT=no
+if [[ "x$WANT_IMGUI" = "xyes" ]]; then
+  IMGUI_EXPLICIT=yes
+fi
 if [[ "x$WANT_IMGUI" = "xauto" ]]; then
-  if [[ "x$WANT_SDL_VIDEO" = "xyes" -a \( "$WANT_SDL_VERSION_MAJOR" = "3" -o "$WANT_SDL_VERSION_MAJOR" = "2" \) ]]; then
+  if [[ "x$WANT_SDL_VIDEO" = "xyes" -a \( "$WANT_SDL_VERSION_MAJOR" = "3" -o "$WANT_SDL_VERSION_MAJOR" = "2" -o "$WANT_SDL_VERSION_MAJOR" = "1" \) ]]; then
     WANT_IMGUI=yes
   else
     WANT_IMGUI=no
   fi
 fi
 if [[ "x$WANT_IMGUI" = "xyes" ]]; then
-  if [[ "x$WANT_SDL_VIDEO" != "xyes" -o \( "$WANT_SDL_VERSION_MAJOR" != "3" -a "$WANT_SDL_VERSION_MAJOR" != "2" \) ]]; then
-    AC_MSG_ERROR([--enable-imgui requires SDL2 or SDL3 video enabled.])
+  if [[ "x$WANT_SDL_VIDEO" != "xyes" -o \( "$WANT_SDL_VERSION_MAJOR" != "3" -a "$WANT_SDL_VERSION_MAJOR" != "2" -a "$WANT_SDL_VERSION_MAJOR" != "1" \) ]]; then
+    AC_MSG_ERROR([--enable-imgui requires SDL1, SDL2, or SDL3 video enabled.])
   fi
+  if [[ "$WANT_SDL_VERSION_MAJOR" = "1" ]]; then
+    case "$target_os" in
+    darwin*)
+      LIBS="$LIBS -framework OpenGL"
+      ;;
+    mingw*|msys*|cygwin*)
+      LIBS="$LIBS -lopengl32"
+      ;;
+    *)
+      have_sdl1_gl=no
+      PKG_CHECK_MODULES([gl], [gl], [
+        CFLAGS="$CFLAGS $gl_CFLAGS"
+        CXXFLAGS="$CXXFLAGS $gl_CFLAGS"
+        LIBS="$LIBS $gl_LIBS"
+        have_sdl1_gl=yes
+      ], [
+        AC_CHECK_LIB(GL, glBegin, [
+          LIBS="$LIBS -lGL"
+          have_sdl1_gl=yes
+        ])
+      ])
+      if [[ "x$have_sdl1_gl" != "xyes" ]]; then
+        if [[ "x$IMGUI_EXPLICIT" = "xyes" ]]; then
+          AC_MSG_ERROR([--enable-imgui with SDL1 requires OpenGL (libGL).])
+        else
+          AC_MSG_WARN([OpenGL (libGL) not found; disabling Dear ImGui for SDL1.])
+          WANT_IMGUI=no
+        fi
+      fi
+      ;;
+    esac
+  fi
+fi
+if [[ "x$WANT_IMGUI" = "xyes" ]]; then
   CXXFLAGS="$CXXFLAGS -std=c++17"
   AC_DEFINE(ENABLE_IMGUI, 1, [Define if using Dear ImGui preferences editor.])
   UISRCS="../SDL/prefs_editor_imgui.cpp ../SDL/imgui_prefs_ui.cpp ../SDL/vm_process.cpp ../third_party/imgui/imgui.cpp ../third_party/imgui/imgui_draw.cpp ../third_party/imgui/imgui_tables.cpp ../third_party/imgui/imgui_widgets.cpp ../third_party/imgui/misc/cpp/imgui_stdlib.cpp"
@@ -381,8 +419,10 @@ if [[ "x$WANT_IMGUI" = "xyes" ]]; then
   fi
   if [[ "$WANT_SDL_VERSION_MAJOR" = "3" ]]; then
     UISRCS="$UISRCS ../SDL/imgui_backend_sdl3.cpp ../SDL/imgui_file_dialog.cpp ../third_party/imgui/backends/imgui_impl_sdl3.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer3.cpp"
+  elif [[ "$WANT_SDL_VERSION_MAJOR" = "2" ]]; then
+    UISRCS="$UISRCS ../SDL/imgui_backend_sdl2.cpp ../SDL/imgui_file_dialog_native.cpp ../third_party/imgui/backends/imgui_impl_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp"
   else
-    UISRCS="$UISRCS ../SDL/imgui_backend_sdl2.cpp ../SDL/imgui_file_dialog_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp"
+    UISRCS="$UISRCS ../SDL/imgui_backend_sdl1.cpp ../SDL/imgui_file_dialog_native.cpp"
   fi
 else
   WANT_SANDBOX=no
@@ -1680,6 +1720,11 @@ AC_SUBST(USE_DYNGEN, [$ac_cv_use_dyngen])
 AC_SUBST(SYSSRCS)
 AC_SUBST(GFXACCEL_SRCS)
 AC_SUBST(CPUSRCS)
+ICNS_SUFFIX=""
+case "$target_os" in
+  darwin8*) ICNS_SUFFIX="-tiger" ;;
+esac
+AC_SUBST(ICNS_SUFFIX)
 AC_SUBST(BLESS)
 AC_SUBST(KEYCODES)
 AC_OUTPUT([

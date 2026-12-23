@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "sysdeps.h"
+#include "my_sdl.h"
 
 #include <cstdio>
 #include <cstring>

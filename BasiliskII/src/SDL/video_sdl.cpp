@@ -57,11 +57,15 @@
 #endif
 
 #include "cpu_emulation.h"
+#include "emu_mode.h"
 #include "main.h"
 #include "adb.h"
 #include "macos_util.h"
 #include "prefs.h"
 #include "vm_sandbox.h"
+#ifdef CHAMELEON_UNIFIED
+#include "chameleon_icon.h"
+#endif
 #include "user_strings.h"
 #include "video.h"
 #include "video_defs.h"
@@ -70,6 +74,8 @@
 
 #define DEBUG 0
 #include "debug.h"
+
+SS_NS_BEGIN
 
 // Supported video modes
 using std::vector;
@@ -203,7 +209,9 @@ static void (*video_refresh)(void);
 static int redraw_func(void *arg);
 
 // From sys_unix.cpp
+SS_NS_END
 extern void SysMountFirstFloppy(void);
+SS_NS_BEGIN
 
 
 /*
@@ -285,12 +293,13 @@ static inline int get_customized_color_depth(int default_depth)
  */
 
 #ifdef WIN32
+SS_NS_END
 #include <dbt.h>
-static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
-
 extern void SysMediaArrived(void);
 extern void SysMediaRemoved(void);
 extern HWND GetMainWindowHandle(void);
+SS_NS_BEGIN
+static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
 
 static LRESULT CALLBACK windows_message_handler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -329,7 +338,7 @@ typedef int video_depth;
 // 1, 2, 4 and 8 bit depths use a color palette
 static inline bool IsDirectMode(VIDEO_MODE const & mode)
 {
-	return IsDirectMode(mode.viAppleMode);
+	return ::IsDirectMode(mode.viAppleMode);
 }
 
 // Abstract base class representing one (possibly virtual) monitor
@@ -383,7 +392,7 @@ static int find_apple_resolution(int xsize, int ysize)
 // Display error alert
 static void ErrorAlert(int error)
 {
-	ErrorAlert(GetString(error));
+	::ErrorAlert(GetString(error));
 }
 #endif
 
@@ -692,8 +701,31 @@ void driver_base::set_video_mode(int flags)
 #endif
 }
 
+static void apply_chameleon_vm_icon(bool after_video_mode)
+{
+#ifdef CHAMELEON_UNIFIED
+#ifdef __APPLE__
+	if (!after_video_mode) {
+		return;
+	}
+#else
+	if (after_video_mode) {
+		return;
+	}
+#endif
+#ifdef CHAMELEON_SS_CORE
+	::ChameleonApplyVmWindowIcon(NULL, true);
+#else
+	::ChameleonApplyVmWindowIcon(NULL, false);
+#endif
+#else
+	(void)after_video_mode;
+#endif
+}
+
 void driver_base::init()
 {
+	apply_chameleon_vm_icon(false);
 	set_video_mode(display_type == DISPLAY_SCREEN ? SDL_FULLSCREEN : 0);
 	int aligned_height = (VIDEO_MODE_Y + 15) & ~15;
 
@@ -782,6 +814,7 @@ void driver_base::adapt_to_video_mode() {
 
 	// Set window name/class
 	set_window_name(false);
+	apply_chameleon_vm_icon(true);
 
 	// Everything went well
 	init_ok = true;
@@ -1326,22 +1359,50 @@ static void do_toggle_fullscreen(void)
  *  Execute video VBL routine
  */
 
-#ifdef SHEEPSHAVER
-void VideoVBL(void)
+static void update_window_state(void)
 {
-	// Emergency quit requested? Then quit
-	if (emerg_quit)
-		QuitEmulator();
-
-	if (toggle_fullscreen)
+	if (toggle_fullscreen) {
 		do_toggle_fullscreen();
+	}
 
 	// Setting the window name must happen on the main thread, else it doesn't work on
 	// some platforms - e.g. macOS Sierra.
 	if (mouse_grabbed_window_name_status != mouse_grabbed) {
-	    set_window_name(mouse_grabbed);
-	    mouse_grabbed_window_name_status = mouse_grabbed;
+		set_window_name(mouse_grabbed);
+		mouse_grabbed_window_name_status = mouse_grabbed;
 	}
+}
+
+#ifdef SHEEPSHAVER
+#if !EMULATED_PPC
+extern "C" void call_on_host_stack(void (*fn)(void));
+
+static void video_vbl_host_work(void)
+{
+	// Pump SDL/Cocoa events on a dedicated 256 KB host stack so AppKit/CFRunLoop
+	// never overflows Mac OS 9's tiny 68k stack (r1 in Mac RAM).
+	SDL_PumpEvents();
+
+	if (!emerg_quit) {
+		update_window_state();
+	}
+}
+#endif
+
+void VideoVBL(void)
+{
+#if !EMULATED_PPC
+	call_on_host_stack(video_vbl_host_work);
+#endif
+
+	// Emergency quit requested? Then quit
+	if (emerg_quit) {
+		QuitEmulator();
+	}
+
+#if EMULATED_PPC
+	update_window_state();
+#endif
 
 	// Temporarily give up frame buffer lock (this is the point where
 	// we are suspended when the user presses Ctrl-Tab)
@@ -1359,18 +1420,11 @@ void VideoInterrupt(void)
 	SDL_PumpEvents();
 
 	// Emergency quit requested? Then quit
-	if (emerg_quit)
+	if (emerg_quit) {
 		QuitEmulator();
-
-	if (toggle_fullscreen)
-		do_toggle_fullscreen();
-
-	// Setting the window name must happen on the main thread, else it doesn't work on
-	// some platforms - e.g. macOS Sierra.
-	if (mouse_grabbed_window_name_status != mouse_grabbed) {
-		set_window_name(mouse_grabbed);
-		mouse_grabbed_window_name_status = mouse_grabbed;
 	}
+
+	update_window_state();
 
 	// Temporarily give up frame buffer lock (this is the point where
 	// we are suspended when the user presses Ctrl-Tab)
@@ -2400,5 +2454,7 @@ void video_set_gamma(int n_colors)
 	// Not supported in SDL 1.2
 }
 #endif
+
+SS_NS_END
 
 #endif	// ends: SDL version check

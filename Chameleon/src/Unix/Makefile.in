@@ -6,10 +6,15 @@ SHELL = /bin/sh
 CC = @CC@
 CXX = @CXX@
 AR = @AR@
+STRIP = @STRIP@
+ICNS_SUFFIX = @ICNS_SUFFIX@
 WINDRES = @WINDRES@
 INSTALL = @INSTALL@
 INSTALL_PROGRAM = @INSTALL_PROGRAM@
 INSTALL_DATA = @INSTALL_DATA@
+BUILD_CC = @BUILD_CC@
+BUILD_CXX = @BUILD_CXX@
+BLESS = @BLESS@
 CFLAGS = @CFLAGS@
 CXXFLAGS = @CXXFLAGS@
 CPPFLAGS = @CPPFLAGS@
@@ -59,7 +64,7 @@ OBJ_SS     = obj_ss
 # -------------------------------------------------------------------------
 COMMON_SRCS = \
 	main_chameleon.cpp emu_runtime.cpp chameleon_icon.cpp prefs_items_unified.cpp user_strings_unified.cpp launcher_app.cpp \
-	prefs.cpp vm_bundle.cpp timer.cpp adb.cpp sony.cpp disk.cpp cdrom.cpp scsi.cpp audio.cpp extfs.cpp bincue.cpp pict.c \
+	prefs.cpp vm_bundle.cpp timer.cpp adb.cpp sony.cpp disk.cpp cdrom.cpp scsi.cpp audio.cpp extfs.cpp @BINCUE_SRCS@ pict.c \
 	vm_alloc.cpp sigsegv.cpp video_blit.cpp \
 	sys_unix.cpp prefs_unix.cpp timer_unix.cpp serial_unix.cpp disk_sparsebundle.cpp tinyxml2.cpp sshpty.c strlcpy.c \
 	scsi_dummy.cpp \
@@ -94,10 +99,7 @@ SS_SRCS = \
 	main.cpp rom_patches.cpp rsrc_patches.cpp emul_op.cpp name_registry.cpp macos_util.cpp xpram.cpp gfxaccel.cpp video.cpp ether.cpp thunks.cpp serial.cpp \
 	main_unix.cpp xpram_unix.cpp ether_unix.cpp \
 	video_sdl.cpp video_sdl2.cpp video_sdl3.cpp \
-	ieeefp.cpp mathlib.cpp \
-	@SS_JIT_SRCS@ \
-	ppc-cpu.cpp ppc-decode.cpp ppc-execute.cpp ppc-translate.cpp utils-cpuinfo.cpp \
-	sheepshaver_glue.cpp ppc-dis.c
+	@SS_CPU_SRCS@
 
 SS_GFX_SRCS = @GFXACCEL_SRCS@
 
@@ -106,6 +108,7 @@ SS_OBJS = \
 	$(addprefix $(OBJ_SS)/gfx_,$(addsuffix .o,$(notdir $(basename $(SS_GFX_SRCS)))))
 
 .PHONY: all Chameleon_app universal_app install uninstall clean distclean
+.DELETE_ON_ERROR:
 
 all: $(APP)
 
@@ -124,20 +127,31 @@ libchameleon_ss.a: $(SS_OBJS)
 $(OBJ_COMMON)/Chameleon_res.o: $(CH_SRC)/Windows/Chameleon.rc $(CH_SRC)/Windows/Chameleon.ico | $(OBJ_COMMON)
 	$(WINDRES) -I$(CH_SRC)/Windows -O coff $< $@
 
-$(APP): libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(WIN_RES_OBJS)
-	$(CXX) -o $@ $(LDFLAGS) $(OBJ_COMMON)/main_chameleon.o $(WIN_RES_OBJS) libchameleon_b2.a libchameleon_ss.a libchameleon_common.a $(LIBS)
+$(OBJ_SS)/lowmem: $(B2_SRC)/Unix/Darwin/lowmem.c | $(OBJ_SS)
+	$(BUILD_CC) -O2 -o $@ $<
 
-Chameleon_app: $(APP) $(CH_SRC)/MacOSX/Info.plist $(CH_SRC)/MacOSX/Chameleon.icns $(B2_SRC)/MacOSX/BasiliskII.icns $(SS_SRC)/MacOSX/SheepShaver.icns $(SS_SRC)/MacOSX/SheepShaver.entitlements
+$(APP): libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(WIN_RES_OBJS) $(filter $(OBJ_SS)/lowmem,$(BLESS))
+	$(CXX) -o $@ $(LDFLAGS) $(OBJ_COMMON)/main_chameleon.o $(WIN_RES_OBJS) libchameleon_b2.a libchameleon_ss.a libchameleon_common.a $(LIBS)
+	$(BLESS) $@
+
+Chameleon_app: $(APP) $(CH_SRC)/MacOSX/Info.plist $(CH_SRC)/MacOSX/Chameleon$(ICNS_SUFFIX).icns $(B2_SRC)/MacOSX/BasiliskII$(ICNS_SUFFIX).icns $(SS_SRC)/MacOSX/SheepShaver$(ICNS_SUFFIX).icns $(SS_SRC)/MacOSX/SheepShaver.entitlements
 	rm -rf Chameleon.app/Contents
 	mkdir -p Chameleon.app/Contents/MacOS Chameleon.app/Contents/Resources
-	cp $(CH_SRC)/MacOSX/Info.plist Chameleon.app/Contents/
+	if test "$(ICNS_SUFFIX)" = "-tiger"; then \
+		sed 's|<string>10.13.0</string>|<string>10.4.0</string>|g' $(CH_SRC)/MacOSX/Info.plist > Chameleon.app/Contents/Info.plist; \
+	else \
+		cp $(CH_SRC)/MacOSX/Info.plist Chameleon.app/Contents/; \
+	fi
 	printf 'APPL????' > Chameleon.app/Contents/PkgInfo
 	cp $(APP) Chameleon.app/Contents/MacOS/Chameleon
-	strip -x Chameleon.app/Contents/MacOS/Chameleon
-	cp $(CH_SRC)/MacOSX/Chameleon.icns Chameleon.app/Contents/Resources/
-	cp $(B2_SRC)/MacOSX/BasiliskII.icns Chameleon.app/Contents/Resources/
-	cp $(SS_SRC)/MacOSX/SheepShaver.icns Chameleon.app/Contents/Resources/
-	codesign --force --sign - --entitlements $(SS_SRC)/MacOSX/SheepShaver.entitlements Chameleon.app
+	$(STRIP) -x Chameleon.app/Contents/MacOS/Chameleon
+	$(BLESS) Chameleon.app/Contents/MacOS/Chameleon
+	cp $(CH_SRC)/MacOSX/Chameleon$(ICNS_SUFFIX).icns Chameleon.app/Contents/Resources/Chameleon.icns
+	cp $(B2_SRC)/MacOSX/BasiliskII$(ICNS_SUFFIX).icns Chameleon.app/Contents/Resources/BasiliskII.icns
+	cp $(SS_SRC)/MacOSX/SheepShaver$(ICNS_SUFFIX).icns Chameleon.app/Contents/Resources/SheepShaver.icns
+	if test "$(ICNS_SUFFIX)" != "-tiger"; then \
+		codesign --force --sign - --entitlements $(SS_SRC)/MacOSX/SheepShaver.entitlements Chameleon.app; \
+	fi
 
 install: $(APP)
 	mkdir -p $(DESTDIR)$(bindir) \
@@ -179,6 +193,7 @@ $(OBJ_COMMON)/%.o: $(B2_SRC)/Unix/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/Unix/%.c | $(OBJ_COMMON) ; $(COMPILE_COMMON_CC)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/dummy/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/SDL/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/SDL/%.m | $(OBJ_COMMON) ; $(COMPILE_COMMON_CC)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/MacOSX/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/MacOSX/%.mm | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
 $(OBJ_COMMON)/%.o: $(B2_SRC)/third_party/imgui/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
@@ -201,10 +216,21 @@ $(OBJ_B2)/%.o: $(B2_SRC)/uae_cpu/%.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
 $(OBJ_B2)/%.o: $(B2_SRC)/uae_cpu/%.c | $(OBJ_B2) ; $(COMPILE_B2_CC)
 $(OBJ_B2)/fpu_uae.o: $(B2_SRC)/uae_cpu/fpu/fpu_uae.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
 
-$(OBJ_B2)/build68k$(EXEEXT): $(OBJ_B2)/build68k.o
-	$(CC) $(LDFLAGS) -o $@ $<
-$(OBJ_B2)/gencpu$(EXEEXT): $(OBJ_B2)/gencpu.o $(OBJ_B2)/readcpu.o $(OBJ_B2)/cpudefs.o
-	$(CXX) $(LDFLAGS) -o $@ $(OBJ_B2)/gencpu.o $(OBJ_B2)/readcpu.o $(OBJ_B2)/cpudefs.o
+HOST_B2_DEFS = -DHAVE_CONFIG_H -DCHAMELEON_UNIFIED $(OS_DEFINES) -DDIRECT_ADDRESSING -DFPU_UAE
+
+$(OBJ_B2)/host_build68k.o: $(B2_SRC)/uae_cpu/build68k.c | $(OBJ_B2)
+	$(BUILD_CC) $(B2_INC) $(HOST_B2_DEFS) -O2 -c $< -o $@
+$(OBJ_B2)/host_gencpu.o: $(B2_SRC)/uae_cpu/gencpu.c | $(OBJ_B2)
+	$(BUILD_CC) $(B2_INC) $(HOST_B2_DEFS) -O2 -c $< -o $@
+$(OBJ_B2)/host_readcpu.o: $(B2_SRC)/uae_cpu/readcpu.cpp | $(OBJ_B2)
+	$(BUILD_CXX) $(B2_INC) $(HOST_B2_DEFS) -O2 -std=c++17 -c $< -o $@
+$(OBJ_B2)/host_cpudefs.o: cpudefs.cpp | $(OBJ_B2)
+	$(BUILD_CXX) $(B2_INC) $(HOST_B2_DEFS) -O2 -std=c++17 -c $< -o $@
+
+$(OBJ_B2)/build68k$(EXEEXT): $(OBJ_B2)/host_build68k.o
+	$(BUILD_CC) -o $@ $<
+$(OBJ_B2)/gencpu$(EXEEXT): $(OBJ_B2)/host_gencpu.o $(OBJ_B2)/host_readcpu.o $(OBJ_B2)/host_cpudefs.o
+	$(BUILD_CXX) -o $@ $(OBJ_B2)/host_gencpu.o $(OBJ_B2)/host_readcpu.o $(OBJ_B2)/host_cpudefs.o
 
 cpudefs.cpp: $(OBJ_B2)/build68k$(EXEEXT) $(B2_SRC)/uae_cpu/table68k
 	$(OBJ_B2)/build68k$(EXEEXT) < $(B2_SRC)/uae_cpu/table68k > cpudefs.cpp
@@ -227,6 +253,8 @@ COMPILE_SS_CC  = $(CC)  $(CPPFLAGS) $(SS_INC) $(SS_DEFS) $(CFLAGS) -c $< -o $@
 $(OBJ_SS)/ss_bridge.o: $(CH_SRC)/ss_bridge.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/%.o: $(SS_SRC)/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/%.o: $(SS_SRC)/Unix/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/Unix/%.S | $(OBJ_SS)
+	$(CC) $(CPPFLAGS) $(SS_INC) $(SS_DEFS) $(CFLAGS) -D__ASSEMBLY__ -c $< -o $@
 $(OBJ_SS)/%.o: $(B2_SRC)/Unix/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/%.o: $(B2_SRC)/SDL/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
 $(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)

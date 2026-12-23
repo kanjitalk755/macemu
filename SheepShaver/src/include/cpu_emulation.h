@@ -57,7 +57,11 @@ extern uint32 RAMBase;			// Base address of Mac RAM
 extern uint32 RAMSize;			// Size address of Mac RAM
 extern uint8 *RAMBaseHost;		// Base address of Mac RAM (host address space)
 
+#if !EMULATED_PPC
+extern "C" uint32 ROMBase;		// Base address of Mac ROM (C linkage for ppc_asm.S)
+#else
 extern uint32 ROMBase;			// Base address of Mac ROM
+#endif
 extern uint8 *ROMBaseHost;		// Base address of Mac ROM (host address space)
 SS_NS_END
 

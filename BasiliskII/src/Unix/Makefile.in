@@ -28,6 +28,7 @@ LIBS = @LIBS@
 SYSSRCS = @SYSSRCS@
 CPUSRCS = @CPUSRCS@
 BLESS = @BLESS@
+ICNS_SUFFIX = @ICNS_SUFFIX@
 EXEEXT = @EXEEXT@
 INSTALL = @INSTALL@
 INSTALL_PROGRAM = @INSTALL_PROGRAM@
@@ -90,7 +91,7 @@ $(APP)$(EXEEXT): $(OBJ_DIR) $(OBJS)
 	$(CXX) -o $@ $(LDFLAGS) $(OBJS) $(LIBS)
 	$(BLESS) $(APP)$(EXEEXT)
 
-$(APP)_app: $(APP) $(OSX_DOCS) ../../README ../MacOSX/Info.plist ../MacOSX/$(APP).icns
+$(APP)_app: $(APP) $(OSX_DOCS) ../../README ../MacOSX/Info.plist ../MacOSX/$(APP)$(ICNS_SUFFIX).icns
 	rm -rf $(APP_APP)/Contents
 	mkdir -p $(APP_APP)/Contents
 	./cpr.sh ../MacOSX/Info.plist $(APP_APP)/Contents/
@@ -99,7 +100,7 @@ $(APP)_app: $(APP) $(OSX_DOCS) ../../README ../MacOSX/Info.plist ../MacOSX/$(APP
 	./cpr.sh $(APP) $(APP_APP)/Contents/MacOS/
 	strip -x $(APP_APP)/Contents/MacOS/$(APP)
 	mkdir -p $(APP_APP)/Contents/Resources
-	./cpr.sh ../MacOSX/$(APP).icns $(APP_APP)/Contents/Resources/
+	./cpr.sh ../MacOSX/$(APP)$(ICNS_SUFFIX).icns $(APP_APP)/Contents/Resources/$(APP).icns
 	./cpr.sh ../MacOSX/English.lproj $(APP_APP)/Contents/Resources/
 	cp -f $(OSX_DOCS) $(APP_APP)/Contents/Resources/
 	cp -f ../../README $(APP_APP)/Contents/Resources/README.txt

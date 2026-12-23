@@ -87,6 +87,9 @@ extern void ClearInterruptFlag(uint32);
 extern void TriggerInterrupt(void);							// Trigger SIGUSR1 interrupt in emulator thread
 extern void DisableInterrupt(void);							// Disable SIGUSR1 interrupt (can be nested)
 extern void EnableInterrupt(void);							// Enable SIGUSR1 interrupt (can be nested)
+#if !EMULATED_PPC
+extern void CheckDeferredInterrupt(void);
+#endif
 SS_NS_END
 
 // Array length

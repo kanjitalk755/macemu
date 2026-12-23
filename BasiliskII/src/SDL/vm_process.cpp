@@ -1,5 +1,5 @@
 /*
- *  vm_process.cpp - Cross-platform VM process & OS path helpers (SDL3 or SDL2)
+ *  vm_process.cpp - Cross-platform VM process & OS path helpers (SDL3, SDL2, or SDL1)
  *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -523,6 +523,70 @@ void VmProcess::Close()
 		impl_->Reset();
 	}
 }
+
+#if !SDL_VERSION_ATLEAST(2, 0, 0)
+static char *DuplicateDirWithTrailingSep(const fs::path &dir)
+{
+	std::string out = FsPathToUtf8(dir);
+	if (out.empty()) {
+		return nullptr;
+	}
+	if (out.back() != '/' && out.back() != '\\') {
+		out.push_back(static_cast<char>(fs::path::preferred_separator));
+	}
+	return SDL_strdup(out.c_str());
+}
+
+static char *SDL_GetPrefPath(const char *org, const char *app)
+{
+	if (!app || !*app) {
+		return nullptr;
+	}
+	fs::path dir;
+#ifdef __APPLE__
+	std::string home = PlatformGetHomeDir();
+	if (home.empty()) {
+		return nullptr;
+	}
+	dir = Utf8ToFsPath(home) / "Library" / "Application Support";
+#elif defined(_WIN32)
+	const wchar_t *appdata = _wgetenv(L"APPDATA");
+	if (appdata && *appdata) {
+		dir = fs::path(appdata);
+	} else {
+		std::string home = PlatformGetHomeDir();
+		if (home.empty()) {
+			return nullptr;
+		}
+		dir = Utf8ToFsPath(home);
+	}
+#else
+	const char *xdg = std::getenv("XDG_DATA_HOME");
+	if (xdg && *xdg) {
+		dir = Utf8ToFsPath(xdg);
+	} else {
+		std::string home = PlatformGetHomeDir();
+		if (home.empty()) {
+			return nullptr;
+		}
+		dir = Utf8ToFsPath(home) / ".local" / "share";
+	}
+#endif
+	if (org && *org) {
+		dir /= Utf8ToFsPath(org);
+	}
+	dir /= Utf8ToFsPath(app);
+	std::error_code ec;
+	fs::create_directories(dir, ec);
+	return fs::is_directory(dir, ec) ? DuplicateDirWithTrailingSep(dir) : nullptr;
+}
+
+static char *SDL_GetBasePath()
+{
+	std::string exe = PlatformGetExecutablePath(nullptr);
+	return exe.empty() ? nullptr : DuplicateDirWithTrailingSep(Utf8ToFsPath(exe).parent_path());
+}
+#endif
 
 std::string PlatformGetPrefPath(const char *org, const char *app)
 {

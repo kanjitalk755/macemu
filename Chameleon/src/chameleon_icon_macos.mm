@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #import <AppKit/AppKit.h>
+#include <AvailabilityMacros.h>
 
 #include <cstring>
 #include "chameleon_icon.h"
@@ -15,46 +16,53 @@ void ChameleonSetMacOSDockIcon(bool is_ppc)
 		return;
 	}
 
-	@autoreleasepool {
-		NSImage *icon = nil;
-		NSString *name = is_ppc ? @"SheepShaver" : @"BasiliskII";
-		NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:@"icns"];
-		if (path) {
-			icon = [[NSImage alloc] initWithContentsOfFile:path];
-		}
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	NSImage *icon = nil;
+	NSString *name = is_ppc ? @"SheepShaver" : @"BasiliskII";
+	NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:@"icns"];
+	if (path) {
+		icon = [[NSImage alloc] initWithContentsOfFile:path];
+	}
 
-		// Fallback when running the bare binary outside Chameleon.app
-		if (!icon) {
-			const unsigned char *rgba = is_ppc ? kSheepShaverIconRGBA : kBasiliskIIIconRGBA;
-			NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
-				initWithBitmapDataPlanes:NULL
-				              pixelsWide:CHAMELEON_ICON_WIDTH
-				              pixelsHigh:CHAMELEON_ICON_HEIGHT
-				           bitsPerSample:8
-				         samplesPerPixel:4
-				                hasAlpha:YES
-				                isPlanar:NO
-				          colorSpaceName:NSDeviceRGBColorSpace
-				            bitmapFormat:NSBitmapFormatAlphaNonpremultiplied
-				             bytesPerRow:CHAMELEON_ICON_WIDTH * 4
-				            bitsPerPixel:32];
-			if (rep) {
-				memcpy([rep bitmapData], rgba, CHAMELEON_ICON_WIDTH * CHAMELEON_ICON_HEIGHT * 4);
-				icon = [[NSImage alloc] initWithSize:NSMakeSize(CHAMELEON_ICON_WIDTH, CHAMELEON_ICON_HEIGHT)];
-				[icon addRepresentation:rep];
-#if !__has_feature(objc_arc)
-				[rep release];
+	// Fallback when running the bare binary outside Chameleon.app
+	if (!icon) {
+		const unsigned char *rgba = is_ppc ? kSheepShaverIconRGBA : kBasiliskIIIconRGBA;
+		NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+			initWithBitmapDataPlanes:NULL
+			              pixelsWide:CHAMELEON_ICON_WIDTH
+			              pixelsHigh:CHAMELEON_ICON_HEIGHT
+			           bitsPerSample:8
+			         samplesPerPixel:4
+			                hasAlpha:YES
+			                isPlanar:NO
+			          colorSpaceName:NSDeviceRGBColorSpace
+#if defined(MAC_OS_X_VERSION_10_12) && MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_12
+			            bitmapFormat:NSBitmapFormatAlphaNonpremultiplied
+#else
+			            bitmapFormat:NSAlphaNonpremultipliedBitmapFormat
 #endif
-			}
-		}
-
-		if (icon) {
-			NSApplication *app = [NSApplication sharedApplication];
-			[app setApplicationIconImage:icon];
-			last_mode = mode;
-#if !__has_feature(objc_arc)
-			[icon release];
-#endif
+			             bytesPerRow:CHAMELEON_ICON_WIDTH * 4
+			            bitsPerPixel:32];
+		if (rep) {
+			memcpy([rep bitmapData], rgba, CHAMELEON_ICON_WIDTH * CHAMELEON_ICON_HEIGHT * 4);
+			icon = [[NSImage alloc] initWithSize:NSMakeSize(CHAMELEON_ICON_WIDTH, CHAMELEON_ICON_HEIGHT)];
+			[icon addRepresentation:rep];
+			[rep release];
 		}
 	}
+
+	NSApplication *app = [NSApplication sharedApplication];
+	if (icon) {
+		[app setApplicationIconImage:icon];
+		last_mode = mode;
+		[icon release];
+	}
+#if defined(MAC_OS_X_VERSION_MIN_REQUIRED) && MAC_OS_X_VERSION_MIN_REQUIRED < 1090
+	static bool activated = false;
+	if (!activated) {
+		[app activateIgnoringOtherApps:YES];
+		activated = true;
+	}
+#endif
+	[pool release];
 }

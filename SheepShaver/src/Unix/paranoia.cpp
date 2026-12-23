@@ -33,12 +33,15 @@
 #include <sys/ucontext.h>
 
 #include "sysdeps.h"
+#include "emu_mode.h"
 #include "sigregs.h"
 #include "main.h"
 #include "user_strings.h"
 
 #define DEBUG 1
 #include "debug.h"
+
+SS_NS_BEGIN
 
 
 // Constants
@@ -310,7 +313,10 @@ void sigusr2_handler(int sig, siginfo_t *sip, void *scp)
 }
 
 
+SS_NS_END
+
 #ifdef TEST
+SS_NS_USING
 void *TOC;
 void *R13;
 

@@ -317,6 +317,9 @@ void EmulOp(M68kRegisters *r, uint32 pc, int selector)
 			break;
 
 		case OP_IRQ:			// Level 1 interrupt
+#if !EMULATED_PPC
+			DisableInterrupt();
+#endif
 			WriteMacInt16(ReadMacInt32(KernelDataAddr + 0x67c), 0);	// Clear interrupt
 			r->d[0] = 0;
 			if (HasMacStarted()) {
@@ -359,6 +362,9 @@ void EmulOp(M68kRegisters *r, uint32 pc, int selector)
 				}
 			} else
 				r->d[0] = 1;
+#if !EMULATED_PPC
+			EnableInterrupt();
+#endif
 			break;
 
 		case OP_SCSI_DISPATCH: {	// SCSIDispatch() replacement
@@ -493,14 +499,14 @@ void EmulOp(M68kRegisters *r, uint32 pc, int selector)
 
 		case OP_IDLE_TIME:
 			// Sleep if no events pending
-			if (ReadMacInt32(0x14c) == 0)
+			if (ReadMacInt32(0x14c) == 0 && InterruptFlags == 0)
 				idle_wait();
 			r->a[0] = ReadMacInt32(0x2b6);
 			break;
 
 		case OP_IDLE_TIME_2:
 			// Sleep if no events pending
-			if (ReadMacInt32(0x14c) == 0)
+			if (ReadMacInt32(0x14c) == 0 && InterruptFlags == 0)
 				idle_wait();
 			r->d[0] = (uint32)-2;
 			break;
@@ -510,4 +516,9 @@ void EmulOp(M68kRegisters *r, uint32 pc, int selector)
 			QuitEmulator();
 			break;
 	}
+#if !EMULATED_PPC
+	if (selector != OP_IRQ) {
+		CheckDeferredInterrupt();
+	}
+#endif
 }

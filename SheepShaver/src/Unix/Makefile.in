@@ -28,6 +28,7 @@ CPUSRCS = @CPUSRCS@
 MONSRCS = @MONSRCS@
 PERL = @PERL@
 USE_DYNGEN = @USE_DYNGEN@
+ICNS_SUFFIX = @ICNS_SUFFIX@
 BLESS = @BLESS@
 EXEEXT = @EXEEXT@
 KEYCODES = @KEYCODES@
@@ -80,7 +81,7 @@ $(APP_EXE): $(OBJ_DIR) $(OBJS) $(BLESS)
 	$(CXX) -o $@ $(LDFLAGS) $(OBJS) $(LIBS)
 	$(BLESS) $(APP_EXE)
 
-$(APP)_app: $(APP) ../MacOSX/Info.plist ../MacOSX/$(APP).icns ../MacOSX/SheepShaver.entitlements
+$(APP)_app: $(APP) ../MacOSX/Info.plist ../MacOSX/$(APP)$(ICNS_SUFFIX).icns ../MacOSX/SheepShaver.entitlements
 	rm -rf $(APP_APP)/Contents
 	mkdir -p $(APP_APP)/Contents
 	./cpr.sh ../MacOSX/Info.plist $(APP_APP)/Contents/
@@ -89,7 +90,7 @@ $(APP)_app: $(APP) ../MacOSX/Info.plist ../MacOSX/$(APP).icns ../MacOSX/SheepSha
 	./cpr.sh $(APP) $(APP_APP)/Contents/MacOS/
 	strip -x $(APP_APP)/Contents/MacOS/$(APP)
 	mkdir -p $(APP_APP)/Contents/Resources
-	./cpr.sh ../MacOSX/SheepShaver.icns $(APP_APP)/Contents/Resources/
+	./cpr.sh ../MacOSX/SheepShaver$(ICNS_SUFFIX).icns $(APP_APP)/Contents/Resources/SheepShaver.icns
 	codesign --force --sign - --entitlements ../MacOSX/SheepShaver.entitlements $(APP_APP)
 
 universal_app:

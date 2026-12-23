@@ -94,7 +94,7 @@ if [[ "x$WANT_IMGUI" = "xyes" ]]; then
   if [[ "$WANT_SDL_VERSION_MAJOR" = "3" ]]; then
     PREFS_EDITOR_SRCS="$PREFS_EDITOR_SRCS ../SDL/imgui_backend_sdl3.cpp ../SDL/imgui_file_dialog.cpp ../third_party/imgui/backends/imgui_impl_sdl3.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer3.cpp"
   else
-    PREFS_EDITOR_SRCS="$PREFS_EDITOR_SRCS ../SDL/imgui_backend_sdl2.cpp ../SDL/imgui_file_dialog_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp"
+    PREFS_EDITOR_SRCS="$PREFS_EDITOR_SRCS ../SDL/imgui_backend_sdl2.cpp ../SDL/imgui_file_dialog_native.cpp ../third_party/imgui/backends/imgui_impl_sdl2.cpp ../third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp"
     LIBS="$LIBS -lcomdlg32 -lole32 -luuid"
   fi
 else

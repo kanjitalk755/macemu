@@ -10,9 +10,21 @@ AC_PREREQ([2.69])
 dnl Feature options (defaults: SDL2, sandbox enabled, DIRECT_ADDRESSING; Dear ImGui is required)
 AC_ARG_ENABLE(sdl-framework, [  --enable-sdl-framework  use SDL framework on macOS [default=yes]], [WANT_SDL_FRAMEWORK=$enableval], [WANT_SDL_FRAMEWORK=yes])
 AC_ARG_WITH(sdl-framework-prefix, [  --with-sdl-framework-prefix=PFX  prefix where SDL framework is installed], [SDL_FRAMEWORK="$withval"], [SDL_FRAMEWORK="/Library/Frameworks"])
-AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x rather than SDL 2.x [default=no]], [if test "x$withval" = "xyes"; then WANT_SDL_VERSION_MAJOR=3; else WANT_SDL_VERSION_MAJOR=2; fi], [WANT_SDL_VERSION_MAJOR=2])
+AC_ARG_WITH(sdl1,            [  --with-sdl1             use SDL 1.x rather than SDL 2.x [default=no]], [if test "x$withval" = "xyes"; then WANT_SDL1=yes; fi], [])
+AC_ARG_WITH(sdl3,            [  --with-sdl3             use SDL 3.x rather than SDL 2.x [default=no]], [if test "x$withval" = "xyes"; then WANT_SDL3=yes; fi], [])
+AC_ARG_ENABLE(ppc-emulator,  [  --enable-ppc-emulator   use the PowerPC CPU emulator [default=auto]], [WANT_EMULATED_PPC=$enableval], [WANT_EMULATED_PPC=auto])
 AC_ARG_ENABLE(sandbox,       [  --enable-sandbox        enable OS sandboxing for emulator processes [default=yes]], [WANT_SANDBOX=$enableval], [WANT_SANDBOX=yes])
 AC_ARG_ENABLE(gfxaccel,      [  --enable-gfxaccel       enable OpenGL gfxaccel compositor and RAVE 3D for PPC mode [default=auto]], [WANT_GFXACCEL=$enableval], [WANT_GFXACCEL=auto])
+
+if test "x$WANT_SDL1" = "xyes" -a "x$WANT_SDL3" = "xyes"; then
+  AC_MSG_ERROR([--with-sdl1 and --with-sdl3 cannot be used together.])
+elif test "x$WANT_SDL1" = "xyes"; then
+  WANT_SDL_VERSION_MAJOR=1
+elif test "x$WANT_SDL3" = "xyes"; then
+  WANT_SDL_VERSION_MAJOR=3
+else
+  WANT_SDL_VERSION_MAJOR=2
+fi
 
 AC_CANONICAL_TARGET
 
@@ -23,6 +35,43 @@ AC_PROG_INSTALL
 AC_CHECK_TOOL([AR], [ar], [ar])
 AC_CHECK_TOOL([WINDRES], [windres])
 AC_PROG_MAKE_SET
+
+dnl Host compiler for build-time codegen tools (build68k, gencpu, lowmem)
+if test "$cross_compiling" = "yes"; then
+  BUILD_CC=${BUILD_CC:-cc}
+  BUILD_CXX=${BUILD_CXX:-c++}
+else
+  BUILD_CC=${BUILD_CC:-$CC}
+  BUILD_CXX=${BUILD_CXX:-$CXX}
+fi
+AC_SUBST(BUILD_CC)
+AC_SUBST(BUILD_CXX)
+
+dnl Check for 32-bit PowerPC target CPU
+HAVE_PPC=no
+AC_MSG_CHECKING([for 32-bit PowerPC target CPU])
+AC_COMPILE_IFELSE([AC_LANG_PROGRAM([], [
+#if (defined(__powerpc__) || defined(__ppc__)) && !defined(__powerpc64__) && !defined(__ppc64__)
+  return 0;
+#else
+#error not 32-bit powerpc
+#endif
+])], [AC_MSG_RESULT([yes]); HAVE_PPC=yes], [AC_MSG_RESULT([no])])
+
+EMULATED_PPC=yes
+case "$WANT_EMULATED_PPC" in
+  auto)
+    case "$target_os" in
+      darwin*) test "x$HAVE_PPC" = "xyes" && EMULATED_PPC=no ;;
+    esac
+    ;;
+  no)
+    if test "x$HAVE_PPC" != "xyes"; then
+      AC_MSG_ERROR([--disable-ppc-emulator requires a 32-bit PowerPC target CPU.])
+    fi
+    EMULATED_PPC=no
+    ;;
+esac
 
 dnl C++17 required for Dear ImGui launcher and std::filesystem
 CXXFLAGS="$CXXFLAGS -std=c++17"
@@ -98,8 +147,16 @@ if test "$OS_TYPE" = "darwin"; then
   AC_DEFINE(HAVE_FRAMEWORK_CARBON, 1, [Define if Carbon framework is available.])
   AC_DEFINE(HAVE_FRAMEWORK_IOKIT, 1, [Define if IOKit framework is available.])
   AC_DEFINE(HAVE_FRAMEWORK_COREFOUNDATION, 1, [Define if CoreFoundation framework is available.])
-  AC_DEFINE(HAVE_FRAMEWORK_METAL, 1, [Define if Metal framework is available.])
-  LIBS="$LIBS -framework AppKit -framework Carbon -framework IOKit -framework CoreFoundation -framework Metal"
+  LIBS="$LIBS -framework AppKit -framework Carbon -framework IOKit -framework CoreFoundation"
+  AC_MSG_CHECKING([whether compiler supports framework Metal])
+  saved_LIBS="$LIBS"
+  LIBS="$LIBS -framework Metal"
+  AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [
+    AC_MSG_RESULT([yes])
+  ], [
+    AC_MSG_RESULT([no])
+    LIBS="$saved_LIBS"
+  ])
 else
   AC_DEFINE(HAVE_SIGINFO_T, 1, [Define if siginfo_t is available for SIGSEGV recovery.])
 fi
@@ -114,13 +171,20 @@ case "$OS_TYPE:$target_cpu" in
 esac
 
 dnl Core emulator features (Dear ImGui is always enabled in Chameleon)
-AC_DEFINE(EMULATED_PPC, 1, [Define if using a PowerPC CPU emulator.])
+if test "x$EMULATED_PPC" = "xyes"; then
+  AC_DEFINE(EMULATED_PPC, 1, [Define if using a PowerPC CPU emulator.])
+fi
 AC_DEFINE(HAVE_SLIRP, 1, [Define to enable Slirp user-mode networking.])
 AC_DEFINE(SUPPORTS_EXTFS, 1, [Define to enable ExtFS host filesystem.])
-AC_DEFINE(BINCUE, 1, [Define to enable BIN/CUE CD-ROM support.])
+if test "$WANT_SDL_VERSION_MAJOR" != "1"; then
+  AC_DEFINE(BINCUE, 1, [Define to enable BIN/CUE CD-ROM support.])
+  BINCUE_SRCS="bincue.cpp"
+else
+  BINCUE_SRCS=""
+fi
 AC_DEFINE(ENABLE_IMGUI, 1, [Define if using Dear ImGui UI.])
 
-dnl SDL2 / SDL3 detection
+dnl SDL1 / SDL2 / SDL3 detection
 PKG_PROG_PKG_CONFIG
 if test "$WANT_SDL_VERSION_MAJOR" = "3"; then
   PKG_CHECK_MODULES([sdl3], [sdl3 >= 3.0], [
@@ -132,6 +196,51 @@ if test "$WANT_SDL_VERSION_MAJOR" = "3"; then
     AC_MSG_ERROR([SDL3 requested via --with-sdl3 but not found.])
   ])
   IMGUI_SDL_SRCS="imgui_backend_sdl3.cpp imgui_file_dialog.cpp imgui_impl_sdl3.cpp imgui_impl_sdlrenderer3.cpp"
+elif test "$WANT_SDL_VERSION_MAJOR" = "1"; then
+  SDL1_EXTRA_SRCS=""
+  if test "$OS_TYPE" = "darwin" -a "$WANT_SDL_FRAMEWORK" = "yes" -a "$cross_compiling" != "yes" -a -d "$SDL_FRAMEWORK/SDL.framework"; then
+    CFLAGS="$CFLAGS -F$SDL_FRAMEWORK -I$SDL_FRAMEWORK/SDL.framework/Headers"
+    CXXFLAGS="$CXXFLAGS -F$SDL_FRAMEWORK -I$SDL_FRAMEWORK/SDL.framework/Headers"
+    case "$target_os" in
+      darwin8*) LIBS="$LIBS -F$SDL_FRAMEWORK -framework SDL" ;;
+      *)        LIBS="$LIBS -F$SDL_FRAMEWORK -framework SDL -Wl,-rpath,$SDL_FRAMEWORK" ;;
+    esac
+    AC_DEFINE(HAVE_FRAMEWORK_SDL, 1, [Define if SDL framework is available.])
+    SDL1_EXTRA_SRCS="SDLMain.m"
+  else
+    PKG_CHECK_MODULES([sdl], [sdl >= 1.2], [
+      CFLAGS="$CFLAGS $sdl_CFLAGS"
+      CXXFLAGS="$CXXFLAGS $sdl_CFLAGS"
+      LIBS="$LIBS $sdl_LIBS"
+    ], [
+      AC_PATH_PROG(SDL_CONFIG, sdl-config)
+      if test -n "$SDL_CONFIG"; then
+        CFLAGS="$CFLAGS `$SDL_CONFIG --cflags`"
+        CXXFLAGS="$CXXFLAGS `$SDL_CONFIG --cflags`"
+        LIBS="$LIBS `$SDL_CONFIG --libs`"
+      else
+        AC_MSG_ERROR([SDL 1.2 not found.])
+      fi
+    ])
+  fi
+  if test "$OS_TYPE" = "darwin"; then
+    LIBS="$LIBS -framework OpenGL"
+  elif test "$OS_TYPE" = "windows"; then
+    LIBS="$LIBS -lopengl32"
+  else
+    PKG_CHECK_MODULES([gl], [gl], [
+      CFLAGS="$CFLAGS $gl_CFLAGS"
+      CXXFLAGS="$CXXFLAGS $gl_CFLAGS"
+      LIBS="$LIBS $gl_LIBS"
+    ], [
+      AC_CHECK_LIB(GL, glBegin, [
+        LIBS="$LIBS -lGL"
+      ], [
+        AC_MSG_ERROR([SDL1 ImGui backend requires OpenGL (libGL).])
+      ])
+    ])
+  fi
+  IMGUI_SDL_SRCS="imgui_backend_sdl1.cpp imgui_file_dialog_native.cpp $SDL1_EXTRA_SRCS"
 else
   if test "$OS_TYPE" = "darwin" -a "$WANT_SDL_FRAMEWORK" = "yes" -a -d "$SDL_FRAMEWORK/SDL2.framework"; then
     CFLAGS="$CFLAGS -F$SDL_FRAMEWORK -I$SDL_FRAMEWORK/SDL2.framework/Headers"
@@ -154,7 +263,7 @@ else
       fi
     ])
   fi
-  IMGUI_SDL_SRCS="imgui_backend_sdl2.cpp imgui_file_dialog_sdl2.cpp imgui_impl_sdl2.cpp imgui_impl_sdlrenderer2.cpp"
+  IMGUI_SDL_SRCS="imgui_backend_sdl2.cpp imgui_file_dialog_native.cpp imgui_impl_sdl2.cpp imgui_impl_sdlrenderer2.cpp"
 fi
 AC_DEFINE(USE_SDL, 1, [Define if using SDL.])
 AC_DEFINE(USE_SDL_VIDEO, 1, [Define if using SDL video.])
@@ -165,6 +274,9 @@ USE_GFXACCEL=no
 if test "$WANT_SDL_VERSION_MAJOR" = "2" -a "$WANT_GFXACCEL" != "no"; then
   if test "$OS_TYPE" = "darwin"; then
     LIBS="$LIBS -framework OpenGL"
+    USE_GFXACCEL=yes
+  elif test "$OS_TYPE" = "windows"; then
+    LIBS="$LIBS -lopengl32"
     USE_GFXACCEL=yes
   else
     AC_CHECK_LIB(GL, glGetError, [
@@ -201,21 +313,27 @@ fi
 
 dnl Platform-specific common sources (sys_unix.cpp is already in COMMON_SRCS)
 if test "$OS_TYPE" = "darwin"; then
-  PLAT_COMMON_SRCS="sys_darwin.cpp extfs_macosx.cpp clip_macosx64.mm utils_macosx.mm chameleon_icon_macos.mm"
+  if test "$ac_cv_sizeof_void_p" = "4"; then
+    CLIP_MACOSX_SRC="clip_macosx.cpp"
+  else
+    CLIP_MACOSX_SRC="clip_macosx64.mm"
+  fi
+  PLAT_COMMON_SRCS="sys_darwin.cpp extfs_macosx.cpp $CLIP_MACOSX_SRC utils_macosx.mm chameleon_icon_macos.mm"
   OS_DEFINES="-DOS_darwin"
 else
   PLAT_COMMON_SRCS="extfs_unix.cpp clip_dummy.cpp"
   OS_DEFINES="-DOS_$OS_TYPE"
 fi
 
-dnl Probe NATMEM_OFFSET for SheepShaver DIRECT_ADDRESSING
-if test "$ac_cv_sizeof_void_p" = "4"; then
-  NATMEM_FALLBACK="0x10000000"
-else
-  NATMEM_FALLBACK="0x400000000000"
-fi
-AC_MSG_CHECKING([for SheepShaver DIRECT_ADDRESSING NATMEM_OFFSET])
-AC_RUN_IFELSE([AC_LANG_SOURCE([[
+dnl Probe NATMEM_OFFSET for SheepShaver DIRECT_ADDRESSING (emulated PPC only)
+if test "x$EMULATED_PPC" = "xyes"; then
+  if test "$ac_cv_sizeof_void_p" = "4"; then
+    NATMEM_FALLBACK="0x10000000"
+  else
+    NATMEM_FALLBACK="0x400000000000"
+  fi
+  AC_MSG_CHECKING([for SheepShaver DIRECT_ADDRESSING NATMEM_OFFSET])
+  AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include <stdio.h>
 #include <stdint.h>
 #include <sys/mman.h>
@@ -240,45 +358,68 @@ int main(void) {
   }
   return 1;
 }
-]])], [
-  NATMEM_OFFSET=`./conftest$ac_exeext`
-  AC_MSG_RESULT([$NATMEM_OFFSET])
-  AC_DEFINE_UNQUOTED(NATMEM_OFFSET, $NATMEM_OFFSET, [Base offset for SheepShaver direct addressing.])
-], [
-  AC_MSG_RESULT([$NATMEM_FALLBACK (fallback)])
-  AC_DEFINE_UNQUOTED(NATMEM_OFFSET, $NATMEM_FALLBACK, [Base offset for SheepShaver direct addressing.])
-], [
-  AC_MSG_RESULT([$NATMEM_FALLBACK (cross)])
-  AC_DEFINE_UNQUOTED(NATMEM_OFFSET, $NATMEM_FALLBACK, [Base offset for SheepShaver direct addressing.])
-])
+  ]])], [
+    NATMEM_OFFSET=`./conftest$ac_exeext`
+    AC_MSG_RESULT([$NATMEM_OFFSET])
+    AC_DEFINE_UNQUOTED(NATMEM_OFFSET, $NATMEM_OFFSET, [Base offset for SheepShaver direct addressing.])
+  ], [
+    AC_MSG_RESULT([$NATMEM_FALLBACK (fallback)])
+    AC_DEFINE_UNQUOTED(NATMEM_OFFSET, $NATMEM_FALLBACK, [Base offset for SheepShaver direct addressing.])
+  ], [
+    AC_MSG_RESULT([$NATMEM_FALLBACK (cross)])
+    AC_DEFINE_UNQUOTED(NATMEM_OFFSET, $NATMEM_FALLBACK, [Base offset for SheepShaver direct addressing.])
+  ])
+fi
 
 AC_SUBST(OS_DEFINES)
+AC_SUBST(BINCUE_SRCS)
 AC_SUBST(GFXACCEL_SRCS)
 AC_SUBST(IMGUI_SDL_SRCS)
 AC_SUBST(SANDBOX_SRCS)
 AC_SUBST(PLAT_COMMON_SRCS)
 
-dnl PPC JIT (pure-C++ ops) and ppc-execute-impl.cpp (perl) for SheepShaver core
+dnl Perl is required for gen_icon_data.pl (and genexec.pl when emulated PPC is enabled)
 AC_PATH_PROG(PERL, perl)
 if test -z "$PERL"; then
-  AC_MSG_ERROR([perl is required to generate ppc-execute-impl.cpp.])
+  AC_MSG_ERROR([perl is required to build Chameleon.])
 fi
-AC_SUBST(PERL)
+
+dnl PPC CPU backend (emulated kpx_cpu vs native PowerPC)
 USE_PPC_JIT=no
 SS_JIT_SRCS=""
 SS_JIT_DEFS=""
 COMMON_JIT_DEFS=""
-case "$OS_TYPE:$target_cpu" in
-  darwin:arm|darwin:arm64|darwin:aarch64|linux:aarch64|linux:arm64|*:x86_64|*:amd64|*:i?86)
-    USE_PPC_JIT=yes
-    SS_JIT_SRCS="jit-cache.cpp basic-dyngen.cpp jit-helpers.cpp ppc-dyngen.cpp ppc-jit.cpp"
-    SS_JIT_DEFS="-DENABLE_DYNGEN=1 -DUSE_PPC_JIT=1"
-    COMMON_JIT_DEFS="-DUSE_PPC_JIT=1"
-    ;;
+BLESS="true"
+if test "x$EMULATED_PPC" = "xyes"; then
+  case "$OS_TYPE:$target_cpu" in
+    darwin:arm|darwin:arm64|darwin:aarch64|linux:aarch64|linux:arm64|*:x86_64|*:amd64|*:i?86)
+      USE_PPC_JIT=yes
+      SS_JIT_SRCS="jit-cache.cpp basic-dyngen.cpp jit-helpers.cpp ppc-dyngen.cpp ppc-jit.cpp"
+      SS_JIT_DEFS="-DENABLE_DYNGEN=1 -DUSE_PPC_JIT=1"
+      COMMON_JIT_DEFS="-DUSE_PPC_JIT=1"
+      ;;
+  esac
+  SS_CPU_SRCS="ieeefp.cpp mathlib.cpp $SS_JIT_SRCS ppc-cpu.cpp ppc-decode.cpp ppc-execute.cpp ppc-translate.cpp utils-cpuinfo.cpp sheepshaver_glue.cpp ppc-dis.c"
+else
+  SS_CPU_SRCS="paranoia.cpp ppc_asm.S"
+  if test "$OS_TYPE" = "darwin" -a "x$HAVE_PPC" = "xyes"; then
+    AC_DEFINE(PAGEZERO_HACK, 1, [Define if the __PAGEZERO Mach-O Low Memory Globals hack works on this system.])
+    LDFLAGS="$LDFLAGS -pagezero_size 0x3000"
+    BLESS='$(OBJ_SS)/lowmem'
+  fi
+fi
+AC_CHECK_TOOL(STRIP, strip, strip)
+ICNS_SUFFIX=""
+case "$target_os" in
+  darwin8*) ICNS_SUFFIX="-tiger" ;;
 esac
-AC_SUBST(SS_JIT_SRCS)
+AC_SUBST(STRIP)
+AC_SUBST(ICNS_SUFFIX)
+AC_SUBST(PERL)
+AC_SUBST(SS_CPU_SRCS)
 AC_SUBST(SS_JIT_DEFS)
 AC_SUBST(COMMON_JIT_DEFS)
+AC_SUBST(BLESS)
 
 AC_CONFIG_FILES([Makefile])
 AC_OUTPUT
@@ -289,6 +430,7 @@ echo "  Target OS ............... : $OS_TYPE"
 echo "  SDL major version ....... : SDL$WANT_SDL_VERSION_MAJOR"
 echo "  OS Sandboxing ........... : $WANT_SANDBOX"
 echo "  PPC OpenGL gfxaccel ..... : $USE_GFXACCEL"
+echo "  PowerPC CPU emulator .... : $EMULATED_PPC"
 echo "  PPC JIT compiler ........ : $USE_PPC_JIT"
-echo "  Addressing mode ......... : DIRECT_ADDRESSING (B2 runtime + SS NATMEM_OFFSET)"
+echo "  Addressing mode ......... : DIRECT_ADDRESSING (B2) / $(test "x$EMULATED_PPC" = "xyes" && echo "DIRECT_ADDRESSING (SS)" || echo "REAL_ADDRESSING (SS native PPC)")"
 echo ""

@@ -207,7 +207,7 @@ C_SYMBOL_NAME(quit_emulator):
 C_SYMBOL_NAME(jump_to_rom):
 	// Create stack frame
 	mflr	r0
-	stw	r0,4(r1)
+	stw	r0,ASM_LR_OFFSET(r1)
 	stwu	r1,-(20+19*4+18*8)(r1)	// maintain 16 byte alignment
 
 	// Save PowerPC registers
@@ -272,7 +272,7 @@ C_SYMBOL_NAME(jump_to_rom):
 	stw	r0,XLM_RUN_MODE(0)
 
 	// Return to caller of jump_to_rom()
-	lwz	r0,20+19*4+18*8+4(r1)
+	lwz	r0,20+19*4+18*8+ASM_LR_OFFSET(r1)
 	mtlr	r0
 	addi	r1,r1,20+19*4+18*8
 	blr
@@ -341,7 +341,7 @@ C_SYMBOL_NAME(jump_to_rom):
 	// Return to caller
 	lwz	r0,52(r1)
 	mtcrf	0xff,r0
-	lwz	r0,56+19*4+18*8+4(r1)
+	lwz	r0,56+19*4+18*8+ASM_LR_OFFSET(r1)
 	mtlr	r0
 	addi	r1,r1,56+19*4+18*8
 	RESTORE_SYSTEM_R2
@@ -510,7 +510,7 @@ C_SYMBOL_NAME(jump_to_rom):
 C_SYMBOL_NAME(execute_68k):
 	// Create MacOS stack frame
 	mflr	r0
-	stw	r0,4(r1)
+	stw	r0,ASM_LR_OFFSET(r1)
 	stwu	r1,-(56+19*4+18*8)(r1)
 	mfcr	r0
 	stw	r4,48(r1)	// save pointer to M68kRegisters for EXEC_RETURN
@@ -593,12 +593,12 @@ C_SYMBOL_NAME(execute_68k):
 
 ASM_MACRO_START	prolog
 	mflr	r0
-	stw	r0,4(r1)
+	stw	r0,ASM_LR_OFFSET(r1)
 	stwu	r1,-64(r1)
 ASM_MACRO_END
 
 ASM_MACRO_START	epilog
-	lwz	r0,64+4(r1)
+	lwz	r0,64+ASM_LR_OFFSET(r1)
 	mtlr	r0
 	addi	r1,r1,64
 	RESTORE_SYSTEM_R2
@@ -813,14 +813,14 @@ C_SYMBOL_NAME(get_1_named_resource):
 	ASM_GLOBAL_DIRECTIVE C_SYMBOL_NAME(ppc_interrupt)
 C_SYMBOL_NAME(ppc_interrupt):
 	mflr	r0
-	stw	r0,4(r1)
+	stw	r0,ASM_LR_OFFSET(r1)
 	stwu	r1,-64(r1)
 
 	// Get address of return routine
 	bl	1f
 
 	// Return routine
-	lwz	r0,64+4(r1)
+	lwz	r0,64+ASM_LR_OFFSET(r1)
 	mtlr	r0
 	addi	r1,r1,64
 	blr
@@ -880,8 +880,17 @@ ASM_MACRO_START do_define_signal_handler	\
 
 	ASM_GLOBAL_DIRECTIVE C_SYMBOL_NAME(ASM_MACRO_ARG0)
 C_SYMBOL_NAME(ASM_MACRO_ARG0):
-	// Preserve args in scratch registers
-	mflr	r14
+	// Save callee-saved r15..r19 and LR on the incoming stack frame
+	mflr	r0
+	stw	r0,ASM_LR_OFFSET(r1)
+	stwu	r1,-96(r1)
+	stw	r15,64(r1)
+	stw	r16,68(r1)
+	stw	r17,72(r1)
+	stw	r18,76(r1)
+	stw	r19,80(r1)
+
+	// Preserve args in callee-saved registers
 	mr	r15,r3
 	mr	r16,r4
 	mr	r17,r5
@@ -903,24 +912,84 @@ C_SYMBOL_NAME(ASM_MACRO_ARG0):
 	addi	r3,r3,((SIG_STACK_SIZE&0xffff)-64)
 	add	r1,r9,r3
 
-1:	// Invoke signal handler
-	stwu	r1,-16(r1)
+1:	// Invoke signal handler with Darwin-compliant 64-byte frame
+	stwu	r1,-64(r1)
 	mr	r3,r15
 	mr	r4,r16
 	mr	r5,r17
 	bl	C_SYMBOL_NAME(ASM_MACRO_ARG3)
-	addi	r1,r1,16
+	addi	r1,r1,64
 
 	// Atomically decrease stack id
 	mr	r3,r19
 	li	r4,-1
 	bl	C_SYMBOL_NAME(atomic_add)
 
-	// Restore kernel stack and return
-	mtlr	r14
+	// Restore incoming stack, callee-saved registers, and return
 	mr	r1,r18
+	lwz	r15,64(r1)
+	lwz	r16,68(r1)
+	lwz	r17,72(r1)
+	lwz	r18,76(r1)
+	lwz	r19,80(r1)
+	addi	r1,r1,96
+	lwz	r0,ASM_LR_OFFSET(r1)
+	mtlr	r0
 	blr
 ASM_MACRO_END
+
+/*
+ *  void call_on_host_stack(void (*fn)(void){r3}) - Run host C/Cocoa code on a dedicated 256 KB stack
+ */
+
+#define HOST_CALL_STACK_SIZE 0x40000
+	.lcomm	host_call_stack,HOST_CALL_STACK_SIZE,ASM_ALIGN_2(4)
+	ASM_TYPE(host_call_stack,@object)
+	.lcomm	host_call_depth,4,ASM_ALIGN_2(2)
+	ASM_TYPE(host_call_depth,@object)
+
+	ASM_GLOBAL_DIRECTIVE C_SYMBOL_NAME(call_on_host_stack)
+C_SYMBOL_NAME(call_on_host_stack):
+	mflr	r0
+	stw	r0,ASM_LR_OFFSET(r1)
+	stwu	r1,-80(r1)
+	stw	r30,68(r1)
+	stw	r31,72(r1)
+	mr	r31,r1
+
+	// Increment nesting depth; only switch stack on 0 -> 1
+	lis	r30,ASM_HA16(host_call_depth)
+	la	r30,ASM_LO16(host_call_depth)(r30)
+	lwz	r4,0(r30)
+	addi	r5,r4,1
+	stw	r5,0(r30)
+	cmpwi	r4,0
+	bne-	1f
+
+	// Switch r1 to top of host_call_stack (16-byte aligned, 64-byte frame, NULL backchain)
+	lis	r9,ASM_HA16(host_call_stack)
+	la	r9,ASM_LO16(host_call_stack)(r9)
+	lis	r10,(HOST_CALL_STACK_SIZE>>16)
+	addi	r10,r10,((HOST_CALL_STACK_SIZE&0xffff)-64)
+	add	r1,r9,r10
+	li	r0,0
+	stw	r0,0(r1)
+
+1:	mtctr	r3
+	bctrl
+
+	// Restore caller stack and decrement depth
+	mr	r1,r31
+	lwz	r4,0(r30)
+	addi	r4,r4,-1
+	stw	r4,0(r30)
+
+	lwz	r30,68(r1)
+	lwz	r31,72(r1)
+	addi	r1,r1,80
+	lwz	r0,ASM_LR_OFFSET(r1)
+	mtlr	r0
+	blr
 
 #define DEFINE_SIGNAL_HANDLER(NAME)		  \
 	do_define_signal_handler		  \

@@ -28,6 +28,7 @@
 /* Apple assembler perticularities */
 #if (defined(__APPLE__) && defined(__MACH__))
 #define C_SYMBOL_NAME(NAME)	glue(_, NAME)
+#define ASM_LR_OFFSET		8
 #define ASM_TYPE(NAME, TYPE)	/* nothing */
 #define ASM_ALIGN_2(EXP)	EXP
 #define ASM_HA16(VAR)		ha16(VAR)
@@ -78,6 +79,9 @@
 #endif
 #ifndef C_SYMBOL_NAME
 #define C_SYMBOL_NAME(NAME)	NAME
+#endif
+#ifndef ASM_LR_OFFSET
+#define ASM_LR_OFFSET		4
 #endif
 #ifndef ASM_GLOBAL_DIRECTIVE
 #define ASM_GLOBAL_DIRECTIVE	.globl

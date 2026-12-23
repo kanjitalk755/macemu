@@ -154,9 +154,6 @@
 // Enable Execute68k() safety checks?
 #define SAFE_EXEC_68K 0
 
-// Interrupts in EMUL_OP mode?
-#define INTERRUPTS_IN_EMUL_OP_MODE 1
-
 // Interrupts in native mode?
 #define INTERRUPTS_IN_NATIVE_MODE 1
 
@@ -190,7 +187,11 @@ void *R13 = NULL;		// Pointer to .sdata section (r13 under Linux)
 #endif
 uint32 RAMBase;			// Base address of Mac RAM
 uint32 RAMSize;			// Size of Mac RAM
-uint32 ROMBase;			// Base address of Mac ROM
+#if !EMULATED_PPC
+extern "C" { uint32 ROMBase; }	// Base address of Mac ROM (C linkage for ppc_asm.S)
+#else
+uint32 ROMBase;					// Base address of Mac ROM
+#endif
 uint32 KernelDataAddr;	// Address of Kernel Data
 uint32 BootGlobsAddr;	// Address of BootGlobs structure at top of Mac RAM
 uint32 PVR;				// Theoretical PVR
@@ -1438,9 +1439,10 @@ static void *tick_func(void *arg)
 
 			// Yes, dump registers
 			sigregs *r = &sigsegv_regs;
-			if (crash_reason == NULL)
+			if (crash_reason == NULL) {
 				crash_reason = "SIGSEGV";
-			printf("%s\n"
+			}
+			fprintf(stderr, "%s\n"
 				"   pc %08lx     lr %08lx    ctr %08lx    msr %08lx\n"
 				"  xer %08lx     cr %08lx  \n"
 				"   r0 %08lx     r1 %08lx     r2 %08lx     r3 %08lx\n"
@@ -1462,6 +1464,7 @@ static void *tick_func(void *arg)
 				r->gpr[20], r->gpr[21], r->gpr[22], r->gpr[23],
 				r->gpr[24], r->gpr[25], r->gpr[26], r->gpr[27],
 				r->gpr[28], r->gpr[29], r->gpr[30], r->gpr[31]);
+			fflush(stderr);
 			VideoQuitFullScreen();
 
 #ifdef ENABLE_MON
@@ -1469,6 +1472,8 @@ static void *tick_func(void *arg)
 			printf("Welcome to the sheep factory.\n");
 			const char *arg[4] = {"mon", "-m", "-r", NULL};
 			mon(3, arg);
+#else
+			abort();
 #endif
 			return NULL;
 		}
@@ -1558,6 +1563,50 @@ void EnableInterrupt(void)
  */
 
 #if !EMULATED_PPC
+static volatile sig_atomic_t deferred_interrupt = 0;
+
+static inline bool is_mac_code_pc(uint32 pc)
+{
+	return (pc >= ROMBase && pc < (ROMBase + ROM_AREA_SIZE))
+		|| (pc >= RAMBase && pc < (RAMBase + RAMSize))
+		|| (pc >= DR_EMULATOR_BASE && pc < (DR_EMULATOR_BASE + DR_EMULATOR_SIZE))
+		|| (pc >= DR_CACHE_BASE && pc < (DR_CACHE_BASE + DR_CACHE_SIZE));
+}
+
+void CheckDeferredInterrupt(void)
+{
+	if (!deferred_interrupt) {
+		return;
+	}
+	if (!HasMacStarted() || ReadMacInt32(0x64) == 0) {
+		return;
+	}
+	if (*(int32 *)XLM_IRQ_NEST > 0) {
+		return;
+	}
+	if ((ReadMacInt32(XLM_68K_R25) & 7) != 0) {
+		return;
+	}
+
+	DisableInterrupt();
+	deferred_interrupt = 0;
+	WriteMacInt32(0x110, 0);
+	M68kRegisters r = {};
+	uint32 old_r25 = ReadMacInt32(XLM_68K_R25);	// Save interrupt level
+	WriteMacInt32(XLM_68K_R25, 0x21);			// Execute with interrupt level 1
+	static const uint16 proc[] = {
+		0x3f3c, 0x0000,		// move.w	#$0000,-(sp)	(fake format word)
+		0x487a, 0x000a,		// pea		@1(pc)			(return address)
+		0x40e7,				// move		sr,-(sp)		(saved SR)
+		0x2078, 0x0064,		// move.l	$64,a0
+		0x4ed0,				// jmp		(a0)
+		M68K_RTS			// @1
+	};
+	Execute68k((uint32)proc, &r);
+	WriteMacInt32(XLM_68K_R25, old_r25);		// Restore interrupt level
+	EnableInterrupt();
+}
+
 __attribute__((no_stack_protector))
 void sigusr2_handler(int sig, siginfo_t *sip, void *scp)
 {
@@ -1572,14 +1621,16 @@ void sigusr2_handler(int sig, siginfo_t *sip, void *scp)
 	set_r13(R13);
 #endif
 
-#ifdef USE_SDL_VIDEO
-	// We must fill in the events queue in the same thread that did call SDL_SetVideoMode()
-	SDL_PumpEvents();
-#endif
-
 	// Do nothing if interrupts are disabled
 	if (*(int32 *)XLM_IRQ_NEST > 0)
 		return;
+
+	// Never interrupt host C/C++/Cocoa/malloc code from an async signal handler;
+	// defer until EmulOp returns safely on the normal thread stack.
+	if (!is_mac_code_pc(r->pc())) {
+		deferred_interrupt = 1;
+		return;
+	}
 
 	// Disable MacOS stack sniffer
 	WriteMacInt32(0x110, 0);
@@ -1588,6 +1639,7 @@ void sigusr2_handler(int sig, siginfo_t *sip, void *scp)
 	switch (ReadMacInt32(XLM_RUN_MODE)) {
 		case MODE_68K:
 			// 68k emulator active, trigger 68k interrupt level 1
+			deferred_interrupt = 0;
 			WriteMacInt16(ReadMacInt32(KERNEL_DATA_BASE + 0x67c), 1);
 			r->cr() |= ReadMacInt32(KERNEL_DATA_BASE + 0x674);
 			break;
@@ -1596,6 +1648,7 @@ void sigusr2_handler(int sig, siginfo_t *sip, void *scp)
 		case MODE_NATIVE:
 			// 68k emulator inactive, in nanokernel?
 			if (r->gpr(1) != KernelDataAddr) {
+				deferred_interrupt = 0;
 
 				// Set extra stack for SIGSEGV handler
 				sigaltstack(&extra_stack, NULL);
@@ -1615,38 +1668,14 @@ void sigusr2_handler(int sig, siginfo_t *sip, void *scp)
 
 				// Reset normal stack
 				sigaltstack(&sig_stack, NULL);
+			} else {
+				deferred_interrupt = 1;
 			}
 			break;
 #endif
-
-#if INTERRUPTS_IN_EMUL_OP_MODE
-		case MODE_EMUL_OP:
-			// 68k emulator active, within EMUL_OP routine, execute 68k interrupt routine directly when interrupt level is 0
-			if ((ReadMacInt32(XLM_68K_R25) & 7) == 0) {
-
-				// Set extra stack for SIGSEGV handler
-				sigaltstack(&extra_stack, NULL);
-
-				// Execute full 68k interrupt routine
-				M68kRegisters r;
-				uint32 old_r25 = ReadMacInt32(XLM_68K_R25);	// Save interrupt level
-				WriteMacInt32(XLM_68K_R25, 0x21);			// Execute with interrupt level 1
-				static const uint16 proc[] = {
-					0x3f3c, 0x0000,		// move.w	#$0000,-(sp)	(fake format word)
-					0x487a, 0x000a,		// pea		@1(pc)			(return address)
-					0x40e7,				// move		sr,-(sp)		(saved SR)
-					0x2078, 0x0064,		// move.l	$64,a0
-					0x4ed0,				// jmp		(a0)
-					M68K_RTS			// @1
-				};
-				Execute68k((uint32)proc, &r);
-				WriteMacInt32(XLM_68K_R25, old_r25);		// Restore interrupt level
-
-				// Reset normal stack
-				sigaltstack(&sig_stack, NULL);
-			}
+		default:
+			deferred_interrupt = 1;
 			break;
-#endif
 	}
 }
 #endif
