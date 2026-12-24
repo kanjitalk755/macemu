@@ -288,10 +288,17 @@ void ADBMouseUp(int button)
 
 void ADBSetRelMouseMode(bool relative)
 {
+	B2_mutex *lock = mouse_lock;
+	if (lock) {
+		B2_lock_mutex(lock);
+	}
 	if (relative_mouse != relative) {
 		relative_mouse = relative;
 		mouse_x = mouse_y = 0;
-    }
+	}
+	if (lock) {
+		B2_unlock_mutex(lock);
+	}
 }
 
 
@@ -351,17 +358,26 @@ void ADBInterrupt(void)
 	B2_lock_mutex(mouse_lock);
 	int mx = mouse_x;
 	int my = mouse_y;
-	if (relative_mouse)
+	bool rel = relative_mouse;
+	if (rel) {
 		mouse_x = mouse_y = 0;
+	}
 	B2_unlock_mutex(mouse_lock);
 
 	uint32 key_base = adb_base + 4;
 	uint32 mouse_base = adb_base + 16;
 
-	if (relative_mouse) {
+	if (rel) {
         while (mx != 0 || my != 0 || button_read_ptr != button_write_ptr) {
-            if (button_read_ptr != button_write_ptr) {
-                // Read button event
+            // One ADB report carries signed 7-bit deltas (-64..63), or 10-bit
+            // (-512..511) with the extended mouse protocol. Split larger moves
+            // across multiple reports so they don't wrap around.
+            const int lim = mouse_reg_3[1] == 4 ? 511 : 63;
+            const int cx = mx < -lim - 1 ? -lim - 1 : mx > lim ? lim : mx;
+            const int cy = my < -lim - 1 ? -lim - 1 : my > lim ? lim : my;
+            if (mx == cx && my == cy && button_read_ptr != button_write_ptr) {
+                // Read button event once motion finishes so rapid taps aren't
+                // stretched into drags across split motion reports.
                 uint8 button = button_buffer[button_read_ptr];
                 button_read_ptr = (button_read_ptr + 1) % BUTTON_BUFFER_SIZE;
                 mouse_button[button & 0x3] = (button & 0x80) ? false : true;
@@ -370,14 +386,14 @@ void ADBInterrupt(void)
             if (mouse_reg_3[1] == 4) {
                 // Extended mouse protocol
                 WriteMacInt8(tmp_data, 3);
-                WriteMacInt8(tmp_data + 1, (my & 0x7f) | (mouse_button[0] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 2, (mx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 3, ((my >> 3) & 0x70) | ((mx >> 7) & 0x07) | (mouse_button[2] ? 0x08 : 0x88));
+                WriteMacInt8(tmp_data + 1, (cy & 0x7f) | (mouse_button[0] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 2, (cx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 3, ((cy >> 3) & 0x70) | ((cx >> 7) & 0x07) | (mouse_button[2] ? 0x08 : 0x88));
             } else {
                 // 100/200 dpi mode
                 WriteMacInt8(tmp_data, 2);
-                WriteMacInt8(tmp_data + 1, (my & 0x7f) | (mouse_button[0] ? 0 : 0x80));
-                WriteMacInt8(tmp_data + 2, (mx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 1, (cy & 0x7f) | (mouse_button[0] ? 0 : 0x80));
+                WriteMacInt8(tmp_data + 2, (cx & 0x7f) | (mouse_button[1] ? 0 : 0x80));
             }
             r.a[0] = tmp_data;
             r.a[1] = ReadMacInt32(mouse_base);
@@ -389,8 +405,8 @@ void ADBInterrupt(void)
             old_mouse_button[0] = mouse_button[0];
             old_mouse_button[1] = mouse_button[1];
             old_mouse_button[2] = mouse_button[2];
-            mx = 0;
-            my = 0;
+            mx -= cx;
+            my -= cy;
         }
 
 	} else {
