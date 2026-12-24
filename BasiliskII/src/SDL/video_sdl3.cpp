@@ -311,41 +311,9 @@ static inline void vm_release_framebuffer(void *fb, uint32 size)
 #endif
 }
 
-static inline int get_customized_color_depth(int default_depth)
-{
-	int display_color_depth = PrefsFindInt32("displaycolordepth");
-
-	D(bug("Get displaycolordepth %d\n", display_color_depth));
-
-	if(0 == display_color_depth)
-		return default_depth;
-	else{
-		switch (display_color_depth) {
-		case 8:
-			return VIDEO_DEPTH_8BIT;
-		case 15: case 16:
-			return VIDEO_DEPTH_16BIT;
-		case 24: case 32:
-			return VIDEO_DEPTH_32BIT;
-		default:
-			return default_depth;
-		}
-	}
-}
-
-/*
- *  Windows message handler
- */
+#include "video_sdl_common.h"
 
 #ifdef WIN32
-SS_NS_END
-#include <dbt.h>
-extern void SysMediaArrived(void);
-extern void SysMediaRemoved(void);
-extern HWND GetMainWindowHandle(void);
-SS_NS_BEGIN
-static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
-
 // SDL takes keyboard focus, and with it the relative motion of a grabbed
 // mouse, only if the window is already the foreground window when it gets
 // WM_ACTIVATE. A window that forced itself to the front (see SDL_RaiseWindow
@@ -356,13 +324,15 @@ static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
 // that created the window.
 static void sync_sdl_focus(void)
 {
-	if (!sdl_window || SDL_GetKeyboardFocus() == sdl_window)
+	if (!sdl_window || SDL_GetKeyboardFocus() == sdl_window) {
 		return;
+	}
 	static bool tried = false;
 	static Uint64 last_try = 0;
 	const Uint64 now = SDL_GetTicks();
-	if (tried && now - last_try < 1000)
+	if (tried && now - last_try < 1000) {
 		return;
+	}
 	HWND hwnd = GetMainWindowHandle();
 	if (hwnd && !IsIconic(hwnd) && GetForegroundWindow() == hwnd &&
 	    GetWindowThreadProcessId(hwnd, NULL) == GetCurrentThreadId()) {
@@ -372,102 +342,11 @@ static void sync_sdl_focus(void)
 		SetFocus(hwnd);
 	}
 }
-
-static LRESULT CALLBACK windows_message_handler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
-{
-	switch (msg) {
-	case WM_DEVICECHANGE:
-		if (wParam == DBT_DEVICEREMOVECOMPLETE) {
-			DEV_BROADCAST_HDR *p = (DEV_BROADCAST_HDR *)lParam;
-			if (p->dbch_devicetype == DBT_DEVTYP_VOLUME)
-				SysMediaRemoved();
-		}
-		else if (wParam == DBT_DEVICEARRIVAL) {
-			DEV_BROADCAST_HDR *p = (DEV_BROADCAST_HDR *)lParam;
-			if (p->dbch_devicetype == DBT_DEVTYP_VOLUME)
-				SysMediaArrived();
-		}
-		return 0;
-
-	default:
-		if (sdl_window_proc)
-			return CallWindowProc(sdl_window_proc, hwnd, msg, wParam, lParam);
-	}
-
-	return DefWindowProc(hwnd, msg, wParam, lParam);
-}
 #endif
 
-
-/*
- *  SheepShaver glue
- */
-
 #ifdef SHEEPSHAVER
-// Color depth modes type
-typedef int video_depth;
-
-// 1, 2, 4 and 8 bit depths use a color palette
-static inline bool IsDirectMode(VIDEO_MODE const & mode)
-{
-	return ::IsDirectMode(mode.viAppleMode);
-}
-
-// Abstract base class representing one (possibly virtual) monitor
-// ("monitor" = rectangular display with a contiguous frame buffer)
-class monitor_desc {
-public:
-	monitor_desc(const vector<VIDEO_MODE> &available_modes, video_depth default_depth, uint32 default_id) {}
-	virtual ~monitor_desc() {}
-
-	// Get current Mac frame buffer base address
-	uint32 get_mac_frame_base(void) const {return screen_base;}
-
-	// Set Mac frame buffer base address (called from switch_to_mode())
-	void set_mac_frame_base(uint32 base) {screen_base = base;}
-
-	// Get current video mode
-	const VIDEO_MODE &get_current_mode(void) const {return VModes[cur_mode];}
-
-	// Called by the video driver to switch the video mode on this display
-	// (must call set_mac_frame_base())
-	virtual void switch_to_current_mode(void) = 0;
-
-	// Called by the video driver to set the color palette (in indexed modes)
-	virtual void set_palette(uint8 *pal, int num) = 0;
-	
-	// Called by the video driver to set the gamma table
-	virtual void set_gamma(uint8 *gamma, int num) = 0;
-};
-
 // Vector of pointers to available monitor descriptions, filled by VideoInit()
 static vector<monitor_desc *> VideoMonitors;
-
-// Find Apple mode matching best specified dimensions
-static int find_apple_resolution(int xsize, int ysize)
-{
-	if (xsize == 640 && ysize == 480)
-		return APPLE_640x480;
-	if (xsize == 800 && ysize == 600)
-		return APPLE_800x600;
-	if (xsize == 1024 && ysize == 768)
-		return APPLE_1024x768;
-	if (xsize == 1152 && ysize == 768)
-		return APPLE_1152x768;
-	if (xsize == 1152 && ysize == 900)
-		return APPLE_1152x900;
-	if (xsize == 1280 && ysize == 1024)
-		return APPLE_1280x1024;
-	if (xsize == 1600 && ysize == 1200)
-		return APPLE_1600x1200;
-	return APPLE_CUSTOM;
-}
-
-// Display error alert
-static void ErrorAlert(int error)
-{
-	ErrorAlert(GetString(error));
-}
 #endif
 
 
@@ -492,57 +371,6 @@ public:
 /*
  *  Utility functions
  */
-
-#ifdef SHEEPSHAVER
-// Find palette size for given color depth
-static int palette_size(int mode)
-{
-	switch (mode) {
-	case VIDEO_DEPTH_1BIT: return 2;
-	case VIDEO_DEPTH_2BIT: return 4;
-	case VIDEO_DEPTH_4BIT: return 16;
-	case VIDEO_DEPTH_8BIT: return 256;
-	case VIDEO_DEPTH_16BIT: return 32;
-	case VIDEO_DEPTH_32BIT: return 256;
-	default: return 0;
-	}
-}
-#endif
-
-// Map video_mode depth ID to numerical depth value
-static int mac_depth_of_video_depth(int video_depth)
-{
-	int depth = -1;
-	switch (video_depth) {
-	case VIDEO_DEPTH_1BIT:
-		depth = 1;
-		break;
-	case VIDEO_DEPTH_2BIT:
-		depth = 2;
-		break;
-	case VIDEO_DEPTH_4BIT:
-		depth = 4;
-		break;
-	case VIDEO_DEPTH_8BIT:
-		depth = 8;
-		break;
-	case VIDEO_DEPTH_16BIT:
-		depth = 16;
-		break;
-	case VIDEO_DEPTH_32BIT:
-		depth = 32;
-		break;
-	default:
-		abort();
-	}
-	return depth;
-}
-
-// Map video_mode depth ID to SDL screen depth
-static int sdl_depth_of_video_depth(int video_depth)
-{
-	return (video_depth <= VIDEO_DEPTH_8BIT) ? 8 : mac_depth_of_video_depth(video_depth);
-}
 
 // Get screen dimensions
 static void sdl_display_dimensions(int &width, int &height)
@@ -608,71 +436,13 @@ static void set_mac_frame_buffer(SDL_monitor_desc &monitor)
 }
 
 // Set window name and class
-static void set_window_name() {
-	if (!sdl_window) return;
-	const char *title = PrefsFindString("title");
-	std::string s = title ? title : GetString(STR_WINDOW_TITLE);
-	PlatformDecorateSandboxedTitle(s);
-    if (mouse_grabbed)
-    {
-        s += GetString(STR_WINDOW_TITLE_GRABBED_PRE);
-		int hotkey = PrefsFindInt32("hotkey");
-		hotkey = hotkey ? hotkey : 1;
-		if (hotkey & 1) s += GetString(STR_WINDOW_TITLE_GRABBED1);
-        if (hotkey & 2) s += GetString(STR_WINDOW_TITLE_GRABBED2);
-        if (hotkey & 4) s += GetString(STR_WINDOW_TITLE_GRABBED4);
-        s += GetString(STR_WINDOW_TITLE_GRABBED_POST);
-	}
-	SDL_SetWindowTitle(sdl_window, s.c_str());
-}
-
-// Migrate preferences items (XXX to be handled in MigratePrefs())
-static void migrate_screen_prefs(void)
+static void set_window_name()
 {
-#ifdef SHEEPSHAVER
-	// Look-up priorities are: "screen", "screenmodes", "windowmodes".
-	if (PrefsFindString("screen"))
+	if (!sdl_window) {
 		return;
-
-	uint32 window_modes = PrefsFindInt32("windowmodes");
-	uint32 screen_modes = PrefsFindInt32("screenmodes");
-	int width = 0, height = 0;
-	if (screen_modes) {
-		static const struct {
-			int id;
-			int width;
-			int height;
-		}
-		modes[] = {
-			{  1,	 640,	 480 },
-			{  2,	 800,	 600 },
-			{  4,	1024,	 768 },
-			{ 64,	1152,	 768 },
-			{  8,	1152,	 900 },
-			{ 16,	1280,	1024 },
-			{ 32,	1600,	1200 },
-			{ 0, }
-		};
-		for (int i = 0; modes[i].id != 0; i++) {
-			if (screen_modes & modes[i].id) {
-				if (width < modes[i].width && height < modes[i].height) {
-					width = modes[i].width;
-					height = modes[i].height;
-				}
-			}
-		}
-	} else {
-		if (window_modes & 1)
-			width = 640, height = 480;
-		if (window_modes & 2)
-			width = 800, height = 600;
 	}
-	if (width && height) {
-		char str[32];
-		snprintf(str, sizeof(str), "%s/%d/%d", screen_modes ? "dga" : "win", width, height);
-		PrefsReplaceString("screen", str);
-	}
-#endif
+	std::string s = build_sdl_window_title(mouse_grabbed);
+	SDL_SetWindowTitle(sdl_window, s.c_str());
 }
 
 
@@ -1418,80 +1188,7 @@ void driver_base::ungrab_mouse(void)
 // Init keycode translation table
 static void keycode_init(void)
 {
-	bool use_kc = PrefsFindBool("keycodes");
-	if (use_kc) {
-
-		// Get keycode file path from preferences
-		const char *kc_path = PrefsFindString("keycodefile");
-
-		// Open keycode table
-		FILE *f = fopen(kc_path && *kc_path ? kc_path : KEYCODE_FILE_NAME, "r");
-		if (f == NULL) f = fopen(KEYCODE_FILE_NAME2, "r");
-		if (f == NULL) {
-			char str[256];
-			snprintf(str, sizeof(str), GetString(STR_KEYCODE_FILE_WARN), kc_path ? kc_path : KEYCODE_FILE_NAME, strerror(errno));
-			WarningAlert(str);
-			return;
-		}
-
-		// Default translation table
-		for (int i=0; i<256; i++)
-			keycode_table[i] = CODE_INVALID;
-
-		// Search for server vendor string, then read keycodes
-		const char * video_driver = SDL_GetCurrentVideoDriver();
-		bool video_driver_found = false;
-		char line[256];
-		int n_keys = 0;
-		while (fgets(line, sizeof(line) - 1, f)) {
-			// Read line
-			int len = strlen(line);
-			if (len == 0)
-				continue;
-			line[len-1] = 0;
-
-			// Comments begin with "#" or ";"
-			if (line[0] == '#' || line[0] == ';' || line[0] == 0)
-				continue;
-
-			if (video_driver_found) {
-				// Skip aliases as long as we have read keycodes yet
-				// Otherwise, it's another mapping and we have to stop
-				static const char sdl_str[] = "sdl";
-				if (strncmp(line, sdl_str, sizeof(sdl_str) - 1) == 0 && n_keys == 0)
-					continue;
-
-				// Read keycode
-				int x_code, mac_code;
-				if (sscanf(line, "%d %d", &x_code, &mac_code) == 2)
-					keycode_table[x_code & 0xff] = mac_code, n_keys++;
-				else
-					break;
-			} else {
-				// Search for SDL video driver string
-				static const char sdl_str[] = "sdl";
-				if (strncmp(line, sdl_str, sizeof(sdl_str) - 1) == 0) {
-					char *p = line + sizeof(sdl_str);
-					if (video_driver && strstr(video_driver, p) == video_driver)
-						video_driver_found = true;
-				}
-			}
-		}
-
-		// Keycode file completely read
-		fclose(f);
-		use_keycodes = video_driver_found;
-
-		// Vendor not found? Then display warning
-		if (!video_driver_found) {
-			char str[256];
-			snprintf(str, sizeof(str), GetString(STR_KEYCODE_VENDOR_WARN), video_driver ? video_driver : "", kc_path ? kc_path : KEYCODE_FILE_NAME);
-			WarningAlert(str);
-			return;
-		}
-
-		D(bug("Using SDL/%s keycodes table, %d key mappings\n", video_driver ? video_driver : "", n_keys));
-	}
+	use_keycodes = load_sdl_keycodes(SDL_GetCurrentVideoDriver(), KEYCODE_FILE_NAME, KEYCODE_FILE_NAME2, CODE_INVALID, keycode_table);
 }
 
 // Open display for current mode
@@ -2287,21 +1984,6 @@ static bool is_hotkey_down(SDL_KeyboardEvent const &key)
 	return (ctrl_down || (key.mod & SDL_KMOD_CTRL) || !(hotkey & 1)) &&
 			(opt_down || (key.mod & SDL_KMOD_ALT) || !(hotkey & 2)) &&
 			(cmd_down || (key.mod & SDL_KMOD_GUI) || !(hotkey & 4));
-}
-
-static int modify_opt_cmd(int code) {
-	static bool f, c;
-	if (!f) {
-		f = true;
-		c = PrefsFindBool("swap_opt_cmd");
-	}
-	if (c) {
-		switch (code) {
-			case 0x37: return 0x3a;
-			case 0x3a: return 0x37;
-		}
-	}
-	return code;
 }
 
 /*
