@@ -99,6 +99,14 @@ bool ImGuiBackend::Init(const ImGuiBackendConfig &cfg)
 	}
 
 	if (!SDL_WasInit(SDL_INIT_VIDEO)) {
+#if defined(_WIN32) && defined(CHAMELEON_UNIFIED)
+#ifdef SDL_HINT_WINDOWS_INTRESOURCE_ICON
+		SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
+#endif
+#ifdef SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL
+		SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
+#endif
+#endif
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
 			fprintf(stderr, "ImGuiBackend: SDL_InitSubSystem(VIDEO) failed: %s\n", SDL_GetError());
 			return false;
