@@ -660,10 +660,11 @@ static void HelpMarker(const char *desc)
 
 static void SectionHeader(const char *title)
 {
-	ImGui::Spacing();
+	if (ImGui::GetCursorPosY() > ImGui::GetStyle().WindowPadding.y + 1.0f) {
+		ImGui::Spacing();
+	}
 	ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "%s", title);
 	ImGui::Separator();
-	ImGui::Spacing();
 }
 
 static bool PrefCheckbox(PrefsDocument &doc, const char *label, const char *key,
