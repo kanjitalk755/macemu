@@ -7,9 +7,11 @@
 
 #if defined(ENABLE_GFXACCEL) && defined(SHEEPSHAVER)
 
+SS_NS_END
 #include <algorithm>
 #include "gfx_compositor.h"
 #include "display_mode_controller.h"
+SS_NS_BEGIN
 
 // Persistent 80 MB framebuffer so the guest base stays stable across mode switches
 // on platforms without vm_acquire_reserved().

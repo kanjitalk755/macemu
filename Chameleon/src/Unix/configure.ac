@@ -316,7 +316,7 @@ if test "$OS_TYPE" = "darwin"; then
   if test "$ac_cv_sizeof_void_p" = "4"; then
     CLIP_MACOSX_SRC="clip_macosx.cpp"
   else
-    CLIP_MACOSX_SRC="clip_macosx64.mm"
+    CLIP_MACOSX_SRC="clip_macosx64.mm pict.c"
   fi
   PLAT_COMMON_SRCS="sys_darwin.cpp extfs_macosx.cpp $CLIP_MACOSX_SRC utils_macosx.mm chameleon_icon_macos.mm"
   OS_DEFINES="-DOS_darwin"

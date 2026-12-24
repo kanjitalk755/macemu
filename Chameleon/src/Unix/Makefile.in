@@ -64,7 +64,7 @@ OBJ_SS     = obj_ss
 # -------------------------------------------------------------------------
 COMMON_SRCS = \
 	main_chameleon.cpp emu_runtime.cpp chameleon_icon.cpp prefs_items_unified.cpp user_strings_unified.cpp launcher_app.cpp \
-	prefs.cpp vm_bundle.cpp timer.cpp adb.cpp sony.cpp disk.cpp cdrom.cpp scsi.cpp audio.cpp extfs.cpp @BINCUE_SRCS@ pict.c \
+	prefs.cpp vm_bundle.cpp timer.cpp adb.cpp sony.cpp disk.cpp cdrom.cpp scsi.cpp audio.cpp extfs.cpp @BINCUE_SRCS@ \
 	vm_alloc.cpp sigsegv.cpp video_blit.cpp \
 	sys_unix.cpp prefs_unix.cpp timer_unix.cpp serial_unix.cpp disk_sparsebundle.cpp tinyxml2.cpp sshpty.c strlcpy.c \
 	scsi_dummy.cpp \
