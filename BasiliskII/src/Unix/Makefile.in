@@ -70,14 +70,15 @@ PROGS = $(APP)$(EXEEXT)
 all: $(PROGS)
 
 OBJ_DIR = obj
-$(OBJ_DIR)::
-	@[ -d $(OBJ_DIR) ] || mkdir $(OBJ_DIR) > /dev/null 2>&1
+$(OBJ_DIR):
+	mkdir -p $(OBJ_DIR)
 
 define SRCS_LIST_TO_OBJS
 	$(addprefix $(OBJ_DIR)/, $(addsuffix .o, $(foreach file, $(SRCS), \
 	$(basename $(notdir $(file))))))
 endef
 OBJS := $(SRCS_LIST_TO_OBJS)
+$(OBJS): | $(OBJ_DIR)
 SRCS := $(SRCS:%=@top_srcdir@/%)
 
 SRC_PATHS += $(sort $(foreach file, $(SRCS), $(dir $(file))))
@@ -153,23 +154,23 @@ depend dep:
 	# Manually process emitted obj targets to take out extra directory layers
 	makedepend $(CPPFLAGS) -pobj/ -Y. $(SRCS) -f- 2>/dev/null | sed 's#^obj/.*/\(.*\.o\):#obj/\1:#' >> Makefile
 
-$(OBJ_DIR)/SDLMain.o : SDLMain.m
+$(OBJ_DIR)/SDLMain.o : SDLMain.m | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) -c $< -o $@
-$(OBJ_DIR)/%.o : @top_srcdir@/../slirp/%.c
+$(OBJ_DIR)/%.o : @top_srcdir@/../slirp/%.c | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) $(SLIRP_CFLAGS) -c $< -o $@
-$(OBJ_DIR)/%.o : %.c
+$(OBJ_DIR)/%.o : %.c | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) -c $< -o $@
-$(OBJ_DIR)/%.o : %.cpp
+$(OBJ_DIR)/%.o : %.cpp | $(OBJ_DIR)
 	$(CXX) $(CPPFLAGS) $(DEFS) $(CXXFLAGS) -c $< -o $@
-$(OBJ_DIR)/%.o : %.m
+$(OBJ_DIR)/%.o : %.m | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) -c $< -o $@
-$(OBJ_DIR)/%.o : %.mm
+$(OBJ_DIR)/%.o : %.mm | $(OBJ_DIR)
 	$(CXX) $(CPPFLAGS) $(DEFS) $(CXXFLAGS) -c $< -o $@
-$(OBJ_DIR)/%.o : %.s
+$(OBJ_DIR)/%.o : %.s | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) -c $< -o $@
 
 # Windows resources
-$(OBJ_DIR)/%.o: %.rc
+$(OBJ_DIR)/%.o: %.rc | $(OBJ_DIR)
 	windres --include-dir ../Windows -i $< -o $@
 
 $(OBJ_DIR)/build68k$(EXEEXT): $(OBJ_DIR)/build68k.o
