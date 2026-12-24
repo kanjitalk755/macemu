@@ -184,6 +184,7 @@ static int vm_error(kern_return_t ret_code)
 
 #ifdef MEM_BULK
 vm_uintptr_t VMBaseDiff;
+static const vm_uintptr_t MEM_BULK_SIZE = 0x60000000;
 static const int ALLOC_UNIT = 0x10000;
 static vm_uintptr_t mapAddr;
 static void *vm_acquire_internal(size_t size, int options);
@@ -217,7 +218,7 @@ int vm_init(void)
 #endif
 
 #ifdef MEM_BULK
-	VMBaseDiff = (vm_uintptr_t)vm_acquire_internal(0x60000000, VM_MAP_DEFAULT);
+	VMBaseDiff = (vm_uintptr_t)vm_acquire_internal(MEM_BULK_SIZE, VM_MAP_DEFAULT);
 	mapAddr = 0;
 #endif
 	return 0;
@@ -347,10 +348,27 @@ static int vm_acquire_fixed_internal(void * addr, size_t size, int options)
 	}
 #elif defined(HAVE_MMAP_VM)
 	int fd = zero_fd;
-	int the_map_flags = translate_map_flags(options) | map_flags | MAP_FIXED;
+	int the_map_flags = translate_map_flags(options) | map_flags;
 
-	if (mmap((caddr_t)addr, size, VM_PAGE_DEFAULT, the_map_flags, fd, 0) == (void *)MAP_FAILED)
-		return -1;
+	if (options & VM_MAP_NOREPLACE) {
+		int noreplace_flags = the_map_flags & ~MAP_FIXED;
+#ifdef MAP_FIXED_NOREPLACE
+		noreplace_flags |= MAP_FIXED_NOREPLACE;
+#endif
+		void *mapped = mmap((caddr_t)addr, size, VM_PAGE_DEFAULT, noreplace_flags, fd, 0);
+		if (mapped == (void *)MAP_FAILED) {
+			return -1;
+		}
+		if (mapped != addr) {
+			munmap(mapped, size);
+			errno = EEXIST;
+			return -1;
+		}
+	} else {
+		if (mmap((caddr_t)addr, size, VM_PAGE_DEFAULT, the_map_flags | MAP_FIXED, fd, 0) == (void *)MAP_FAILED) {
+			return -1;
+		}
+	}
 #elif defined(HAVE_WIN32_VM)
 	// Windows cannot allocate Low Memory
 	if (addr == NULL)
@@ -373,8 +391,10 @@ static int vm_acquire_fixed_internal(void * addr, size_t size, int options)
 
 	// Explicitly protect the newly mapped region here because on some systems,
 	// say MacOS X, mmap() doesn't honour the requested protection flags.
-	if (vm_protect(addr, size, VM_PAGE_DEFAULT) != 0)
+	if (vm_protect(addr, size, VM_PAGE_DEFAULT) != 0) {
+		vm_release(addr, size);
 		return -1;
+	}
 
 	return 0;
 }
@@ -394,9 +414,15 @@ void *vm_acquire(size_t size, int options) {
 
 int vm_acquire_fixed(void *addr, size_t size, int options) {
 #ifdef MEM_BULK
+	if ((vm_uintptr_t)addr < VMBaseDiff || (vm_uintptr_t)addr - VMBaseDiff >= MEM_BULK_SIZE) {
+		return vm_acquire_fixed_internal(addr, size, options);
+	}
 	vm_uintptr_t addr_mac = (vm_uintptr_t)addr - VMBaseDiff;
 	//fprintf(stderr, "vm_acquire_fixed: addr=%08lx size=%08lx\n", addr_mac, size);
 	assert(addr_mac >= mapAddr);
+	if (size > MEM_BULK_SIZE - addr_mac) {
+		return -1;
+	}
 	mapAddr = addr_mac + (size + ALLOC_UNIT - 1) / ALLOC_UNIT * ALLOC_UNIT;
 	if (vm_protect(addr, size, VM_PAGE_DEFAULT) != 0)
 		return -1;

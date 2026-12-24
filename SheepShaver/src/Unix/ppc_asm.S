@@ -542,9 +542,15 @@ C_SYMBOL_NAME(execute_68k):
 	// Set up registers for 68k emulator
 	lwz	r31,XLM_KERNEL_DATA(0)	// Pointer to Kernel Data
 	addi	r31,r31,0x1000
+	lwz	r0,0xb00(r31)			// Non-zero when 68k DR emulator is active
+	cmpwi	r0,0
 	li	r0,0
-	mtcrf	0xff,r0
-	creqv	11,11,11			// Supervisor mode
+	mtcrf	0x7f,r0				// Clear CR1..CR7
+	creqv	11,11,11			// Supervisor mode (cr2.so)
+	beq	1f
+	creqv	6,6,6				// cr1.eq: keep DR translation cache coherent
+1:
+	mtcrf	0x80,r0				// Clear CR0
 	lwz	r8,0*4(r4)	// d[0]..d[7]
 	lwz	r9,1*4(r4)
 	lwz	r10,2*4(r4)

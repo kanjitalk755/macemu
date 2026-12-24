@@ -347,4 +347,50 @@ void PatchAfterStartup(void)
 	}
 }
 
+
+/*
+ *  Map/unmap 68k DR emulator and cache areas (if jit68k is enabled)
+ */
+
+bool dr_memory_mapped = false;
+
+void InitDRMemory(void)
+{
+	if (!PrefsFindBool("jit68k")) {
+		return;
+	}
+	if (vm_acquire_fixed(Mac2HostAddr(DR_EMULATOR_BASE), DR_EMULATOR_SIZE, VM_MAP_DEFAULT | VM_MAP_NOREPLACE) != 0) {
+		fprintf(stderr, "WARNING: Cannot map 68k DR emulator memory, disabling jit68k\n");
+		return;
+	}
+	if (vm_acquire_fixed(Mac2HostAddr(DR_CACHE_BASE), DR_CACHE_SIZE, VM_MAP_DEFAULT | VM_MAP_NOREPLACE) != 0) {
+		vm_release(Mac2HostAddr(DR_EMULATOR_BASE), DR_EMULATOR_SIZE);
+		fprintf(stderr, "WARNING: Cannot map 68k DR cache memory, disabling jit68k\n");
+		return;
+	}
+#if !EMULATED_PPC
+	const int rwx = VM_PAGE_READ | VM_PAGE_WRITE | VM_PAGE_EXECUTE;
+	if (vm_protect(Mac2HostAddr(DR_EMULATOR_BASE), DR_EMULATOR_SIZE, rwx) != 0 ||
+	    vm_protect(Mac2HostAddr(DR_CACHE_BASE), DR_CACHE_SIZE, rwx) != 0) {
+		vm_release(Mac2HostAddr(DR_CACHE_BASE), DR_CACHE_SIZE);
+		vm_release(Mac2HostAddr(DR_EMULATOR_BASE), DR_EMULATOR_SIZE);
+		fprintf(stderr, "WARNING: Cannot set 68k DR memory executable, disabling jit68k\n");
+		return;
+	}
+#endif
+	dr_memory_mapped = true;
+	D(bug("DR Emulator at %p (%08x)\n", Mac2HostAddr(DR_EMULATOR_BASE), (uint32)DR_EMULATOR_BASE));
+	D(bug("DR Cache at %p (%08x)\n", Mac2HostAddr(DR_CACHE_BASE), (uint32)DR_CACHE_BASE));
+}
+
+void ExitDRMemory(void)
+{
+	if (!dr_memory_mapped) {
+		return;
+	}
+	vm_release(Mac2HostAddr(DR_CACHE_BASE), DR_CACHE_SIZE);
+	vm_release(Mac2HostAddr(DR_EMULATOR_BASE), DR_EMULATOR_SIZE);
+	dr_memory_mapped = false;
+}
+
 SS_NS_END

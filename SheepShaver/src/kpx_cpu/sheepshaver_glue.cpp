@@ -575,7 +575,14 @@ void sheepshaver_cpu::execute_68k(uint32 entry, M68kRegisters *r)
 #endif
 
 	// Setup registers for 68k emulator
-	cr().set(CR_SO_field<2>::mask());			// Supervisor mode
+	// When the 68k DR emulator is active, keep cr1.eq set (without cr1.so)
+	// so Mac OS's DR cache coherency checks (BlockMove / _FlushCodeCache)
+	// continue invalidating stale DR translations after EmulOp callbacks.
+	uint32 init_cr = CR_SO_field<2>::mask();		// Supervisor mode
+	if (ReadMacInt32(KernelDataAddr + 0x1b00) != 0) {
+		init_cr |= CR_EQ_field<1>::mask();
+	}
+	cr().set(init_cr);
 	for (int i = 0; i < 8; i++)					// d[0]..d[7]
 	  gpr(8 + i) = r->d[i];
 	for (int i = 0; i < 7; i++)					// a[0]..a[6]
@@ -801,8 +808,11 @@ sigsegv_return_t sigsegv_handler(sigsegv_info_t *sip)
 	sheepshaver_cpu * const cpu = ppc_cpu;
 	const uint32 pc = cpu->pc();
 	
-	// Fault in Mac ROM or RAM?
-	bool mac_fault = (pc >= ROMBase && pc < (ROMBase + ROM_AREA_SIZE)) || (pc >= RAMBase && pc < (RAMBase + RAMSize)) || (pc >= DR_CACHE_BASE && pc < (DR_CACHE_BASE + DR_CACHE_SIZE));
+	// Fault in Mac ROM, RAM, DR Emulator, or DR Cache?
+	bool mac_fault = (pc >= ROMBase && pc < (ROMBase + ROM_AREA_SIZE))
+		|| (pc >= RAMBase && pc < (RAMBase + RAMSize))
+		|| (pc >= DR_EMULATOR_BASE && pc < (DR_EMULATOR_BASE + DR_EMULATOR_SIZE))
+		|| (pc >= DR_CACHE_BASE && pc < (DR_CACHE_BASE + DR_CACHE_SIZE));
 	if (mac_fault) {
 
 		// "VM settings" during MacOS 8 installation

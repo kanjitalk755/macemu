@@ -58,6 +58,7 @@ extern "C" {
 #define VM_MAP_FIXED			0x04
 #define VM_MAP_32BIT			0x08
 #define VM_MAP_WRITE_WATCH		0x10
+#define VM_MAP_NOREPLACE		0x20
 
 /* Default mapping options.  */
 #define VM_MAP_DEFAULT			(VM_MAP_PRIVATE)

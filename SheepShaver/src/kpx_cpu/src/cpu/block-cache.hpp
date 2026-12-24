@@ -126,17 +126,35 @@ void block_cache< block_info, block_allocator >::clear_range(uintptr start, uint
 	// cache_tags is keyed by block start PC, so a hash-bucket scan misses blocks
 	// that start before 'start' and extend into [start, end), as well as ranges
 	// large enough to wrap around HASH_SIZE.
-	entry *p = active;
-	while (p) {
-		entry *q = p;
-		p = p->next;
-		if (q->intersect(start, end)) {
-			q->invalidate();
-			remove_from_cl_list(q);
-			remove_from_list(q);
-			delete_blockinfo(q);
+	// If a removed block started on a 4KB page outside [start, end) (e.g. a
+	// multi-page or const-jump-spliced block), expand the range to cover its
+	// start page and re-scan so no block on that page retains a dangling direct
+	// chain jump to the freed block_info.
+	bool expanded;
+	do {
+		expanded = false;
+		entry *p = active;
+		while (p) {
+			entry *q = p;
+			p = p->next;
+			if (q->intersect(start, end)) {
+				const uintptr q_page = q->pc & ~(uintptr)4095;
+				const uintptr q_page_end = (q_page < ~(uintptr)4095) ? q_page + 4096 : ~(uintptr)0;
+				if (q_page < start) {
+					start = q_page;
+					expanded = true;
+				}
+				if (q_page_end > end) {
+					end = q_page_end;
+					expanded = true;
+				}
+				q->invalidate();
+				remove_from_cl_list(q);
+				remove_from_list(q);
+				delete_blockinfo(q);
+			}
 		}
-	}
+	} while (expanded);
 }
 
 template< class block_info, template<class T> class block_allocator >

@@ -25,7 +25,8 @@ static void *sigsegv_get_fault_instruction_address(sigsegv_info_t *info) { retur
 
 constexpr uint32 ROMBase = 0x50000000, ROM_SIZE = 0x400000, ROM_AREA_SIZE = 0x500000;
 constexpr uint32 RAMBase = 0x10000000, RAMSize = 0x10000000;
-constexpr uint32 DR_CACHE_BASE = 0x60000000, DR_CACHE_SIZE = 0x100000;
+constexpr uint32 DR_EMULATOR_BASE = 0x68070000, DR_EMULATOR_SIZE = 0x10000;
+constexpr uint32 DR_CACHE_BASE = 0x69000000, DR_CACHE_SIZE = 0x80000;
 // Keep fake address ranges distinct and representable on 32-bit hosts too.
 static void *ROMBaseHost = reinterpret_cast<void *>(uintptr(0x30000000));
 struct SheepMem {

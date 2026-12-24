@@ -2108,17 +2108,19 @@ void ImGuiPrefsPanel::DrawMemoryCpuRomTab(const DrawContext &ctx)
 #endif
 	ImGui::BeginDisabled(!jit_supported);
 	bool jit = PrefCheckbox(doc, "Enable JIT Compiler", "jit", true);
-	ImGui::BeginDisabled(!jit);
 	if (ctx.arch == VmArch::M68k) {
+		ImGui::BeginDisabled(!jit);
 		PrefCheckbox(doc, "Compile FPU Instructions", "jitfpu", true);
 		PrefIntInput(doc, "Translation Cache (KB)", "jitcachesize", 8192, 180.0f, 1024, 65536, 1024, 4096);
 		PrefCheckbox(doc, "Lazy Cache Invalidation", "jitlazyflush", true);
 		PrefCheckbox(doc, "Follow Constant Jumps", "jitinline", true);
-	} else {
-		PrefCheckbox(doc, "Enable Built-in 68k DR Emulator", "jit68k", false);
+		ImGui::EndDisabled();
 	}
 	ImGui::EndDisabled();
-	ImGui::EndDisabled();
+
+	if (ctx.arch == VmArch::PPC) {
+		PrefCheckbox(doc, "Enable Built-in 68k DR Emulator", "jit68k", false);
+	}
 
 	if (ctx.arch == VmArch::M68k && ImGui::CollapsingHeader("Advanced JIT Settings")) {
 		PrefCheckbox(doc, "Enable JIT Debugger (jitdebug)", "jitdebug");

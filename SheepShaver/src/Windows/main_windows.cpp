@@ -391,6 +391,9 @@ int RunEmulator(int argc, char **argv)
 		goto quit;
 	}
 
+	// Create areas for 68k DR emulator and cache (if enabled)
+	InitDRMemory();
+
 	// Load Mac ROM
 	rom_path = PrefsFindString("rom");
 	rom_fh = CreateFile(rom_path && *rom_path ? rom_path : ROM_FILE_NAME,
@@ -502,6 +505,9 @@ static void Quit(void)
 	// Delete ROM area
 	if (rom_area_mapped)
 		vm_mac_release(ROMBase, ROM_AREA_SIZE);
+
+	// Delete 68k DR emulator and cache areas
+	ExitDRMemory();
 
 	// Delete Kernel Data area
 	kernel_data_exit();

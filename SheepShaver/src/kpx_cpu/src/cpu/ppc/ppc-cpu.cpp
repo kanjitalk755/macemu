@@ -663,8 +663,10 @@ void powerpc_cpu::execute(uint32 entry)
 						break;
 				}
 
-				// Compile new block
-				bi = compile_block(pc());
+				// Look up or compile new block (pc() may still be cached after a range invalidation)
+				if ((bi = my_block_cache.find(pc())) == NULL) {
+					bi = compile_block(pc());
+				}
 			}
 		}
 #endif
@@ -890,6 +892,9 @@ void powerpc_cpu::invalidate_cache_range(uintptr start, uintptr end)
 		end = (end + 4095) & -4096;
 		D(bug("    at page boundaries [%08x - %08x]\n", start, end));
 	}
+#endif
+#if PPC_ENABLE_JIT
+	cache_generation++;
 #endif
 	spcflags().set(SPCFLAG_JIT_EXEC_RETURN);
 	my_block_cache.clear_range(start, end);
