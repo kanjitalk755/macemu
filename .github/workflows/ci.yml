@@ -12,8 +12,12 @@ concurrency:
 
 jobs:
   linux:
-    name: Linux (x86_64)
+    name: Linux (x86_64, ${{ matrix.target }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [BasiliskII, SheepShaver, Chameleon]
     steps:
       - uses: actions/checkout@v4
 
@@ -24,12 +28,14 @@ jobs:
           sudo apt-get install -y autoconf automake build-essential pkg-config libsdl2-dev
 
       - name: Build BasiliskII
+        if: matrix.target == 'BasiliskII'
         run: |
           cd BasiliskII/src/Unix
           ./autogen.sh --enable-sdl-video --enable-sdl-audio --enable-sdl-framework=no --enable-imgui
           make -j"$(nproc)"
 
       - name: Build SheepShaver
+        if: matrix.target == 'SheepShaver'
         run: |
           cd SheepShaver
           make links
@@ -38,18 +44,24 @@ jobs:
           make -j"$(nproc)"
 
       - name: Build Chameleon
+        if: matrix.target == 'Chameleon'
         run: |
           cd Chameleon/src/Unix
           ./autogen.sh --enable-sdl-framework=no
           make -j"$(nproc)"
 
       - name: Run unit tests
+        if: matrix.target == 'Chameleon'
         run: |
           CXX=g++ python3 -m unittest tests/test_codegen_x86.py tests/test_fatal_fault_handler.py tests/test_arm64_jit.py
 
   windows:
-    name: Windows (MSYS2 MinGW32)
+    name: Windows (MSYS2 MinGW32, ${{ matrix.target }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [BasiliskII, SheepShaver]
     defaults:
       run:
         shell: msys2 {0}
@@ -60,6 +72,7 @@ jobs:
         with:
           msystem: MINGW32
           update: true
+          cache: true
           install: >-
             base-devel
             autoconf
@@ -74,12 +87,14 @@ jobs:
           rm -rf SDL2-2.30.11 SDL2-mingw.tar.gz
 
       - name: Build BasiliskII
+        if: matrix.target == 'BasiliskII'
         run: |
           cd BasiliskII/src/Windows
           ../Unix/autogen.sh --enable-imgui
           make -j"$(nproc)"
 
       - name: Build SheepShaver
+        if: matrix.target == 'SheepShaver'
         run: |
           cd SheepShaver
           make links
