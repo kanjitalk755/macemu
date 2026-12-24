@@ -1,0 +1,52 @@
+workflows:
+  macos-ci:
+    name: macOS (Universal arm64 + x86_64)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      vars:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+    triggering:
+      events:
+        - pull_request
+      branch_patterns:
+        - pattern: master
+          include: true
+          source: false
+      cancel_previous_builds: true
+    scripts:
+      - name: Install dependencies
+        script: |
+          arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+          for pkg in autoconf automake mpfr gmp; do
+            brew list "$pkg" >/dev/null 2>&1 || brew install "$pkg"
+          done
+          curl -fsSL -o SDL2.dmg https://github.com/libsdl-org/SDL/releases/download/release-2.30.11/SDL2-2.30.11.dmg
+          hdiutil attach -nobrowse -quiet SDL2.dmg
+          sudo cp -R /Volumes/SDL2/SDL2.framework /Library/Frameworks/
+          hdiutil detach -quiet /Volumes/SDL2
+          rm -f SDL2.dmg
+      - name: Build Chameleon (Universal)
+        script: |
+          cd Chameleon/src/Unix
+          NO_CONFIGURE=1 ./autogen.sh
+          UNIVERSAL_CONFIGURE_FLAGS="--enable-sdl-framework=yes" \
+            ../../../tools/build_universal_app.sh Chameleon ../../../SheepShaver/src/MacOSX/SheepShaver.entitlements
+      - name: Build BasiliskII (Universal)
+        script: |
+          cd BasiliskII/src/Unix
+          NO_CONFIGURE=1 ./autogen.sh
+          UNIVERSAL_CONFIGURE_FLAGS="--enable-sdl-video --enable-sdl-audio --enable-sdl-framework=yes --enable-imgui" \
+            ../../../tools/build_universal_app.sh BasiliskII
+      - name: Build SheepShaver (Universal)
+        script: |
+          cd SheepShaver
+          make links
+          cd src/Unix
+          NO_CONFIGURE=1 ./autogen.sh
+          UNIVERSAL_CONFIGURE_FLAGS="--enable-sdl-video --enable-sdl-audio --enable-sdl-framework=yes --enable-imgui" \
+            ../../../tools/build_universal_app.sh SheepShaver ../MacOSX/SheepShaver.entitlements
+      - name: Run unit tests
+        script: |
+          python3 -m unittest tests/test_codegen_x86.py tests/test_fatal_fault_handler.py tests/test_arm64_jit.py

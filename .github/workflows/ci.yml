@@ -5,6 +5,7 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -120,19 +121,13 @@ jobs:
           path: Chameleon/src/Windows/Chameleon.exe
           if-no-files-found: error
 
+  # macOS PR builds run on Codemagic (codemagic.yaml) while GitHub Actions
+  # hosted macOS runner pools are capacity-constrained. Keep this job
+  # available via manual workflow_dispatch for ad-hoc testing.
   macos:
-    name: macOS (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-            extra_deps: mpfr gmp
-          - arch: x86_64
-            runner: macos-15-intel
-            extra_deps: ""
+    name: macOS (Universal arm64 + x86_64)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -141,7 +136,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          for pkg in autoconf automake ${{ matrix.extra_deps }}; do
+          arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+          for pkg in autoconf automake mpfr gmp; do
             brew list "$pkg" >/dev/null 2>&1 || brew install "$pkg"
           done
           curl -fsSL -o SDL2.dmg https://github.com/libsdl-org/SDL/releases/download/release-2.30.11/SDL2-2.30.11.dmg
@@ -150,35 +146,28 @@ jobs:
           hdiutil detach -quiet /Volumes/SDL2
           rm -f SDL2.dmg
 
-      - name: Build BasiliskII
+      - name: Build Chameleon (Universal)
         run: |
-          BREW_PREFIX="$(brew --prefix)"
-          export CPPFLAGS="-I${BREW_PREFIX}/include"
-          export LDFLAGS="-L${BREW_PREFIX}/lib"
-          cd BasiliskII/src/Unix
-          ./autogen.sh --enable-sdl-video --enable-sdl-audio --enable-sdl-framework=yes --enable-imgui
-          make -j"$(sysctl -n hw.ncpu)"
+          cd Chameleon/src/Unix
+          NO_CONFIGURE=1 ./autogen.sh
+          UNIVERSAL_CONFIGURE_FLAGS="--enable-sdl-framework=yes" \
+            ../../../tools/build_universal_app.sh Chameleon ../../../SheepShaver/src/MacOSX/SheepShaver.entitlements
 
-      - name: Build SheepShaver
+      - name: Build BasiliskII (Universal)
         run: |
-          BREW_PREFIX="$(brew --prefix)"
-          export CPPFLAGS="-I${BREW_PREFIX}/include"
-          export LDFLAGS="-L${BREW_PREFIX}/lib"
+          cd BasiliskII/src/Unix
+          NO_CONFIGURE=1 ./autogen.sh
+          UNIVERSAL_CONFIGURE_FLAGS="--enable-sdl-video --enable-sdl-audio --enable-sdl-framework=yes --enable-imgui" \
+            ../../../tools/build_universal_app.sh BasiliskII
+
+      - name: Build SheepShaver (Universal)
+        run: |
           cd SheepShaver
           make links
           cd src/Unix
-          ./autogen.sh --enable-sdl-video --enable-sdl-audio --enable-sdl-framework=yes --enable-imgui
-          make -j"$(sysctl -n hw.ncpu)"
-
-      - name: Build Chameleon
-        run: |
-          BREW_PREFIX="$(brew --prefix)"
-          export CPPFLAGS="-I${BREW_PREFIX}/include"
-          export LDFLAGS="-L${BREW_PREFIX}/lib"
-          cd Chameleon/src/Unix
-          ./autogen.sh --enable-sdl-framework=yes
-          make -j"$(sysctl -n hw.ncpu)"
-          make Chameleon_app
+          NO_CONFIGURE=1 ./autogen.sh
+          UNIVERSAL_CONFIGURE_FLAGS="--enable-sdl-video --enable-sdl-audio --enable-sdl-framework=yes --enable-imgui" \
+            ../../../tools/build_universal_app.sh SheepShaver ../MacOSX/SheepShaver.entitlements
 
       - name: Run unit tests
         run: |
