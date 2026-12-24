@@ -138,7 +138,7 @@ Chameleon_app: $(APP) $(CH_SRC)/MacOSX/Info.plist $(CH_SRC)/MacOSX/Chameleon$(IC
 	rm -rf Chameleon.app/Contents
 	mkdir -p Chameleon.app/Contents/MacOS Chameleon.app/Contents/Resources
 	if test "$(ICNS_SUFFIX)" = "-tiger"; then \
-		sed 's|<string>10.13.0</string>|<string>10.4.0</string>|g' $(CH_SRC)/MacOSX/Info.plist > Chameleon.app/Contents/Info.plist; \
+		sed 's|<string>10.15.0</string>|<string>10.4.0</string>|g' $(CH_SRC)/MacOSX/Info.plist > Chameleon.app/Contents/Info.plist; \
 	else \
 		cp $(CH_SRC)/MacOSX/Info.plist Chameleon.app/Contents/; \
 	fi

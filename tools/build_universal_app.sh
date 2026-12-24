@@ -84,10 +84,17 @@ build_slice() {
 		"$MAKE" clean >/dev/null
 	fi
 
+	MIN_VER_FLAG=""
+	if [ "$ARCH" = "x86_64" ]; then
+		MIN_VER_FLAG="-mmacosx-version-min=${UNIVERSAL_X86_64_MIN_MACOS:-10.15}"
+	elif [ "$ARCH" = "arm64" ]; then
+		MIN_VER_FLAG="-mmacosx-version-min=${UNIVERSAL_ARM64_MIN_MACOS:-11.0}"
+	fi
+
 	SLICE_CPPFLAGS="${USER_CPPFLAGS}${EXTRA_CPPFLAGS:+ ${EXTRA_CPPFLAGS}}"
-	SLICE_CFLAGS="-arch ${ARCH} -g -O2${USER_CFLAGS:+ ${USER_CFLAGS}}"
-	SLICE_CXXFLAGS="-arch ${ARCH} -g -O2${USER_CXXFLAGS:+ ${USER_CXXFLAGS}}"
-	SLICE_LDFLAGS="-arch ${ARCH}${USER_LDFLAGS:+ ${USER_LDFLAGS}}${EXTRA_LDFLAGS:+ ${EXTRA_LDFLAGS}}"
+	SLICE_CFLAGS="-arch ${ARCH} ${MIN_VER_FLAG} -g -O2${USER_CFLAGS:+ ${USER_CFLAGS}}"
+	SLICE_CXXFLAGS="-arch ${ARCH} ${MIN_VER_FLAG} -g -O2${USER_CXXFLAGS:+ ${USER_CXXFLAGS}}"
+	SLICE_LDFLAGS="-arch ${ARCH} ${MIN_VER_FLAG}${USER_LDFLAGS:+ ${USER_LDFLAGS}}${EXTRA_LDFLAGS:+ ${EXTRA_LDFLAGS}}"
 
 	# shellcheck disable=SC2086
 	arch "-${ARCH}" ./configure \

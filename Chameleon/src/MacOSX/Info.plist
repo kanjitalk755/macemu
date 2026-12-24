@@ -50,7 +50,7 @@
 	<key>CSResourcesFileMapped</key>
 	<true/>
 	<key>LSMinimumSystemVersion</key>
-	<string>10.13.0</string>
+	<string>10.15.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>
