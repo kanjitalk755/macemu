@@ -1943,15 +1943,15 @@ static void gen_opcode (unsigned long int opcode)
 	break;
      case i_CAS2:
 	{
-	/* On a failed compare both values load into Dc1 and Dc2; the 68040 writes Dc1 first,
-	 * the 020/030 Dc2 first, which matters when they are the same register. */
+	/* On a failed compare both values load into Dc1 and Dc2; the 68040 writes Dc2 first
+	 * (so Dc1 wins when Dc1 == Dc2), while the 020/030 writes Dc1 first (Dc2 wins). */
 	char *dc1 = "m68k_dreg(regs, (extra >> 16) & 7)";
 	char *dc2 = "m68k_dreg(regs, extra & 7)";
-	const char *first = dc2, *second = dc1, *first_val = "dst2", *second_val = "dst1";
+	const char *first = dc1, *second = dc2, *first_val = "dst1", *second_val = "dst2";
 	if (cpu_level >= 4) {
 	    if (next_cpu_level < 4)
 		next_cpu_level = 4 - 1;
-	    first = dc1; second = dc2; first_val = "dst1"; second_val = "dst2";
+	    first = dc2; second = dc1; first_val = "dst2"; second_val = "dst1";
 	}
 	genamode (curi->smode, "srcreg", curi->size, "extra", 1, 0);
 	printf ("\tuae_u32 rn1 = regs.regs[(extra >> 28) & 15];\n");
@@ -1992,14 +1992,18 @@ static void gen_opcode (unsigned long int opcode)
      case i_MOVES:		/* ignore DFC and SFC because we have no MMU */
 	{
 	    int old_brace_level;
+	    int old_m68k_pc_offset;
 	    genamode (curi->smode, "srcreg", curi->size, "extra", 1, 0);
 	    printf ("\tif (extra & 0x800)\n");
+	    old_m68k_pc_offset = m68k_pc_offset;
 	    old_brace_level = n_braces;
 	    start_brace ();
 	    printf ("\tuae_u32 src = regs.regs[(extra >> 12) & 15];\n");
 	    genamode (curi->dmode, "dstreg", curi->size, "dst", 2, 0);
 	    genastore ("src", curi->dmode, "dstreg", curi->size, "dst");
 	    pop_braces (old_brace_level);
+	    /* Both ways read the same extension words */
+	    m68k_pc_offset = old_m68k_pc_offset;
 	    printf ("else");
 	    start_brace ();
 	    genamode (curi->dmode, "dstreg", curi->size, "src", 1, 0);
@@ -2038,7 +2042,6 @@ static void gen_opcode (unsigned long int opcode)
 	need_endlabel = 1;
 	break;
      case i_DIVL:
-	sync_m68k_pc ();
 	start_brace ();
 	printf ("\tuaecptr oldpc = m68k_getpc();\n");
 	genamode (curi->smode, "srcreg", curi->size, "extra", 1, 0);
@@ -2067,7 +2070,8 @@ static void gen_opcode (unsigned long int opcode)
 	printf ("\tint width = (((extra & 0x20 ? m68k_dreg(regs, extra & 7) : extra) -1) & 0x1f) +1;\n");
 	if (curi->dmode == Dreg) {
 	    /* Rotate so a field that runs past bit 0 wraps around to bit 31, and keep
-	     * the bits outside the field for the write-back. */
+	     * the bits outside the field for the write-back. Keep offset unmasked so
+	     * BFFFO on a data register returns the full 32-bit offset + bit index. */
 	    printf ("\tint boff = offset & 0x1f;\n");
 	    printf ("\tuae_u32 tmp = m68k_dreg(regs, dstreg);\n");
 	    printf ("\tif (boff) tmp = (tmp << boff) | (tmp >> (32 - boff));\n");
@@ -2100,9 +2104,9 @@ static void gen_opcode (unsigned long int opcode)
 	    printf ("\ttmp = 0;\n");
 	    break;
 	 case i_BFFFO:
-	    printf ("\t{ uae_u32 mask = 1u << (width-1);\n");
-	    printf ("\twhile (mask) { if (tmp & mask) break; mask >>= 1; offset++; }}\n");
-	    printf ("\tm68k_dreg(regs, (extra >> 12) & 7) = offset;\n");
+	    printf ("\t{ uae_u32 mask = 1u << (width-1), bfffo_off = (uae_u32)offset;\n");
+	    printf ("\twhile (mask) { if (tmp & mask) break; mask >>= 1; bfffo_off++; }\n");
+	    printf ("\tm68k_dreg(regs, (extra >> 12) & 7) = bfffo_off; }\n");
 	    break;
 	 case i_BFSET:
 	    printf ("\ttmp = 0xffffffff;\n");

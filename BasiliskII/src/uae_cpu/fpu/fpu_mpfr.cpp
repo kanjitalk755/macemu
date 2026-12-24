@@ -1322,14 +1322,16 @@ do_scale (mpfr_t value, mpfr_t reg, mpfr_rnd_t rnd)
       mpfr_set_nan (value);
       cur_exceptions |= FPSR_EXCEPTION_OPERR;
     }
-  else if (mpfr_fits_slong_p (value, rnd))
+  else
     {
-      scale = mpfr_get_si (value, MPFR_RNDZ);
+      if (mpfr_fits_slong_p (value, MPFR_RNDZ))
+	scale = mpfr_get_si (value, MPFR_RNDZ);
+      else
+	// Always an overflow or underflow
+	scale = mpfr_signbit (value) ? -65536 : 65536;
       mpfr_clear_inexflag ();
       t = mpfr_mul_2si (value, reg, scale, rnd);
     }
-  else
-    mpfr_set_inf (value, -mpfr_signbit (value));
   return t;
 }
 

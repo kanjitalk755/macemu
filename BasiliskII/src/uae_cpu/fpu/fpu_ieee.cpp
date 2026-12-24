@@ -88,6 +88,7 @@
 
 #include "sysdeps.h"
 #include <stdio.h>
+#include <cmath>
 #include "memory.h"
 #include "readcpu.h"
 #include "newcpu.h"
@@ -2043,22 +2044,10 @@ void FFPU fpuop_arithmetic(uae_u32 opcode, uae_u32 extra)
 			if (fl_source.in_range && fl_dest.in_range) {
 				// When the absolute value of the source operand is >= 2^14,
 				// an overflow or underflow always results.
-				// Here (int) cast is okay.
-				int scale_factor = (int)fp_round_to_zero(src);
-#if USE_LONG_DOUBLE || USE_QUAD_DOUBLE
-				fp_declare_init_shape(sxp, FPU registers[reg], extended);
-				sxp->ieee.exponent += scale_factor;
-#else
-				fp_declare_init_shape(sxp, FPU registers[reg], double);
-				uae_u32 exp = sxp->ieee.exponent + scale_factor;
-				if (exp < FP_EXTENDED_EXP_BIAS - FP_DOUBLE_EXP_BIAS)
-					exp = 0;
-				else if (exp > FP_EXTENDED_EXP_BIAS + FP_DOUBLE_EXP_BIAS)
-					exp = FP_DOUBLE_EXP_MAX;
-				else
-					exp += FP_DOUBLE_EXP_BIAS - FP_EXTENDED_EXP_BIAS;
-				sxp->ieee.exponent = exp;
-#endif
+				// Limit it, so that the (int) cast is okay.
+				fpu_register scale = fp_round_to_zero(src);
+				int scale_factor = scale > 65536 ? 65536 : scale < -65536 ? -65536 : (int)scale;
+				FPU registers[reg] = std::ldexp(FPU registers[reg], scale_factor);
 			}
 			else if (fl_source.infinity) {
 				// Returns NaN for any Infinity source
