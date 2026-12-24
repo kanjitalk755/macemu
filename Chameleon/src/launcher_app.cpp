@@ -979,10 +979,90 @@ void LauncherApp::SetStatus(const std::string &msg, bool is_error)
 	status_until_ = ImGui::GetTime() + 5.0;
 }
 
+static constexpr const char *kLauncherWindowTitle = "Chameleon - Basilisk II & SheepShaver";
+
+#ifdef _WIN32
+static constexpr const wchar_t *kLauncherInstanceMutexName = L"Local\\ChameleonLauncherSingleInstance";
+
+static void FocusExistingLauncherWindow()
+{
+	HWND hwnd = nullptr;
+	// Retry briefly in case the primary instance acquired the mutex moments ago
+	// and has not finished creating its SDL window yet.
+	for (int attempt = 0; attempt < 6; ++attempt) {
+		hwnd = FindWindowA("SDL_app", kLauncherWindowTitle);
+		if (hwnd) {
+			break;
+		}
+		Sleep(50);
+	}
+	if (!hwnd || !IsWindow(hwnd)) {
+		return;
+	}
+
+	if (IsIconic(hwnd)) {
+		ShowWindowAsync(hwnd, SW_RESTORE);
+	} else if (!IsWindowVisible(hwnd)) {
+		ShowWindowAsync(hwnd, SW_SHOW);
+	}
+
+	HWND target = GetLastActivePopup(hwnd);
+	SetForegroundWindow((target && IsWindow(target)) ? target : hwnd);
+}
+
+class Win32SingleInstanceGuard {
+public:
+	Win32SingleInstanceGuard()
+	{
+		// lpMutexAttributes == nullptr ensures bInheritHandle == FALSE so child
+		// VM processes spawned by the launcher cannot inherit the mutex handle.
+		mutex_ = CreateMutexW(nullptr, FALSE, kLauncherInstanceMutexName);
+		if (!mutex_) {
+			is_primary_ = (GetLastError() != ERROR_ACCESS_DENIED);
+		} else if (GetLastError() == ERROR_ALREADY_EXISTS) {
+			Release();
+			is_primary_ = false;
+		} else {
+			is_primary_ = true;
+		}
+	}
+
+	~Win32SingleInstanceGuard()
+	{
+		Release();
+	}
+
+	Win32SingleInstanceGuard(const Win32SingleInstanceGuard &) = delete;
+	Win32SingleInstanceGuard &operator=(const Win32SingleInstanceGuard &) = delete;
+
+	bool IsPrimary() const { return is_primary_; }
+
+	void Release()
+	{
+		if (mutex_) {
+			CloseHandle(mutex_);
+			mutex_ = nullptr;
+		}
+	}
+
+private:
+	HANDLE mutex_ = nullptr;
+	bool is_primary_ = true;
+};
+#endif
+
 int LauncherApp::Run(int argc, char **argv)
 {
+#ifdef _WIN32
+	Win32SingleInstanceGuard single_instance;
+	if (!single_instance.IsPrimary()) {
+		FocusExistingLauncherWindow();
+		return 0;
+	}
+#endif
+
 	ImGuiBackendConfig cfg;
-	cfg.title = "Chameleon - Basilisk II & SheepShaver";
+	cfg.title = kLauncherWindowTitle;
 	cfg.width = 1120;
 	cfg.height = 700;
 	cfg.min_width = 860;
@@ -1036,6 +1116,9 @@ int LauncherApp::Run(int argc, char **argv)
 	}
 
 	SaveConfig();
+#ifdef _WIN32
+	single_instance.Release();
+#endif
 	for (auto &vm : vms_) {
 		vm.process.Close();
 	}
