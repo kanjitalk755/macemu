@@ -569,6 +569,7 @@ C_SYMBOL_NAME(execute_68k):
 	li	r23,0
 	mr	r24,r3
 	lwz	r25,XLM_68K_R25(0)		// MSB of SR
+	ori	r25,r25,0x20			// Set 68k supervisor bit to match cr2.so
 	li	r26,0
 	li	r28,0				// VBR
 	lwz	r29,0x74(r31)		// Pointer to opcode table

@@ -589,7 +589,12 @@ void sheepshaver_cpu::execute_68k(uint32 entry, M68kRegisters *r)
 	  gpr(16 + i) = r->a[i];
 	gpr(23) = 0;
 	gpr(24) = entry;
-	gpr(25) = ReadMacInt32(XLM_68K_R25);		// MSB of SR
+	// MSB of SR: set the 68k supervisor bit (0x20) to match CR2.SO above.
+	// If an EmulOp was entered from user-mode 68k code, XLM_68K_R25 has
+	// bit 0x20 clear; an interrupt during execute_68k() would then see
+	// CR2.SO set (no stack switch on entry) but save SR with S=0, causing
+	// RTE to swap stacks back to user mode and corrupt the stack.
+	gpr(25) = ReadMacInt32(XLM_68K_R25) | 0x20;
 	gpr(26) = 0;
 	gpr(28) = 0;								// VBR
 	gpr(29) = ReadMacInt32(KERNEL_DATA_BASE + 0x1074);		// Pointer to opcode table
