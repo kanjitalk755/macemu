@@ -119,7 +119,6 @@
     <ClCompile Include="..\uae_cpu\readcpu.cpp" />
     <ClCompile Include="..\user_strings.cpp" />
     <ClCompile Include="..\video.cpp" />
-    <ClCompile Include="b2ether\packet32.cpp" />
     <ClCompile Include="cdenable\cache.cpp" />
     <ClCompile Include="cdenable\eject_nt.cpp" />
     <ClCompile Include="cdenable\ntcd.cpp" />
@@ -227,9 +226,6 @@
     <ClInclude Include="..\uae_cpu\noflags.h" />
     <ClInclude Include="..\uae_cpu\readcpu.h" />
     <ClInclude Include="..\uae_cpu\spcflags.h" />
-    <ClInclude Include="b2ether\inc\b2ether_hl.h" />
-    <ClInclude Include="b2ether\inc\ntddpack.h" />
-    <ClInclude Include="b2ether\multiopt.h" />
     <ClInclude Include="cdenable\cache.h" />
     <ClInclude Include="cdenable\cdenable.h" />
     <ClInclude Include="cdenable\eject_nt.h" />

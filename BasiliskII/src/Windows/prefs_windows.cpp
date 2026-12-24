@@ -43,8 +43,6 @@ prefs_desc platform_prefs_items[] = {
 	{"extdrives", TYPE_STRING, false,      "define allowed extfs drives"},
 	{"pollmedia", TYPE_BOOLEAN, false,     "poll for new media (e.g. cd, floppy)"},
 	{"etherguid", TYPE_STRING, false,      "GUID of the ethernet device to use"},
-	{"etherpermanentaddress", TYPE_BOOLEAN, false,  "use permanent NIC address to identify itself"},
-	{"ethermulticastmode", TYPE_INT32, false,       "how to multicast packets"},
 	{"etherfakeaddress", TYPE_STRING, false,        "optional fake hardware address"},
 	{"routerenabled", TYPE_BOOLEAN, false,          "enable NAT/Router module"},
 	{"ftp_port_list", TYPE_STRING, false,           "FTP ports list"},
@@ -131,8 +129,6 @@ void AddPlatformPrefsDefaults(void)
 	PrefsReplaceInt32("mousewheelmode", 1);
 	PrefsReplaceInt32("mousewheellines", 3);
 	PrefsAddBool("idlewait", true);
-	PrefsReplaceBool("etherpermanentaddress", true);
-	PrefsReplaceInt32("ethermulticastmode", 0);
 	PrefsReplaceString("ftp_port_list", "21");
 	PrefsReplaceString("seriala", "COM1");
 	PrefsReplaceString("serialb", "COM2");

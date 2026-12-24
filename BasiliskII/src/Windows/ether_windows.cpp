@@ -34,8 +34,6 @@
 #include "user_strings.h"
 #include "ether.h"
 #include "ether_defs.h"
-#include "b2ether/multiopt.h"
-#include "b2ether/inc/b2ether_hl.h"
 #include "ether_windows.h"
 #include "router/router.h"
 #include "util_windows.h"
@@ -60,12 +58,69 @@
 
 // Ethernet device types
 enum {
-	NET_IF_B2ETHER,
 	NET_IF_ROUTER,
 	NET_IF_SLIRP,
 	NET_IF_TAP,
 	NET_IF_FAKE,
 };
+
+typedef struct _ADAPTER {
+	HANDLE hFile;
+} ADAPTER, *LPADAPTER;
+
+typedef struct _PACKET {
+	OVERLAPPED OverLapped;
+	PVOID Buffer;
+	UINT Length;
+	ULONG BytesReceived;
+	BOOL bIoComplete;
+	BOOL free;
+	struct _PACKET *next;
+} PACKET, *LPPACKET;
+
+static LPPACKET alloc_packet(UINT Length)
+{
+	LPPACKET lpPacket = (LPPACKET)GlobalAllocPtr(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(PACKET));
+	if (lpPacket == NULL) {
+		return NULL;
+	}
+
+	lpPacket->OverLapped.hEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
+	if (!lpPacket->OverLapped.hEvent) {
+		GlobalFreePtr(lpPacket);
+		return NULL;
+	}
+
+	lpPacket->Buffer = GlobalAllocPtr(GMEM_MOVEABLE, 2048);
+	if (!lpPacket->Buffer) {
+		CloseHandle(lpPacket->OverLapped.hEvent);
+		GlobalFreePtr(lpPacket);
+		return NULL;
+	}
+
+	lpPacket->OverLapped.Offset = 0;
+	lpPacket->OverLapped.OffsetHigh = 0;
+	lpPacket->Length = Length;
+	lpPacket->BytesReceived = 0;
+	lpPacket->bIoComplete = FALSE;
+	lpPacket->free = TRUE;
+	return lpPacket;
+}
+
+static void free_packet(LPPACKET lpPacket)
+{
+	if (lpPacket) {
+		if (lpPacket->Buffer) {
+			GlobalFreePtr(lpPacket->Buffer);
+		}
+		if (lpPacket->OverLapped.hEvent) {
+			CloseHandle(lpPacket->OverLapped.hEvent);
+		}
+		GlobalFreePtr(lpPacket);
+	}
+}
+
+static VOID CALLBACK packet_read_completion(DWORD dwErrorCode, DWORD dwNumberOfBytesTransfered, LPOVERLAPPED lpOverlapped);
 
 // TAP-Win32 constants
 #define TAP_VERSION_MIN_MAJOR 7
@@ -88,10 +143,6 @@ enum {
 		CTL_CODE (FILE_DEVICE_PHYSICAL_NETCARD | 8000, request, method, FILE_ANY_ACCESS)
 
 #define OLD_TAP_IOCTL_GET_VERSION		OLD_TAP_CONTROL_CODE (3, METHOD_BUFFERED)
-
-// Options
-bool ether_use_permanent = true;
-static int16 ether_multi_mode = ETHER_MULTICAST_MAC;
 
 // Global variables
 HANDLE ether_th;
@@ -240,19 +291,17 @@ bool ether_init(void)
 	if (name == NULL)
 		return false;
 
-	ether_multi_mode = PrefsFindInt32("ethermulticastmode");
-	ether_use_permanent = PrefsFindBool("etherpermanentaddress");
-
 	// Determine Ethernet device type
 	net_if_type = -1;
-	if (PrefsFindBool("routerenabled") || strcmp(name, "router") == 0)
+	if (PrefsFindBool("routerenabled") || strcmp(name, "router") == 0) {
 		net_if_type = NET_IF_ROUTER;
-	else if (strcmp(name, "slirp") == 0)
+	} else if (strcmp(name, "slirp") == 0) {
 		net_if_type = NET_IF_SLIRP;
-	else if (strcmp(name, "tap") == 0)
+	} else if (strcmp(name, "tap") == 0) {
 		net_if_type = NET_IF_TAP;
-	else
-		net_if_type = NET_IF_B2ETHER;
+	} else {
+		return false;
+	}
 
 	// Initialize NAT-Router
 	if (net_if_type == NET_IF_ROUTER) {
@@ -271,51 +320,8 @@ bool ether_init(void)
 
 	// Open ethernet device
 	decltype(tstr(std::declval<const char*>())) dev_name;
-	switch (net_if_type) {
-	case NET_IF_B2ETHER:
+	if (net_if_type == NET_IF_TAP) {
 		dev_name = tstr(PrefsFindString("etherguid"));
-		if (dev_name == NULL || strcmp(name, "b2ether") != 0)
-			dev_name = tstr(name);
-		break;
-	case NET_IF_TAP:
-		dev_name = tstr(PrefsFindString("etherguid"));
-		break;
-	}
-	if (net_if_type == NET_IF_B2ETHER) {
-		if (dev_name == NULL) {
-			WarningAlert("No ethernet device GUID specified. Ethernet is not available.");
-			goto open_error;
-		}
-
-		fd = PacketOpenAdapter( dev_name.get(), ether_multi_mode );
-		if (!fd) {
-			_sntprintf(buf, lengthof(buf), TEXT("Could not open ethernet adapter %s."), dev_name.get());
-			WarningAlert(buf);
-			goto open_error;
-		}
-
-		// Get Ethernet address
-		if(!PacketGetMAC(fd,ether_addr,ether_use_permanent)) {
-			_sntprintf(buf, lengthof(buf), TEXT("Could not get hardware address of device %s. Ethernet is not available."), dev_name.get());
-			WarningAlert(buf);
-			goto open_error;
-		}
-		D(bug("Real ethernet address %02x %02x %02x %02x %02x %02x\n", ether_addr[0], ether_addr[1], ether_addr[2], ether_addr[3], ether_addr[4], ether_addr[5]));
-
-		const char *ether_fake_address;
-		ether_fake_address = PrefsFindString("etherfakeaddress");
-		if(ether_fake_address && strlen(ether_fake_address) == 12) {
-			char sm[10];
-			strcpy( sm, "0x00" );
-			for( int i=0; i<6; i++ ) {
-				sm[2] = ether_fake_address[i*2];
-				sm[3] = ether_fake_address[i*2+1];
-				ether_addr[i] = (uint8)strtoul(sm,0,0);
-			}
-			D(bug("Fake ethernet address %02x %02x %02x %02x %02x %02x\n", ether_addr[0], ether_addr[1], ether_addr[2], ether_addr[3], ether_addr[4], ether_addr[5]));
-		}
-	}
-	else if (net_if_type == NET_IF_TAP) {
 		if (dev_name == NULL) {
 			WarningAlert("No ethernet device GUID specified. Ethernet is not available.");
 			goto open_error;
@@ -466,13 +472,8 @@ bool ether_init(void)
 		thread_active = false;
 	}
 	if (fd) {
-		switch (net_if_type) {
-		case NET_IF_B2ETHER:
-			PacketCloseAdapter(fd);
-			break;
-		case NET_IF_TAP:
+		if (net_if_type == NET_IF_TAP) {
 			tap_close_adapter(fd);
-			break;
 		}
 		fd = 0;
 	}
@@ -547,13 +548,8 @@ void ether_exit(void)
 
 	// Close ethernet device
 	if (fd) {
-		switch (net_if_type) {
-		case NET_IF_B2ETHER:
-			PacketCloseAdapter(fd);
-			break;
-		case NET_IF_TAP:
+		if (net_if_type == NET_IF_TAP) {
 			tap_close_adapter(fd);
-			break;
 		}
 		fd = 0;
 	}
@@ -785,20 +781,8 @@ void ether_reset(void)
 static int16 ether_do_add_multicast(uint8 *addr)
 {
 	D(bug("ether_add_multicast\n"));
-
-	// We wouldn't need to do this
-	// if(ether_multi_mode != ETHER_MULTICAST_MAC) return noErr;
-
-	switch (net_if_type) {
-	case NET_IF_B2ETHER:
-		if (!PacketAddMulticast( fd, addr)) {
-			D(bug("WARNING: couldn't enable multicast address\n"));
-			return eMultiErr;
-		}
-	default:
-		D(bug("ether_add_multicast: noErr\n"));
-		return noErr;
-	}
+	D(bug("ether_add_multicast: noErr\n"));
+	return noErr;
 }
 
 
@@ -809,19 +793,7 @@ static int16 ether_do_add_multicast(uint8 *addr)
 int16 ether_do_del_multicast(uint8 *addr)
 {
 	D(bug("ether_del_multicast\n"));
-
-	// We wouldn't need to do this
-	// if(ether_multi_mode != ETHER_MULTICAST_MAC) return noErr;
-
-	switch (net_if_type) {
-	case NET_IF_B2ETHER:
-		if (!PacketDelMulticast( fd, addr)) {
-			D(bug("WARNING: couldn't disable multicast address\n"));
-			return eMultiErr;
-		}
-	default:
-		return noErr;
-	}
+	return noErr;
 }
 
 
@@ -951,12 +923,12 @@ static void free_write_packets( void )
 	while(write_packet_pool) {
 		next = write_packet_pool->next;
 		D(bug("Freeing write packet %ld\n",++i));
-		PacketFreePacket(write_packet_pool);
+		free_packet(write_packet_pool);
 		write_packet_pool = next;
 	}
 }
 
-void recycle_write_packet( LPPACKET Packet )
+static void recycle_write_packet( LPPACKET Packet )
 {
 	EnterCriticalSection( &wpool_csection );
 	Packet->next = write_packet_pool;
@@ -983,7 +955,7 @@ static LPPACKET get_write_packet( UINT len )
 		// actually an auto-reset event.
 		if(Packet->OverLapped.hEvent) ResetEvent(Packet->OverLapped.hEvent);
 	} else {
-		Packet = PacketAllocatePacket(fd,len);
+		Packet = alloc_packet(len);
 	}
 
 	D(bug("Pool size after get wr packet = %ld\n",get_write_packet_pool_sz()));
@@ -1015,11 +987,6 @@ unsigned int WINAPI ether_thread_write_packets(void *arg)
 			case NET_IF_FAKE:
 				Packet->bIoComplete = TRUE;
 				recycle_write_packet(Packet);
-				break;
-			case NET_IF_B2ETHER:
-				if(!PacketSendPacket( fd, Packet, FALSE, TRUE )) {
-					// already recycled if async
-				}
 				break;
 			case NET_IF_TAP:
 				if (!tap_send_packet(fd, Packet, FALSE, TRUE)) {
@@ -1297,8 +1264,9 @@ static bool tap_send_packet(
 								TRUE);
 		}
 		lpPacket->bIoComplete = TRUE;
-		if (RecyclingAllowed)
-			PacketFreePacket(lpPacket);
+		if (RecyclingAllowed) {
+			free_packet(lpPacket);
+		}
 	}
 	else {
 		Result = WriteFileEx(fd->hFile,
@@ -1421,7 +1389,7 @@ const uint8 appletalk_zone_multicast_prefix[5] = { 0x09, 0x00, 0x07, 0x00, 0x00 
  *  Packet reception threads
  */
 
-VOID CALLBACK packet_read_completion(
+static VOID CALLBACK packet_read_completion(
 	DWORD dwErrorCode,
 	DWORD dwNumberOfBytesTransfered,
 	LPOVERLAPPED lpOverlapped
@@ -1507,7 +1475,7 @@ static BOOL has_no_completed_io(void)
 static bool allocate_read_packets(void)
 {
 	for( int i=0; i<PACKET_POOL_COUNT; i++ ) {
-		packets[i] = PacketAllocatePacket(fd,1514);
+		packets[i] = alloc_packet(1514);
 		if(!packets[i]) {
 			D(bug("allocate_read_packets: out of memory\n"));
 			return(false);
@@ -1519,7 +1487,7 @@ static bool allocate_read_packets(void)
 static void free_read_packets(void)
 {
 	for( int i=0; i<PACKET_POOL_COUNT; i++ ) {
-		PacketFreePacket(packets[i]);
+		free_packet(packets[i]);
 	}
 }
 
@@ -1536,20 +1504,12 @@ unsigned int WINAPI ether_thread_get_packets_nt(void *arg)
 	// Obey the golden rules; keep the reads pending.
 	while(thread_active) {
 
-		if(net_if_type == NET_IF_B2ETHER || net_if_type == NET_IF_TAP) {
+		if (net_if_type == NET_IF_TAP) {
 			D(bug("Pending reads\n"));
 			for( i=0; thread_active && i<PACKET_POOL_COUNT; i++ ) {
 				if(packets[i]->free) {
 					packets[i]->free = FALSE;
-					BOOLEAN Result;
-					switch (net_if_type) {
-					case NET_IF_B2ETHER:
-						Result = PacketReceivePacket(fd, packets[i], FALSE);
-						break;
-					case NET_IF_TAP:
-						Result = tap_receive_packet(fd, packets[i], FALSE);
-						break;
-					}
+					BOOLEAN Result = tap_receive_packet(fd, packets[i], FALSE);
 					if (Result) {
 						if(packets[i]->bIoComplete) {
 							D(bug("Early io completion...\n"));

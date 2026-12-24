@@ -249,9 +249,6 @@
     <ClCompile Include="..\uae_cpu\cpuemu_nf.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="b2ether\packet32.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="..\CrossPlatform\sigsegv.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -556,15 +553,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\uae_cpu\fpu\types.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="b2ether\multiopt.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="b2ether\inc\b2ether_hl.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="b2ether\inc\ntddpack.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\CrossPlatform\sigsegv.h">
