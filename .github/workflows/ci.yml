@@ -121,9 +121,9 @@ jobs:
           path: Chameleon/src/Windows/Chameleon.exe
           if-no-files-found: error
 
-  # macOS PR builds run on Codemagic (codemagic.yaml) while GitHub Actions
-  # hosted macOS runner pools are capacity-constrained. Keep this job
-  # available via manual workflow_dispatch for ad-hoc testing.
+  # macOS builds run on Codemagic (codemagic.yaml) on pushes to master while
+  # GitHub Actions hosted macOS runner pools are capacity-constrained. Keep
+  # this job available via manual workflow_dispatch for ad-hoc testing.
   macos:
     name: macOS (Universal arm64 + x86_64)
     if: github.event_name == 'workflow_dispatch'

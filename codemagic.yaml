@@ -15,11 +15,11 @@ workflows:
         - /Users/builder/.ccache
     triggering:
       events:
-        - pull_request
+        - push
       branch_patterns:
         - pattern: master
           include: true
-          source: false
+          source: true
       cancel_previous_builds: true
     when:
       changeset:
