@@ -71,6 +71,7 @@
 #include "video.h"
 #include "video_defs.h"
 #include "video_blit.h"
+#include "video_sdl_dynamic.h"
 #include "vm_alloc.h"
 #include "cdrom.h"
 
@@ -123,17 +124,7 @@ const char KEYCODE_FILE_NAME2[] = DATADIR "/BasiliskII_keycodes";
 
 // Global variables
 static uint32 frame_skip;							// Prefs items
-
-// Dynamic refresh (frameskip 0): once the screen has not changed for a
-// while and no events came in, each tick compares only every 8th row, a
-// different one each tick. A change is still found within 8 ticks, and
-// from then on every row is compared again.
-const uint32 DYNAMIC_QUIET_TICKS = 30;
-const uint32 DYNAMIC_ROW_STEP = 8;
-static bool dynamic_events_seen = true;
-static uint32 dynamic_quiet_ticks = 0;
-static uint32 dynamic_phase = 0;
-
+static DynamicRefreshState dynamic_refresh;
 static int16 mouse_wheel_mode;
 static int16 mouse_wheel_lines;
 static bool mouse_wheel_reverse;
@@ -2530,9 +2521,9 @@ static void handle_events(void)
 	int n_events;
 
 	while ((n_events = SDL_PeepEvents(events, n_max_events, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST)) > 0) {
+		dynamic_refresh.on_event();
 		for (int i = 0; i < n_events; i++) {
 			SDL_Event & event = events[i];
-			dynamic_events_seen = true;
 			
 			switch (event.type) {
 
@@ -2833,17 +2824,7 @@ static void update_display_static_bbox(driver_base *drv)
 	bool blit = (int)VIDEO_MODE_DEPTH == VIDEO_DEPTH_16BIT;
 
 	// Which rows to compare this tick
-	uint32 row_step = 1, row_phase = 0;
-	if (frame_skip == 0) {
-		if (dynamic_events_seen) {
-			dynamic_events_seen = false;
-			dynamic_quiet_ticks = 0;
-		}
-		if (dynamic_quiet_ticks >= DYNAMIC_QUIET_TICKS) {
-			row_step = DYNAMIC_ROW_STEP;
-			row_phase = dynamic_phase++ % DYNAMIC_ROW_STEP;
-		}
-	}
+	dynamic_refresh.begin_frame(frame_skip);
 
 	// Allocate bounding boxes for SDL_UpdateRects()
 	const uint32 N_PIXELS = 64;
@@ -2864,18 +2845,10 @@ static void update_display_static_bbox(driver_base *drv)
 		uint32 h = N_PIXELS;
 		if (h > VIDEO_MODE_Y - y)
 			h = VIDEO_MODE_Y - y;
-		// Most frames change nothing: one compare per row finds the rows
-		// that changed, and only bands with such rows are compared per box
-		bool band_dirty = false;
-		for (uint32 j = y + row_phase; j < (y + h); j += row_step) {
-			const uint32 yb = j * bytes_per_row;
-			if (memcmp(&the_buffer[yb], &the_buffer_copy[yb], VIDEO_MODE_X * bytes_per_pixel) != 0) {
-				band_dirty = true;
-				break;
-			}
-		}
-		if (!band_dirty)
+		if (!dynamic_refresh.band_has_changes(the_buffer, the_buffer_copy,
+				y, h, bytes_per_row, VIDEO_MODE_X * bytes_per_pixel)) {
 			continue;
+		}
 		for (uint32 x = 0; x < VIDEO_MODE_X; x += N_PIXELS) {
 			uint32 w = N_PIXELS;
 			if (w > VIDEO_MODE_X - x)
@@ -2910,10 +2883,7 @@ static void update_display_static_bbox(driver_base *drv)
 	if (nr_boxes)
 		update_sdl_video(drv->s, nr_boxes, boxes);
 
-	if (nr_boxes)
-		dynamic_quiet_ticks = 0;
-	else if (dynamic_quiet_ticks < DYNAMIC_QUIET_TICKS)
-		dynamic_quiet_ticks++;
+	dynamic_refresh.end_frame(frame_skip, nr_boxes != 0);
 }
 
 
@@ -3026,6 +2996,8 @@ static void video_refresh_window_static(void)
 
 static void VideoRefreshInit(void)
 {
+	dynamic_refresh.reset();
+
 	// TODO: set up specialised 8bpp VideoRefresh handlers ?
 	if (display_type == DISPLAY_SCREEN) {
 #ifdef ENABLE_VOSF

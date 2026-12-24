@@ -70,6 +70,7 @@
 #include "video.h"
 #include "video_defs.h"
 #include "video_blit.h"
+#include "video_sdl_dynamic.h"
 #include "vm_alloc.h"
 
 #define DEBUG 0
@@ -106,6 +107,7 @@ const char KEYCODE_FILE_NAME[] = DATADIR "/keycodes";
 
 // Global variables
 static uint32 frame_skip;							// Prefs items
+static DynamicRefreshState dynamic_refresh;
 static int16 mouse_wheel_mode;
 static int16 mouse_wheel_lines;
 
@@ -1889,6 +1891,7 @@ static void handle_events(void)
 	int n_events;
 
 	while ((n_events = SDL_PeepEvents(events, n_max_events, SDL_GETEVENT, sdl_eventmask)) > 0) {
+		dynamic_refresh.on_event();
 		for (int i = 0; i < n_events; i++) {
 			SDL_Event const & event = events[i];
 			switch (event.type) {
@@ -2181,6 +2184,9 @@ static void update_display_static_bbox(driver_base *drv)
 {
 	const VIDEO_MODE &mode = drv->mode;
 
+	// Which rows to compare this tick
+	dynamic_refresh.begin_frame(frame_skip);
+
 	// Allocate bounding boxes for SDL_UpdateRects()
 	const uint32 N_PIXELS = 64;
 	const uint32 n_x_boxes = (VIDEO_MODE_X + N_PIXELS - 1) / N_PIXELS;
@@ -2200,6 +2206,10 @@ static void update_display_static_bbox(driver_base *drv)
 		uint32 h = N_PIXELS;
 		if (h > VIDEO_MODE_Y - y)
 			h = VIDEO_MODE_Y - y;
+		if (!dynamic_refresh.band_has_changes(the_buffer, the_buffer_copy,
+				y, h, bytes_per_row, VIDEO_MODE_X * bytes_per_pixel)) {
+			continue;
+		}
 		for (uint32 x = 0; x < VIDEO_MODE_X; x += N_PIXELS) {
 			uint32 w = N_PIXELS;
 			if (w > VIDEO_MODE_X - x)
@@ -2233,6 +2243,8 @@ static void update_display_static_bbox(driver_base *drv)
 	// Refresh display
 	if (nr_boxes)
 		SDL_UpdateRects(drv->s, nr_boxes, boxes);
+
+	dynamic_refresh.end_frame(frame_skip, nr_boxes != 0);
 }
 
 
@@ -2345,6 +2357,8 @@ static void video_refresh_window_static(void)
 
 static void VideoRefreshInit(void)
 {
+	dynamic_refresh.reset();
+
 	// TODO: set up specialised 8bpp VideoRefresh handlers ?
 	if (display_type == DISPLAY_SCREEN) {
 #ifdef ENABLE_VOSF
