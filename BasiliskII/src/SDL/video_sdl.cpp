@@ -2166,8 +2166,9 @@ static void update_display_static_bbox(driver_base *drv)
 				break;
 			}
 		}
-		if (!band_dirty)
+		if (!band_dirty) {
 			continue;
+		}
 		for (uint32 x = 0; x < VIDEO_MODE_X; x += N_PIXELS) {
 			uint32 w = N_PIXELS;
 			if (w > VIDEO_MODE_X - x)
@@ -2202,10 +2203,13 @@ static void update_display_static_bbox(driver_base *drv)
 	if (nr_boxes)
 		SDL_UpdateRects(drv->s, nr_boxes, boxes);
 
-	if (nr_boxes)
-		dynamic_quiet_ticks = 0;
-	else if (dynamic_quiet_ticks < DYNAMIC_QUIET_TICKS)
-		dynamic_quiet_ticks++;
+	if (frame_skip == 0) {
+		if (nr_boxes) {
+			dynamic_quiet_ticks = 0;
+		} else if (dynamic_quiet_ticks < DYNAMIC_QUIET_TICKS) {
+			dynamic_quiet_ticks++;
+		}
+	}
 }
 
 
@@ -2320,6 +2324,10 @@ static void video_refresh_window_static(void)
 
 static void VideoRefreshInit(void)
 {
+	dynamic_events_seen = true;
+	dynamic_quiet_ticks = 0;
+	dynamic_phase = 0;
+
 	// TODO: set up specialised 8bpp VideoRefresh handlers ?
 	if (display_type == DISPLAY_SCREEN) {
 #if ENABLE_VOSF && (REAL_ADDRESSING || DIRECT_ADDRESSING)
