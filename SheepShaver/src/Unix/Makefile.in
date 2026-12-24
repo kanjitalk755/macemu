@@ -91,7 +91,7 @@ $(APP)_app: $(APP) ../MacOSX/Info.plist ../MacOSX/$(APP)$(ICNS_SUFFIX).icns ../M
 	./cpr.sh $(APP) $(APP_APP)/Contents/MacOS/
 	strip -x $(APP_APP)/Contents/MacOS/$(APP)
 	mkdir -p $(APP_APP)/Contents/Resources
-	./cpr.sh ../MacOSX/SheepShaver$(ICNS_SUFFIX).icns $(APP_APP)/Contents/Resources/SheepShaver.icns
+	cp -f ../MacOSX/SheepShaver$(ICNS_SUFFIX).icns $(APP_APP)/Contents/Resources/SheepShaver.icns
 	codesign --force --sign - --entitlements ../MacOSX/SheepShaver.entitlements $(APP_APP)
 
 universal_app:
