@@ -30,7 +30,7 @@
 #include <sys/types.h>
 #include <sys/timeb.h>
 
-#include "main.h"
+#include <main.h>
 
 static inline void __cdecl vwinbug(const char *s, va_list vargs)
 {

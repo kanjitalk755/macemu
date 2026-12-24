@@ -4,7 +4,11 @@
 #include "sysdeps.h"
 #include "emu_mode.h"
 #include "user_strings.h"
+#ifdef _WIN32
+#include "user_strings_windows.h"
+#else
 #include "user_strings_unix.h"
+#endif
 
 static user_string_def common_strings[] = {
 	{STR_READING_ROM_FILE, "Reading ROM file...\n"},
@@ -60,8 +64,13 @@ static user_string_def common_strings[] = {
 	{STR_WINDOW_TITLE_GRABBED_POST, "F5 to release)"},
 	{STR_WINDOW_ITEM_REFRESH, "Refresh Rate"},
 	{STR_WINDOW_ITEM_MOUNT, "Mount"},
+#ifdef _WIN32
+	{STR_EXTFS_NAME, "My Computer"},
+	{STR_EXTFS_VOLUME_NAME, "My Computer"},
+#else
 	{STR_EXTFS_NAME, "Unix Directory Tree"},
 	{STR_EXTFS_VOLUME_NAME, "Unix"},
+#endif
 	{STR_IGNORESEGV_CTRL, "Ignore Illegal Memory Accesses"},
 	{STR_NO_XVISUAL_ERR, "Cannot obtain appropriate X visual."},
 	{STR_UNSUPP_DEPTH_ERR, "Unsupported color depth of screen."},
@@ -78,6 +87,10 @@ static user_string_def common_strings[] = {
 	{STR_NO_AUDIO_WARN, "No audio device found, audio output will be disabled."},
 	{STR_KEYCODE_FILE_WARN, "Cannot open keycode translation file %s (%s)."},
 	{STR_KEYCODE_VENDOR_WARN, "Cannot find vendor '%s' in keycode translation file %s."},
+#ifdef _WIN32
+	{STR_SIGSEGV_INSTALL_ERR, "Cannot install SIGSEGV handler (%s)."},
+	{STR_NO_WIN32_NT_4, "Basilisk II / SheepShaver does not run on Windows NT versions less than 4.0."},
+#endif
 	{-1, NULL}
 };
 
@@ -222,3 +235,20 @@ const char *GetString(int num)
 	}
 	return "<unknown>";
 }
+
+#ifdef _WIN32
+std::unique_ptr<wchar_t[]> GetStringW(int num)
+{
+	auto str = GetString(num);
+	if (str == nullptr)
+		return nullptr;
+
+	auto length = MultiByteToWideChar(CP_ACP, 0, str, -1, nullptr, 0);
+	if (length == 0)
+		return nullptr;
+
+	auto p = std::unique_ptr<wchar_t[]>(new wchar_t[length]);
+	MultiByteToWideChar(CP_ACP, 0, str, -1, p.get(), length);
+	return p;
+}
+#endif

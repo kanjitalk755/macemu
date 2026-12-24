@@ -20,7 +20,7 @@
  *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-#include "sysdeps.h"
+#include <sysdeps.h>
 
 #include <process.h>
 #include <windowsx.h>
@@ -54,7 +54,13 @@
 #endif
 
 #include "debug.h"
+#include "emu_mode.h"
 
+#ifdef CHAMELEON_SS_CORE
+extern uint8 ether_addr[6]; // global B2 ether_addr shared with Windows router
+#endif
+
+SS_NS_BEGIN
 
 // Ethernet device types
 enum {
@@ -389,6 +395,9 @@ bool ether_init(void)
 		memcpy( ether_addr, router_mac_addr, 6 );
 		D(bug("Fake ethernet address (same as router) %02x %02x %02x %02x %02x %02x\n", ether_addr[0], ether_addr[1], ether_addr[2], ether_addr[3], ether_addr[4], ether_addr[5]));
 	}
+#ifdef CHAMELEON_SS_CORE
+	memcpy(::ether_addr, ether_addr, 6);
+#endif
 
 	// Start packet reception thread
 	int_ack = CreateSemaphore( 0, 0, 1, NULL);
@@ -1086,7 +1095,7 @@ static void final_queue(void)
 	}
 }
 
-void enqueue_packet( const uint8 *buf, int sz )
+static void enqueue_packet_impl( const uint8 *buf, int sz )
 {
 	EnterCriticalSection( &queue_csection );
 	if(queue[queue_inx].sz > 0) {
@@ -1104,6 +1113,13 @@ void enqueue_packet( const uint8 *buf, int sz )
 	}
 	LeaveCriticalSection( &queue_csection );
 }
+
+#ifndef CHAMELEON_UNIFIED
+void enqueue_packet( const uint8 *buf, int sz )
+{
+	enqueue_packet_impl(buf, sz);
+}
+#endif
 
 static int dequeue_packet( uint8 *buf )
 {
@@ -1326,14 +1342,22 @@ static bool tap_receive_packet(LPADAPTER fd, LPPACKET lpPacket, BOOLEAN Sync)
  *  SLIRP output buffer glue
  */
 
+#ifndef CHAMELEON_UNIFIED
 int slirp_can_output(void)
 {
 	return 1;
 }
+#endif
 
+#ifdef CHAMELEON_SS_CORE
+extern "C" void ss_slirp_output(const uint8 *packet, int len)
+#elif defined(CHAMELEON_UNIFIED)
+extern "C" void b2_slirp_output(const uint8 *packet, int len)
+#else
 void slirp_output(const uint8 *packet, int len)
+#endif
 {
-	enqueue_packet(packet, len);
+	enqueue_packet_impl(packet, len);
 }
 
 unsigned int WINAPI slirp_receive_func(void *arg)
@@ -1434,7 +1458,7 @@ static VOID CALLBACK packet_read_completion(
 			}
 			if(dwNumberOfBytesTransfered) {
 				if(net_if_type != NET_IF_ROUTER || !router_read_packet((uint8 *)lpPacket->Buffer, dwNumberOfBytesTransfered)) {
-					enqueue_packet( (LPBYTE)lpPacket->Buffer, dwNumberOfBytesTransfered );
+					enqueue_packet_impl( (LPBYTE)lpPacket->Buffer, dwNumberOfBytesTransfered );
 				}
 			}
 		}
@@ -1695,6 +1719,8 @@ static int slirp_add_redir(const char *redir_str)
 	WarningAlert(str);
 	return -1;
 }
+
+SS_NS_END
 #if DEBUG
 #pragma optimize("",on)
 #endif

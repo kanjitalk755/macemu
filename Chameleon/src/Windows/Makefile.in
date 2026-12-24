@@ -1,0 +1,232 @@
+# Windows (MSYS2/MinGW) Makefile for Chameleon (Unified Basilisk II + SheepShaver)
+
+@SET_MAKE@
+SHELL = /bin/sh
+
+CC = @CC@
+CXX = @CXX@
+AR = @AR@
+STRIP = @STRIP@
+WINDRES = @WINDRES@
+PERL = @PERL@
+
+SDL_CFLAGS = @SDL_CFLAGS@
+SDL_LIBS = @SDL_LIBS@
+SLIRP_CFLAGS = @SLIRP_CFLAGS@
+
+CFLAGS = @CFLAGS@ $(SDL_CFLAGS)
+CXXFLAGS = @CXXFLAGS@ $(SDL_CFLAGS)
+CPPFLAGS = @CPPFLAGS@
+LDFLAGS = @LDFLAGS@ -static -static-libgcc -static-libstdc++
+LIBS = @LIBS@
+WIN_RES_OBJS = @WIN_RES_OBJS@
+
+B2_SRC = ../../../BasiliskII/src
+SS_SRC = ../../../SheepShaver/src
+CH_SRC = ..
+
+APP = Chameleon.exe
+
+BASE_DEFS   = -DHAVE_CONFIG_H -DCHAMELEON_UNIFIED
+COMMON_DEFS = $(BASE_DEFS) -DDIRECT_ADDRESSING @COMMON_JIT_DEFS@
+B2_DEFS     = $(BASE_DEFS) -DDIRECT_ADDRESSING -DFPU_UAE
+SS_DEFS     = $(BASE_DEFS) -DCHAMELEON_SS_CORE @SS_JIT_DEFS@
+
+SHARED_INC  = -I$(B2_SRC)/CrossPlatform -I$(B2_SRC)/SDL -I$(B2_SRC)/slirp
+IMGUI_INC   = -I$(B2_SRC)/third_party/imgui -I$(B2_SRC)/third_party/imgui/backends -I$(B2_SRC)/third_party/imgui/misc/cpp
+
+COMMON_INC = -I$(CH_SRC)/include_shared -I$(CH_SRC)/include -I. -I$(B2_SRC)/include -I$(B2_SRC)/Windows $(SHARED_INC) $(IMGUI_INC)
+B2_INC     = -I$(CH_SRC)/include_shared -I. -I$(B2_SRC)/include -I$(B2_SRC)/Windows -I$(B2_SRC)/uae_cpu $(SHARED_INC)
+SS_INC     = -I$(CH_SRC)/include_shared -I. -I$(SS_SRC)/include -I$(SS_SRC)/Windows -I$(B2_SRC)/Windows \
+	-I$(SS_SRC)/kpx_cpu/include -I$(SS_SRC)/kpx_cpu/src \
+	-I$(SS_SRC)/gfxaccel -I$(SS_SRC)/gfxaccel/include -I$(SS_SRC)/gfxaccel/gl \
+	-I$(B2_SRC)/include $(SHARED_INC)
+
+OBJ_COMMON = obj_common
+OBJ_B2     = obj_b2
+OBJ_SS     = obj_ss
+
+# -------------------------------------------------------------------------
+# 1. Shared common library (compiled once)
+# -------------------------------------------------------------------------
+COMMON_SRCS = \
+	main_chameleon.cpp emu_runtime.cpp chameleon_icon.cpp prefs_items_unified.cpp user_strings_unified.cpp launcher_app.cpp \
+	prefs.cpp vm_bundle.cpp timer.cpp adb.cpp sony.cpp disk.cpp cdrom.cpp scsi.cpp audio.cpp extfs.cpp bincue.cpp \
+	vm_alloc.cpp sigsegv.cpp video_blit.cpp \
+	sys_windows.cpp prefs_windows.cpp timer_windows.cpp serial_windows.cpp clip_windows.cpp extfs_windows.cpp posix_emu.cpp util_windows.cpp \
+	scsi_dummy.cpp \
+	audio_sdl.cpp audio_sdl3.cpp vm_process.cpp prefs_editor_imgui.cpp imgui_prefs_ui.cpp \
+	imgui.cpp imgui_draw.cpp imgui_tables.cpp imgui_widgets.cpp imgui_stdlib.cpp \
+	@IMGUI_SDL_SRCS@ @SANDBOX_SRCS@
+
+COMMON_CDENABLE = cache.cpp eject_nt.cpp ntcd.cpp
+COMMON_ROUTER   = arp.cpp dump.cpp dynsockets.cpp ftp.cpp icmp.cpp iphelp.cpp ipsocket.cpp router.cpp tcp.cpp udp.cpp
+COMMON_ROUTER_MIB = interfaces.cpp mibaccess.cpp
+COMMON_SLIRP    = bootp.c cksum.c debug.c if.c ip_icmp.c ip_input.c ip_output.c mbuf.c misc.c sbuf.c slirp.c socket.c tcp_input.c tcp_output.c tcp_subr.c tcp_timer.c tftp.c udp.c
+
+COMMON_OBJS = \
+	$(addprefix $(OBJ_COMMON)/,$(addsuffix .o,$(basename $(COMMON_SRCS)))) \
+	$(addprefix $(OBJ_COMMON)/cdenable_,$(addsuffix .o,$(basename $(COMMON_CDENABLE)))) \
+	$(addprefix $(OBJ_COMMON)/router_,$(addsuffix .o,$(basename $(COMMON_ROUTER)))) \
+	$(addprefix $(OBJ_COMMON)/router_mib_,$(addsuffix .o,$(basename $(COMMON_ROUTER_MIB)))) \
+	$(addprefix $(OBJ_COMMON)/slirp_,$(addsuffix .o,$(basename $(COMMON_SLIRP))))
+
+# -------------------------------------------------------------------------
+# 2. Basilisk II (68k) core library
+# -------------------------------------------------------------------------
+B2_SRCS = \
+	b2_bridge.cpp \
+	main.cpp rom_patches.cpp slot_rom.cpp rsrc_patches.cpp emul_op.cpp macos_util.cpp xpram.cpp serial.cpp ether.cpp video.cpp \
+	main_windows.cpp xpram_windows.cpp ether_windows.cpp \
+	video_sdl.cpp video_sdl2.cpp video_sdl3.cpp \
+	basilisk_glue.cpp newcpu.cpp readcpu.cpp fpu_uae.cpp \
+	cpudefs.cpp cpustbl.cpp cpuemu1.cpp cpuemu2.cpp cpuemu3.cpp cpuemu4.cpp cpuemu5.cpp cpuemu6.cpp cpuemu7.cpp cpuemu8.cpp
+
+B2_OBJS = $(addprefix $(OBJ_B2)/,$(addsuffix .o,$(basename $(B2_SRCS))))
+
+# -------------------------------------------------------------------------
+# 3. SheepShaver (PowerPC) core library
+# -------------------------------------------------------------------------
+SS_SRCS = \
+	ss_bridge.cpp \
+	main.cpp rom_patches.cpp rsrc_patches.cpp emul_op.cpp name_registry.cpp macos_util.cpp xpram.cpp gfxaccel.cpp video.cpp ether.cpp thunks.cpp serial.cpp \
+	main_windows.cpp xpram_windows.cpp ether_windows.cpp \
+	video_sdl.cpp video_sdl2.cpp video_sdl3.cpp \
+	@SS_CPU_SRCS@
+
+SS_GFX_SRCS = @GFXACCEL_SRCS@
+
+SS_OBJS = \
+	$(addprefix $(OBJ_SS)/,$(addsuffix .o,$(basename $(SS_SRCS)))) \
+	$(addprefix $(OBJ_SS)/gfx_,$(addsuffix .o,$(notdir $(basename $(SS_GFX_SRCS)))))
+
+.PHONY: all clean distclean
+.DELETE_ON_ERROR:
+
+all: $(APP)
+
+$(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS):
+	mkdir -p $@
+
+libchameleon_common.a: $(COMMON_OBJS)
+	$(AR) rcs $@ $(COMMON_OBJS)
+
+libchameleon_b2.a: $(B2_OBJS)
+	$(AR) rcs $@ $(B2_OBJS)
+
+libchameleon_ss.a: $(SS_OBJS)
+	$(AR) rcs $@ $(SS_OBJS)
+
+$(OBJ_COMMON)/Chameleon_res.o: Chameleon.rc Chameleon.ico | $(OBJ_COMMON)
+	$(WINDRES) -I. -O coff $< $@
+
+$(APP): libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(WIN_RES_OBJS)
+	$(CXX) -o $@ $(LDFLAGS) $(OBJ_COMMON)/main_chameleon.o $(WIN_RES_OBJS) \
+		-Wl,--start-group libchameleon_b2.a libchameleon_ss.a libchameleon_common.a -Wl,--end-group \
+		$(LIBS) $(SDL_LIBS)
+
+# -------------------------------------------------------------------------
+# Compile rules: COMMON
+# -------------------------------------------------------------------------
+COMPILE_COMMON_CXX = $(CXX) $(CPPFLAGS) $(COMMON_INC) $(COMMON_DEFS) $(CXXFLAGS) -c $< -o $@
+COMPILE_COMMON_CC  = $(CC)  $(CPPFLAGS) $(COMMON_INC) $(COMMON_DEFS) $(CFLAGS) -c $< -o $@
+
+$(OBJ_COMMON)/chameleon_icon.o: chameleon_icon_data.h
+
+chameleon_icon_data.h: $(CH_SRC)/gen_icon_data.pl $(B2_SRC)/MacOSX/BasiliskII.icns $(SS_SRC)/MacOSX/SheepShaver.icns
+	$(PERL) $(CH_SRC)/gen_icon_data.pl $(B2_SRC)/MacOSX/BasiliskII.icns $(SS_SRC)/MacOSX/SheepShaver.icns $@
+
+$(OBJ_COMMON)/%.o: $(CH_SRC)/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/%.c | $(OBJ_COMMON) ; $(COMPILE_COMMON_CC)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/CrossPlatform/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/Windows/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/Windows/%.c | $(OBJ_COMMON) ; $(COMPILE_COMMON_CC)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/dummy/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/SDL/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/third_party/imgui/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/third_party/imgui/misc/cpp/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/%.o: $(B2_SRC)/third_party/imgui/backends/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/cdenable_%.o: $(B2_SRC)/Windows/cdenable/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/router_%.o: $(B2_SRC)/Windows/router/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/router_mib_%.o: $(B2_SRC)/Windows/router/mib/%.cpp | $(OBJ_COMMON) ; $(COMPILE_COMMON_CXX)
+$(OBJ_COMMON)/slirp_%.o: $(B2_SRC)/slirp/%.c | $(OBJ_COMMON)
+	$(CC) $(CPPFLAGS) $(COMMON_INC) $(COMMON_DEFS) $(CFLAGS) $(SLIRP_CFLAGS) -c $< -o $@
+
+# -------------------------------------------------------------------------
+# Compile rules: B2 core + UAE 68k codegen
+# -------------------------------------------------------------------------
+B2_CXXFLAGS    = $(CXXFLAGS) -fwrapv
+COMPILE_B2_CXX = $(CXX) $(CPPFLAGS) $(B2_INC) $(B2_DEFS) $(B2_CXXFLAGS) -c $< -o $@
+COMPILE_B2_CC  = $(CC)  $(CPPFLAGS) $(B2_INC) $(B2_DEFS) $(CFLAGS) -c $< -o $@
+
+$(OBJ_B2)/b2_bridge.o: $(CH_SRC)/b2_bridge.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+$(OBJ_B2)/%.o: $(B2_SRC)/%.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+$(OBJ_B2)/%.o: $(B2_SRC)/Windows/%.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+$(OBJ_B2)/%.o: $(B2_SRC)/SDL/%.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+$(OBJ_B2)/%.o: $(B2_SRC)/uae_cpu/%.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+$(OBJ_B2)/%.o: $(B2_SRC)/uae_cpu/%.c | $(OBJ_B2) ; $(COMPILE_B2_CC)
+$(OBJ_B2)/fpu_uae.o: $(B2_SRC)/uae_cpu/fpu/fpu_uae.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+
+HOST_CFLAGS   = @CFLAGS@
+HOST_CXXFLAGS = @CXXFLAGS@
+
+$(OBJ_B2)/host_build68k.o: $(B2_SRC)/uae_cpu/build68k.c | $(OBJ_B2)
+	$(CC) $(CPPFLAGS) $(B2_INC) $(B2_DEFS) $(HOST_CFLAGS) -c $< -o $@
+$(OBJ_B2)/host_gencpu.o: $(B2_SRC)/uae_cpu/gencpu.c | $(OBJ_B2)
+	$(CC) $(CPPFLAGS) $(B2_INC) $(B2_DEFS) $(HOST_CFLAGS) -c $< -o $@
+$(OBJ_B2)/host_readcpu.o: $(B2_SRC)/uae_cpu/readcpu.cpp | $(OBJ_B2)
+	$(CXX) $(CPPFLAGS) $(B2_INC) $(B2_DEFS) $(HOST_CXXFLAGS) -c $< -o $@
+$(OBJ_B2)/host_cpudefs.o: cpudefs.cpp | $(OBJ_B2)
+	$(CXX) $(CPPFLAGS) $(B2_INC) $(B2_DEFS) $(HOST_CXXFLAGS) -c $< -o $@
+
+$(OBJ_B2)/build68k.exe: $(OBJ_B2)/host_build68k.o
+	$(CC) -o $@ $<
+$(OBJ_B2)/gencpu.exe: $(OBJ_B2)/host_gencpu.o $(OBJ_B2)/host_readcpu.o $(OBJ_B2)/host_cpudefs.o
+	$(CXX) -o $@ $(OBJ_B2)/host_gencpu.o $(OBJ_B2)/host_readcpu.o $(OBJ_B2)/host_cpudefs.o
+
+cpudefs.cpp: $(OBJ_B2)/build68k.exe $(B2_SRC)/uae_cpu/table68k
+	$(OBJ_B2)/build68k.exe $(B2_SRC)/uae_cpu/table68k > cpudefs.cpp
+cpuemu.cpp: $(OBJ_B2)/gencpu.exe
+	$(OBJ_B2)/gencpu.exe
+cpustbl.cpp cputbl.h: cpuemu.cpp
+
+$(OBJ_B2)/cpudefs.o: cpudefs.cpp | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+$(OBJ_B2)/cpustbl.o: cpustbl.cpp cputbl.h | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+$(OBJ_B2)/newcpu.o: $(B2_SRC)/uae_cpu/newcpu.cpp cputbl.h | $(OBJ_B2) ; $(COMPILE_B2_CXX)
+$(OBJ_B2)/cpuemu%.o: cpuemu.cpp cputbl.h | $(OBJ_B2)
+	$(CXX) $(CPPFLAGS) $(B2_INC) $(B2_DEFS) -DPART_$* $(B2_CXXFLAGS) -c $< -o $@
+
+# -------------------------------------------------------------------------
+# Compile rules: SS core + KPX PPC + gfxaccel
+# -------------------------------------------------------------------------
+COMPILE_SS_CXX = $(CXX) $(CPPFLAGS) $(SS_INC) $(SS_DEFS) $(CXXFLAGS) -c $< -o $@
+COMPILE_SS_CC  = $(CC)  $(CPPFLAGS) $(SS_INC) $(SS_DEFS) $(CFLAGS) -c $< -o $@
+
+$(OBJ_SS)/ss_bridge.o: $(CH_SRC)/ss_bridge.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/xpram.o: $(B2_SRC)/xpram.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/xpram_windows.o: $(B2_SRC)/Windows/xpram_windows.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/ether_windows.o: $(B2_SRC)/Windows/ether_windows.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/Windows/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(B2_SRC)/Windows/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(B2_SRC)/SDL/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/%.c | $(OBJ_SS) ; $(COMPILE_SS_CC)
+$(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/src/mathlib/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/src/cpu/jit/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/src/cpu/ppc/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/%.o: $(SS_SRC)/kpx_cpu/src/utils/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/gfx_%.o: $(SS_SRC)/gfxaccel/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+$(OBJ_SS)/gfx_%.o: $(SS_SRC)/gfxaccel/gl/%.cpp | $(OBJ_SS) ; $(COMPILE_SS_CXX)
+
+GENEXECPL = $(SS_SRC)/kpx_cpu/src/cpu/ppc/genexec.pl
+ppc-execute-impl.cpp: $(SS_SRC)/kpx_cpu/src/cpu/ppc/ppc-decode.cpp $(GENEXECPL)
+	$(CXX) -E $(CPPFLAGS) $(SS_INC) $(SS_DEFS) -DGENEXEC $< | $(PERL) $(GENEXECPL) > $@
+$(OBJ_SS)/ppc-execute.o: ppc-execute-impl.cpp
+
+clean:
+	rm -rf $(APP) chameleon_icon_data.h libchameleon_common.a libchameleon_b2.a libchameleon_ss.a $(OBJ_COMMON) $(OBJ_B2) $(OBJ_SS) cpudefs.cpp cpuemu.cpp cpuemu_nf.cpp cpustbl.cpp cpustbl_nf.cpp cputbl.h ppc-execute-impl.cpp
+
+distclean: clean
+	rm -rf autom4te.cache Makefile config.cache config.*.cache config.log config.status config.h config.h.in configure aclocal.m4

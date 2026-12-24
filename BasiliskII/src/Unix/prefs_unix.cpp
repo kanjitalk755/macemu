@@ -29,7 +29,7 @@ using std::string;
 
 // Platform-specific preferences items
 prefs_desc platform_prefs_items[] = {
-#if defined(SHEEPSHAVER) && !defined(CHAMELEON_UNIFIED)
+#ifdef SHEEPSHAVER
 	{"ether", TYPE_STRING, false,          "device name of Mac ethernet adapter"},
 	{"etherconfig", TYPE_STRING, false,    "path of network config script"},
 	{"keycodes", TYPE_BOOLEAN, false,      "use keycodes rather than keysyms to decode keyboard"},

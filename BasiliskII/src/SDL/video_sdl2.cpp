@@ -346,12 +346,13 @@ static inline int get_customized_color_depth(int default_depth)
  */
 
 #ifdef WIN32
+SS_NS_END
 #include <dbt.h>
-static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
-
 extern void SysMediaArrived(void);
 extern void SysMediaRemoved(void);
 extern HWND GetMainWindowHandle(void);
+SS_NS_BEGIN
+static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
 
 static LRESULT CALLBACK windows_message_handler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {

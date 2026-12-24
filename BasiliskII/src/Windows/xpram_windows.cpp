@@ -18,7 +18,7 @@
  *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-#include "sysdeps.h"
+#include <sysdeps.h>
 
 #include <string>
 typedef std::basic_string<TCHAR> tstring;
@@ -28,6 +28,9 @@ typedef std::basic_string<TCHAR> tstring;
 #include "prefs.h"
 #include "util_windows.h"
 #include "vm_bundle.h"
+#include "emu_mode.h"
+
+SS_NS_BEGIN
 
 // XPRAM file name and path
 #if POWERPC_ROM
@@ -124,3 +127,5 @@ void ZapPRAM(void)
 	// Delete file
 	DeleteFile(xpram_path.c_str());
 }
+
+SS_NS_END

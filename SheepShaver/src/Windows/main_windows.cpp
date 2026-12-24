@@ -59,6 +59,23 @@
 #define SDL_EVENT_KEY_DOWN	SDL_KEYDOWN
 #endif
 
+#include <string>
+typedef std::basic_string<TCHAR> tstring;
+extern tstring UserPrefsPath; // from prefs_windows.cpp
+DWORD win_os;			// Windows OS id
+DWORD win_os_major;		// Windows OS version major
+
+extern void emul_ppc(uint32 start);
+extern void init_emul_ppc(void);
+extern void exit_emul_ppc(void);
+extern sigsegv_return_t sigsegv_handler(sigsegv_info_t *sip);
+
+#ifdef MEM_BULK
+uint8 gKernelData[0x2000];
+#endif
+
+SS_NS_BEGIN
+
 // Constants
 const char ROM_FILE_NAME[] = "ROM";
 const char ROM_FILE_NAME2[] = "Mac OS ROM";
@@ -80,12 +97,6 @@ int64 BusClockSpeed;	// Bus clock speed (Hz)
 int64 TimebaseSpeed;	// Timebase clock speed (Hz)
 uint8 *RAMBaseHost;		// Base address of Mac RAM (host address space)
 uint8 *ROMBaseHost;		// Base address of Mac ROM (host address space)
-DWORD win_os;			// Windows OS id
-DWORD win_os_major;		// Windows OS version major
-
-#ifdef MEM_BULK
-uint8 gKernelData[0x2000];
-#endif
 
 // Global variables
 static int kernel_area = -1;				// SHM ID of Kernel Data area
@@ -103,11 +114,13 @@ static volatile bool tick_thread_cancel;	// Flag: Cancel 60Hz thread
 static HANDLE tick_thread = NULL;			// 60Hz thread
 static uintptr sig_stack = 0;				// Stack for PowerPC interrupt routine
 
+SS_NS_END
 uint32  SheepMem::page_size;				// Size of a native page
 uintptr SheepMem::zero_page = 0;			// Address of ro page filled in with zeros
 uintptr SheepMem::base = 0x51000000;		// Address of SheepShaver data
 uintptr SheepMem::proc;						// Bottom address of SheepShave procedures
 uintptr SheepMem::data;						// Top of SheepShaver data (stack like storage)
+SS_NS_BEGIN
 
 static HHOOK keyboard_hook;					// Hook for intercepting windows key events
 
@@ -120,10 +133,6 @@ static DWORD WINAPI nvram_func(void *arg);
 static DWORD WINAPI tick_func(void *arg);
 
 static void jump_to_rom(uint32 entry);
-extern void emul_ppc(uint32 start);
-extern void init_emul_ppc(void);
-extern void exit_emul_ppc(void);
-sigsegv_return_t sigsegv_handler(sigsegv_info_t *sip);
 static LRESULT CALLBACK low_level_keyboard_hook(int nCode, WPARAM wParam, LPARAM lParam);
 
 
@@ -166,7 +175,7 @@ static void usage(const char *prg_name)
 	exit(0);
 }
 
-int main(int argc, char **argv)
+int RunEmulator(int argc, char **argv)
 {
 	char str[256];
 	const char *vmdir = NULL;
@@ -193,8 +202,7 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "--config") == 0) {
 			argv[i++] = NULL;
 			if (i < argc) {
-				extern std::string UserPrefsPath; // from prefs_windows.cpp
-				UserPrefsPath = to_tstring(argv[i]);
+				::UserPrefsPath = to_tstring(argv[i]);
 				argv[i] = NULL;
 			}
 		} else if (TryConsumeVmDirArg(argc, argv, i, &vmdir)) {
@@ -452,6 +460,13 @@ quit:
 	return 0;
 }
 
+#ifndef CHAMELEON_UNIFIED
+int main(int argc, char **argv)
+{
+	return RunEmulator(argc, argv);
+}
+#endif
+
 
 /*
  *  Cleanup and quit
@@ -689,6 +704,7 @@ static DWORD tick_func(void *arg)
 }
 
 
+#ifndef CHAMELEON_UNIFIED
 /*
  *  Mutexes
  */
@@ -716,6 +732,7 @@ void B2_delete_mutex(B2_mutex *mutex)
 {
 	delete mutex;
 }
+#endif // !CHAMELEON_UNIFIED
 
 
 /*
@@ -764,8 +781,10 @@ void EnableInterrupt(void)
  *  Helpers to share 32-bit addressable data with MacOS
  */
 
+SS_NS_END
 bool SheepMem::Init(void)
 {
+	SS_NS_USING;
 	// Size of a native page
 	page_size = vm_get_page_size();
 
@@ -792,6 +811,7 @@ bool SheepMem::Init(void)
 
 void SheepMem::Exit(void)
 {
+	SS_NS_USING;
 	if (data) {
 		// Delete SheepShaver globals
 		vm_mac_release(base, size);
@@ -800,6 +820,7 @@ void SheepMem::Exit(void)
 		vm_mac_release(sig_stack, SIG_STACK_SIZE);
 	}
 }
+SS_NS_BEGIN
 
 
 /*
@@ -807,10 +828,11 @@ void SheepMem::Exit(void)
  */
 
 #ifdef USE_SDL_VIDEO
+extern SDL_Window *sdl_window;
+#ifndef CHAMELEON_UNIFIED
 #if !SDL_VERSION_ATLEAST(3, 0, 0)
 #include <SDL_syswm.h>
 #endif
-extern SDL_Window *sdl_window;
 HWND GetMainWindowHandle(void)
 {
 	if (!sdl_window) {
@@ -825,9 +847,11 @@ HWND GetMainWindowHandle(void)
 	return SDL_GetWindowWMInfo(sdl_window, &wmInfo) ? wmInfo.info.win.window : NULL;
 #endif
 }
+#endif // !CHAMELEON_UNIFIED
 #endif
 
 
+#ifndef CHAMELEON_UNIFIED
 /*
  *  Display alert
  */
@@ -875,6 +899,7 @@ bool ChoiceAlert(const char *text, const char *pos, const char *neg)
 	printf(GetString(STR_SHELL_WARNING_PREFIX), text);
 	return false;	//!!
 }
+#endif // !CHAMELEON_UNIFIED
 
 /*
  *  Low level keyboard hook allowing us to intercept events involving the Windows key
@@ -920,3 +945,5 @@ static LRESULT CALLBACK low_level_keyboard_hook(int nCode, WPARAM wParam, LPARAM
 	// If we fall here, we weren't supposed to intercept it.
 	return CallNextHookEx(keyboard_hook, nCode, wParam, lParam);
 }
+
+SS_NS_END

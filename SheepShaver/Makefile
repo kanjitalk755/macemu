@@ -90,6 +90,7 @@ links:
 	       Windows/util_windows.h Windows/xpram_windows.cpp \
 	       Windows/serial_windows.cpp Windows/router \
 	       Windows/ether_windows.h Windows/ether_windows.cpp \
+	       Windows/prefs_windows.cpp \
 	       uae_cpu/compiler/codegen_x86.h'; \
 	PREFIX="../"; case $(B2_TOPDIR) in /*) PREFIX="";; esac; \
 	for i in $$list; do \

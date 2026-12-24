@@ -84,6 +84,7 @@ using std::string;
 #include "main.h"
 #include "vm_alloc.h"
 #include "sigsegv.h"
+#include "emu_mode.h"
 
 #if USE_JIT
 extern void flush_icache_range(uint8 *start, uint32 size); // from compemu_support.cpp
@@ -318,12 +319,8 @@ extern string UserPrefsPath; // from prefs_unix.cpp
 extern void set_current_directory();
 #endif
 
-#ifdef CHAMELEON_UNIFIED
-namespace b2 {
+B2_NS_BEGIN
 int RunEmulator(int argc, char **argv)
-#else
-int main(int argc, char **argv)
-#endif
 {
 	PlatformLaunchContext launch_ctx = PlatformCaptureLaunchContext(argc, argv);
 	bool prefs_editor_ran = false;
@@ -766,8 +763,13 @@ int main(int argc, char **argv)
 	QuitEmulator();
 	return 0;
 }
-#ifdef CHAMELEON_UNIFIED
-} // namespace b2
+B2_NS_END
+
+#ifndef CHAMELEON_UNIFIED
+int main(int argc, char **argv)
+{
+	return RunEmulator(argc, argv);
+}
 #endif
 
 

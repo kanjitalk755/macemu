@@ -18,7 +18,7 @@
  *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-#include "sysdeps.h"
+#include <sysdeps.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +33,9 @@ typedef std::basic_string<TCHAR> tstring;
 
 // Platform-specific preferences items
 prefs_desc platform_prefs_items[] = {
+#ifdef SHEEPSHAVER
+	{"ether", TYPE_STRING, false,          "device name of Mac ethernet adapter"},
+#endif
 	{"keycodes", TYPE_BOOLEAN, false,      "use keycodes rather than keysyms to decode keyboard"},
 	{"keycodefile", TYPE_STRING, false,    "path of keycode translation file"},
 	{"mousewheelmode", TYPE_INT32, false,  "mouse wheel support mode (0=page up/down, 1=cursor up/down)"},
@@ -61,7 +64,11 @@ prefs_desc platform_prefs_items[] = {
 
 
 // Prefs file name and path
+#ifdef SHEEPSHAVER
+const TCHAR PREFS_FILE_NAME[] = TEXT("SheepShaver_prefs");
+#else
 const TCHAR PREFS_FILE_NAME[] = TEXT("BasiliskII_prefs");
+#endif
 tstring UserPrefsPath;
 static tstring prefs_path;
 
@@ -128,6 +135,11 @@ void AddPlatformPrefsDefaults(void)
 	PrefsReplaceString("extdrives", "CDEFGHIJKLMNOPQRSTUVWXYZ");
 	PrefsReplaceInt32("mousewheelmode", 1);
 	PrefsReplaceInt32("mousewheellines", 3);
+#if defined(SHEEPSHAVER) || defined(CHAMELEON_UNIFIED)
+	PrefsAddInt32("windowmodes", 3);
+	PrefsAddInt32("screenmodes", 0x3f);
+	PrefsReplaceBool("routerenabled", false);
+#endif
 	PrefsAddBool("idlewait", true);
 	PrefsReplaceString("ftp_port_list", "21");
 	PrefsReplaceString("seriala", "COM1");

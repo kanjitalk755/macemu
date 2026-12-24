@@ -82,7 +82,7 @@ int main(int argc, char **argv)
 	}
 
 	PrefsDocument prefs;
-	prefs.LoadFromFile(vmdir + "/prefs");
+	prefs.LoadFromFile(ResolvePathInBundle(vmdir.c_str(), "prefs"));
 	VmArch detected = DetectVmArch(vmdir, prefs.GetString("arch"), prefs.GetString("rom"));
 	if (detected == VmArch::Unknown) {
 		fprintf(stderr, "ERROR: cannot determine architecture for VM bundle '%s'.\n", vmdir.c_str());

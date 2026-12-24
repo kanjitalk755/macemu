@@ -734,11 +734,7 @@ static bool init_sdl()
 }
 #endif
 
-#ifdef CHAMELEON_UNIFIED
 int RunEmulator(int argc, char **argv)
-#else
-int main(int argc, char **argv)
-#endif
 {
 	PlatformLaunchContext launch_ctx = PlatformCaptureLaunchContext(argc, argv);
 	bool prefs_editor_ran = false;
@@ -1110,6 +1106,13 @@ quit:
 	Quit();
 	return 0;
 }
+
+#ifndef CHAMELEON_UNIFIED
+int main(int argc, char **argv)
+{
+	return RunEmulator(argc, argv);
+}
+#endif
 
 
 #ifdef ENABLE_MON

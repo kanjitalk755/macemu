@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [BasiliskII, SheepShaver]
+        target: [BasiliskII, SheepShaver, Chameleon]
     defaults:
       run:
         shell: msys2 {0}
@@ -101,6 +101,24 @@ jobs:
           cd src/Windows
           ../Unix/autogen.sh --enable-imgui
           make -j"$(nproc)"
+
+      - name: Build Chameleon
+        if: matrix.target == 'Chameleon'
+        run: |
+          (cd SheepShaver && make links)
+          cd Chameleon/src/Windows
+          ../Unix/autogen.sh
+          make -j"$(nproc)"
+          strip -x Chameleon.exe
+          objdump -p Chameleon.exe | grep "DLL Name" || true
+
+      - name: Upload Chameleon Windows artifact
+        if: matrix.target == 'Chameleon'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chameleon-Windows-x86
+          path: Chameleon/src/Windows/Chameleon.exe
+          if-no-files-found: error
 
   macos:
     name: macOS (${{ matrix.arch }})

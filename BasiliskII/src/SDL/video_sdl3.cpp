@@ -336,12 +336,13 @@ static inline int get_customized_color_depth(int default_depth)
  */
 
 #ifdef WIN32
+SS_NS_END
 #include <dbt.h>
-static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
-
 extern void SysMediaArrived(void);
 extern void SysMediaRemoved(void);
 extern HWND GetMainWindowHandle(void);
+SS_NS_BEGIN
+static WNDPROC sdl_window_proc = NULL;				// Window proc used by SDL
 
 // SDL takes keyboard focus, and with it the relative motion of a grabbed
 // mouse, only if the window is already the foreground window when it gets
