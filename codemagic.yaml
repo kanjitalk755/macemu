@@ -10,9 +10,11 @@ workflows:
         CCACHE_DIR: /Users/builder/.ccache
         CCACHE_MAXSIZE: 2G
         CCACHE_SLOPPINESS: include_file_mtime,time_macros
+        UNIVERSAL_CONFIG_CACHE_DIR: /Users/builder/.config-cache
     cache:
       cache_paths:
         - /Users/builder/.ccache
+        - /Users/builder/.config-cache
     triggering:
       events:
         - push
@@ -24,11 +26,11 @@ workflows:
     when:
       changeset:
         includes:
-          - 'Chameleon/**'
-          - 'BasiliskII/**'
-          - 'SheepShaver/**'
-          - 'tests/**'
-          - 'cxmon/**'
+          - 'Chameleon/'
+          - 'BasiliskII/'
+          - 'SheepShaver/'
+          - 'tests/'
+          - 'cxmon/'
           - 'tools/build_universal_app.sh'
           - 'codemagic.yaml'
         excludes: &non_macos_excludes
@@ -37,9 +39,13 @@ workflows:
           - '**/ChangeLog'
           - '**/TODO'
           - '**/COPYING'
-          - '**/src/Windows/**'
-          - '**/src/Unix/Linux/**'
-          - '**/dist/freedesktop/**'
+          - 'BasiliskII/src/Windows/'
+          - 'SheepShaver/src/Windows/'
+          - 'Chameleon/src/Windows/'
+          - 'BasiliskII/src/Unix/Linux/'
+          - 'SheepShaver/src/Unix/Linux/'
+          - 'SheepShaver/dist/freedesktop/'
+          - 'Chameleon/dist/freedesktop/'
     scripts:
       - name: Ensure Rosetta 2
         script: |
@@ -48,9 +54,9 @@ workflows:
         when:
           changeset:
             includes:
-              - 'Chameleon/**'
-              - 'BasiliskII/**'
-              - 'SheepShaver/**'
+              - 'Chameleon/'
+              - 'BasiliskII/'
+              - 'SheepShaver/'
               - 'tools/build_universal_app.sh'
               - 'codemagic.yaml'
             excludes: *non_macos_excludes
@@ -68,9 +74,9 @@ workflows:
         when:
           changeset:
             includes:
-              - 'Chameleon/**'
-              - 'BasiliskII/**'
-              - 'SheepShaver/**'
+              - 'Chameleon/'
+              - 'BasiliskII/'
+              - 'SheepShaver/'
               - 'tools/build_universal_app.sh'
               - 'codemagic.yaml'
             excludes: *non_macos_excludes
@@ -84,7 +90,7 @@ workflows:
         when:
           changeset:
             includes:
-              - 'BasiliskII/**'
+              - 'BasiliskII/'
               - 'tools/build_universal_app.sh'
               - 'codemagic.yaml'
             excludes: *non_macos_excludes
@@ -98,8 +104,8 @@ workflows:
         when:
           changeset:
             includes:
-              - 'SheepShaver/**'
-              - 'BasiliskII/**'
+              - 'SheepShaver/'
+              - 'BasiliskII/'
               - 'tools/build_universal_app.sh'
               - 'codemagic.yaml'
             excludes: *non_macos_excludes
@@ -115,10 +121,10 @@ workflows:
         when:
           changeset:
             includes:
-              - 'tests/**'
-              - 'cxmon/**'
-              - 'BasiliskII/**'
-              - 'SheepShaver/**'
+              - 'tests/'
+              - 'cxmon/'
+              - 'BasiliskII/'
+              - 'SheepShaver/'
               - 'codemagic.yaml'
             excludes: *non_macos_excludes
         script: |

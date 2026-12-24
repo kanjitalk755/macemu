@@ -96,8 +96,29 @@ build_slice() {
 	SLICE_CXXFLAGS="-arch ${ARCH} ${MIN_VER_FLAG} -g -O2${USER_CXXFLAGS:+ ${USER_CXXFLAGS}}"
 	SLICE_LDFLAGS="-arch ${ARCH} ${MIN_VER_FLAG}${USER_LDFLAGS:+ ${USER_LDFLAGS}}${EXTRA_LDFLAGS:+ ${EXTRA_LDFLAGS}}"
 
+	CACHE_FILE=""
+	if [ -n "${UNIVERSAL_CONFIG_CACHE_DIR:-}" ]; then
+		mkdir -p "$UNIVERSAL_CONFIG_CACHE_DIR"
+		CACHE_KEY="$(
+			{
+				sw_vers -productVersion 2>/dev/null || true
+				clang --version 2>/dev/null | head -n 1 || true
+				command -v gcc 2>/dev/null || true
+				printf '%s\n' "$ARCH" "$SLICE_CPPFLAGS" "$SLICE_CFLAGS" "$SLICE_CXXFLAGS" "$SLICE_LDFLAGS" "$SDL_FLAGS" "$EXTRA_FLAGS"
+				cat ./configure
+			} | shasum -a 256 | cut -c1-16
+		)"
+		CACHE_FILE="${UNIVERSAL_CONFIG_CACHE_DIR}/${APP}-${ARCH}-${CACHE_KEY}.cache"
+		for old in "${UNIVERSAL_CONFIG_CACHE_DIR}/${APP}-${ARCH}"-*.cache; do
+			if [ -e "$old" ] && [ "$old" != "$CACHE_FILE" ]; then
+				rm -f "$old"
+			fi
+		done
+	fi
+
 	# shellcheck disable=SC2086
 	arch "-${ARCH}" ./configure \
+		${CACHE_FILE:+"--cache-file=${CACHE_FILE}"} \
 		CPPFLAGS="${SLICE_CPPFLAGS}" \
 		CFLAGS="${SLICE_CFLAGS}" \
 		CXXFLAGS="${SLICE_CXXFLAGS}" \
