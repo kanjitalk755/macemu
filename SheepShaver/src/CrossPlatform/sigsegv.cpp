@@ -2708,6 +2708,120 @@ template<typename T> void safeStore(uint32_t a, T d) {
 
 #endif
 
+#if defined(USE_BSS_LOWMEM) && !defined(CONFIGURE_TEST_SIGSEGV_RECOVERY)
+#include <stdint.h>
+
+// Page zero lives in gZeroPage. Most precompiled opcodes translate its address
+// themselves; the others (lmw, stmw, dcbz, lwarx, stwcx., lvx, stvx, lbz+extsb)
+// fault and are emulated here. Handles MOV, MOVZX, MOVSX and MOVDQA with any
+// addressing mode.
+extern uint8_t gZeroPage[0x3000];
+extern "C" char etext;
+
+static bool lowmem_emulate_access(uintptr_t ea, mcontext_t *mc)
+{
+	greg_t * const gregs = mc->gregs;
+	static const int regmap[16] = {
+		REG_RAX, REG_RCX, REG_RDX, REG_RBX, REG_RSP, REG_RBP, REG_RSI, REG_RDI,
+		REG_R8, REG_R9, REG_R10, REG_R11, REG_R12, REG_R13, REG_R14, REG_R15
+	};
+
+	// Only generated code: a null pointer in the emulator itself must still crash
+	const uintptr_t pc = (uintptr_t)gregs[REG_RIP];
+	if (ea >= sizeof(gZeroPage) || pc > 0xffffffffUL || (pc >= 0x78048000UL && pc < (uintptr_t)&etext))
+		return false;
+
+	const uint8_t *p = (const uint8_t *)pc;
+	bool opsize16 = false;
+	uint8_t rex = 0;
+	if (*p == 0x66) { opsize16 = true; p++; }
+	if ((*p & 0xf0) == 0x40) rex = *p++;
+	const int opsize = (rex & 8) ? 8 : opsize16 ? 2 : 4;
+
+	enum { LOAD, LOAD_ZX, LOAD_SX, LOAD_XMM, STORE, STORE_IMM, STORE_XMM } op;
+	int size;
+	switch (*p++) {
+	case 0x88: op = STORE; size = 1; break;
+	case 0x89: op = STORE; size = opsize; break;
+	case 0x8a: op = LOAD; size = 1; break;
+	case 0x8b: op = LOAD; size = opsize; break;
+	case 0xc6: op = STORE_IMM; size = 1; break;
+	case 0xc7: op = STORE_IMM; size = opsize; break;
+	case 0x0f:
+		switch (*p++) {
+		case 0x6f: if (!opsize16) return false; op = LOAD_XMM; size = 16; break;
+		case 0x7f: if (!opsize16) return false; op = STORE_XMM; size = 16; break;
+		case 0xb6: op = LOAD_ZX; size = 1; break;
+		case 0xb7: op = LOAD_ZX; size = 2; break;
+		case 0xbe: op = LOAD_SX; size = 1; break;
+		case 0xbf: op = LOAD_SX; size = 2; break;
+		default: return false;
+		}
+		break;
+	default:
+		return false;
+	}
+	if (ea + size > sizeof(gZeroPage))
+		return false;
+
+	const uint8_t modrm = *p++;
+	const int mod = modrm >> 6, rm = modrm & 7;
+	const int regno = ((modrm >> 3) & 7) | ((rex & 4) << 1);
+	if (mod == 3 || (mod == 0 && rm == 5))
+		return false;
+	// AH, CH, DH, BH are never used by the opcodes
+	if (size == 1 && (op == LOAD || op == STORE) && !rex && regno >= 4)
+		return false;
+	int disp = mod == 1 ? 1 : mod == 2 ? 4 : 0;
+	if (rm == 4 && (*p++ & 7) == 5 && mod == 0)
+		disp = 4;
+	p += disp;
+
+	uint8_t * const m = &gZeroPage[ea];
+	greg_t &reg = gregs[regmap[regno]];
+	uint64_t v = 0;
+	switch (op) {
+	case STORE:
+		memcpy(m, &reg, size);
+		break;
+	case STORE_IMM: {
+		const int immsize = size == 8 ? 4 : size;
+		int32_t imm = 0;
+		memcpy(&imm, p, immsize);
+		p += immsize;
+		const int64_t simm = imm;
+		memcpy(m, &simm, size);
+		break;
+	}
+	case LOAD_XMM:
+		memcpy(&mc->fpregs->_xmm[regno], m, size);
+		break;
+	case STORE_XMM:
+		memcpy(m, &mc->fpregs->_xmm[regno], size);
+		break;
+	case LOAD:
+		memcpy(&v, m, size);
+		if (size >= 4)
+			reg = v;
+		else
+			memcpy(&reg, &v, size);
+		break;
+	case LOAD_ZX:
+	case LOAD_SX:
+		memcpy(&v, m, size);
+		if (op == LOAD_SX)
+			v = size == 1 ? (int64_t)(int8_t)v : (int64_t)(int16_t)v;
+		if (opsize == 2)
+			memcpy(&reg, &v, 2);
+		else
+			reg = opsize == 4 ? (uint32_t)v : v;
+		break;
+	}
+	gregs[REG_RIP] = (greg_t)(uintptr_t)p;
+	return true;
+}
+#endif
+
 // This function handles the badaccess to memory.
 // It is called from the signal handler or the exception handler.
 static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
@@ -2781,6 +2895,10 @@ static bool handle_badaccess(SIGSEGV_FAULT_HANDLER_ARGLIST_1)
 			}
 			break;
 	}
+#endif
+#if defined(USE_BSS_LOWMEM) && !defined(CONFIGURE_TEST_SIGSEGV_RECOVERY)
+	if (lowmem_emulate_access((uintptr_t)SI.addr, &((ucontext_t *)scp)->uc_mcontext))
+		return true;
 #endif
 	// Call user's handler and reinstall the global handler, if required
 	switch (SIGSEGV_FAULT_HANDLER_INVOKE(SIP)) {

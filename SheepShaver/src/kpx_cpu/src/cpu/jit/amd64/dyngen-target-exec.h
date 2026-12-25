@@ -30,7 +30,7 @@ enum {
  * Use of rbx register with gcc 4.2 on Mac OS 10.6
  * does not produce usable code. Just use r12 to r15.
  */
-#if (defined(__APPLE__) && defined(__MACH__))
+#if (defined(__APPLE__) && defined(__MACH__)) || defined(USE_BSS_LOWMEM)
 
 #define AREG1 "r12"
   AREG1_ID = 12,

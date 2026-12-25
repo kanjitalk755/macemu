@@ -212,6 +212,8 @@ char* vde_sock;
 
 #if defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK)
 uint8 gZeroPage[0x3000], gKernelData[0x2000];
+#elif defined(USE_BSS_LOWMEM)
+uint8 gZeroPage[0x3000];
 #endif
 
 // Global variables
@@ -733,9 +735,16 @@ static bool init_sdl()
 
 #ifdef USE_SDL_VIDEO
 #if REAL_ADDRESSING && defined(__linux__)
+#ifdef USE_BSS_LOWMEM
+	// Page zero is not mapped, so Wayland works. Ask for it: SDL2 prefers X11, and
+	// so does SDL3 if the compositor lacks fifo-v1.
+	if (getenv("WAYLAND_DISPLAY") && !getenv("SDL_VIDEODRIVER"))
+		setenv("SDL_VIDEODRIVER", "wayland,x11", 0);
+#else
 	// Wayland's mmap usage conflicts with fixed low-address mappings; force XWayland.
 	if (getenv("WAYLAND_DISPLAY") && !getenv("SDL_VIDEODRIVER"))
 		setenv("SDL_VIDEODRIVER", "x11", 0);
+#endif
 #endif
 
 	// Don't let SDL block the screensaver
@@ -1033,6 +1042,13 @@ int main(int argc, char **argv)
 	if (!kernel_data_init())
 		goto quit;
 #endif
+#if defined(USE_BSS_LOWMEM)
+	// The JIT opcodes contain its address as a signed 32 bit value
+	if ((uintptr)gZeroPage >= 0x7fff0000UL) {
+		fprintf(stderr, "FATAL: gZeroPage (%p) placed above 0x7fff0000; linker script required\n", gZeroPage);
+		goto quit;
+	}
+#endif
 	kernel_data = (KernelData *)Mac2HostAddr(KERNEL_DATA_BASE);
 	emulator_data = &kernel_data->ed;
 	KernelDataAddr = KERNEL_DATA_BASE;
@@ -1074,7 +1090,7 @@ int main(int argc, char **argv)
 	}
 	memory_mapped_from_zero = false;
 	ram_rom_areas_contiguous = false;
-#if REAL_ADDRESSING && HAVE_LINKER_SCRIPT
+#if REAL_ADDRESSING && HAVE_LINKER_SCRIPT && !defined(USE_BSS_LOWMEM)
 	if (vm_mac_acquire_fixed(0, RAMSize) == 0) {
 		D(bug("Could allocate RAM from 0x0000\n"));
 		RAMBase = 0;
@@ -1083,7 +1099,7 @@ int main(int argc, char **argv)
 	}
 #endif
 	if (!memory_mapped_from_zero) {
-#if !defined(PAGEZERO_HACK) && !defined(MEM_BULK)
+#if !defined(PAGEZERO_HACK) && !defined(MEM_BULK) && !defined(USE_BSS_LOWMEM)
 		// Create Low Memory area (0x0000..0x3000)
 		if (vm_mac_acquire_fixed(0, 0x3000) < 0) {
 			snprintf(str, sizeof(str), GetString(STR_LOW_MEM_MMAP_ERR), strerror(errno));

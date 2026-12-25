@@ -22,9 +22,11 @@ dyngen
 basic-dyngen-ops-x86_32.hpp
 basic-dyngen-ops-x86_64.hpp
 basic-dyngen-ops-x86_64_macos.hpp
+basic-dyngen-ops-x86_64_lowmem.hpp
 ppc-dyngen-ops-x86_32.hpp
 ppc-dyngen-ops-x86_64.hpp
 ppc-dyngen-ops-x86_64_macos.hpp
+ppc-dyngen-ops-x86_64_lowmem.hpp
 
 # Generated GLib resource files
 g_resource.cpp

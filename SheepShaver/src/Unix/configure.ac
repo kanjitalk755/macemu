@@ -31,6 +31,7 @@ esac
 dnl Options.
 AC_ARG_ENABLE(jit,          [  --enable-jit            enable JIT compiler [default=yes]], [WANT_JIT=$enableval], [WANT_JIT=yes])
 AC_ARG_ENABLE(ppc-emulator, [  --enable-ppc-emulator   use the selected PowerPC emulator [default=auto]], [WANT_EMULATED_PPC=$enableval], [WANT_EMULATED_PPC=auto])
+AC_ARG_ENABLE(lowmem-redirect,[  --enable-lowmem-redirect redirect accesses to Mac memory below 0x3000, so that vm.mmap_min_addr does not need to be 0. Makes the JIT slower. Linux x86_64 only [default=no]], [WANT_LOWMEM_REDIRECT=$enableval], [WANT_LOWMEM_REDIRECT=no])
 AC_ARG_ENABLE(fbdev-dga,    [  --enable-fbdev-dga      use direct frame buffer access via /dev/fb0 [default=yes]], [WANT_FBDEV_DGA=$enableval], [WANT_FBDEV_DGA=yes])
 AC_ARG_ENABLE(xf86-dga,     [  --enable-xf86-dga       use the XFree86 DGA extension [default=yes]], [WANT_XF86_DGA=$enableval], [WANT_XF86_DGA=yes])
 AC_ARG_ENABLE(xf86-vidmode, [  --enable-xf86-vidmode   use the XFree86 VidMode extension [default=yes]], [WANT_XF86_VIDMODE=$enableval], [WANT_XF86_VIDMODE=yes])
@@ -1718,10 +1719,28 @@ if [[ "x$HAVE_IPA" = "xyes" ]]; then
   LDFLAGS="$LDFLAGS -O3 -OPT:Olimit=0 -IPA"
 fi
 
+dnl Redirect low memory accesses
+LOWMEM_REDIRECT_LDFLAGS=
+if [[ "x$WANT_LOWMEM_REDIRECT" = "xyes" ]]; then
+  case $target_os:$target_cpu in
+  linux*:x86_64) ;;
+  *) AC_MSG_ERROR([--enable-lowmem-redirect is only supported on Linux x86_64]);;
+  esac
+  if [[ "x$EMULATED_PPC" != "xyes" -o "x$WANT_ADDRESSING_MODE" != "xreal" ]]; then
+    AC_MSG_ERROR([--enable-lowmem-redirect needs the PowerPC emulator and real addressing])
+  fi
+  if [[ "x$WANT_JIT" = "xyes" -a "x$DYNGEN_CC" != "xprecompiled" ]]; then
+    AC_MSG_ERROR([--enable-lowmem-redirect needs the precompiled JIT opcodes (--with-dgcc=precompiled)])
+  fi
+  AC_DEFINE(USE_BSS_LOWMEM, 1, [Define to redirect accesses to Mac memory below 0x3000 to a buffer (Linux x86_64).])
+  dnl The opcodes contain the 32 bit address of the buffer
+  LOWMEM_REDIRECT_LDFLAGS="-no-pie "
+fi
+
 dnl Check for linker script support
 case $target_os:$target_cpu in
 linux*:i?86)    LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-i386.ld";;
-linux*:x86_64)  LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-x86_64.ld";;
+linux*:x86_64)  LINKER_SCRIPT_FLAGS="${LOWMEM_REDIRECT_LDFLAGS}-Wl,-T,ldscripts/linux-x86_64.ld";;
 linux*:powerpc) LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-ppc.ld";;
 netbsd*:i?86)   LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/linux-i386.ld";;
 freebsd*:i?86)  LINKER_SCRIPT_FLAGS="-Wl,-T,ldscripts/freebsd-i386.ld";;
@@ -1750,6 +1769,9 @@ if [[ -n "$LINKER_SCRIPT_FLAGS" ]]; then
 fi
 AC_TRANSLATE_DEFINE(HAVE_LINKER_SCRIPT, "$ac_cv_linker_script_works",
   [Define if there is a linker script to relocate the executable above 0x70000000.])
+if [[ "x$WANT_LOWMEM_REDIRECT" = "xyes" -a -z "$LINKER_SCRIPT_FLAGS" ]]; then
+  AC_MSG_ERROR([--enable-lowmem-redirect needs a working linker script])
+fi
 
 dnl Generate Makefile.
 AC_SUBST(PERL)
@@ -1788,6 +1810,7 @@ echo ESD sound support ................ : $WANT_ESD
 echo GTK user interface ............... : $WANT_GTK
 echo mon debugger support ............. : $WANT_MON
 echo Addressing mode .................. : $WANT_ADDRESSING_MODE
+echo Redirect low memory accesses ..... : $WANT_LOWMEM_REDIRECT
 echo Bad memory access recovery type .. : $sigsegv_recovery
 echo
 echo "Configuration done. Now type \"make\"."
