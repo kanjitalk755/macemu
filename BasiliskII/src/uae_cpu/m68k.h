@@ -25,7 +25,7 @@
 
 #ifdef OPTIMIZED_FLAGS
 
-#if defined(X86_ASSEMBLY) || defined(X86_64_ASSEMBLY) || defined(MSVC_INTRINSICS)
+#if defined(X86_ASSEMBLY) || defined(X86_64_ASSEMBLY)
 
 #ifndef SAHF_SETO_PROFITABLE
 
