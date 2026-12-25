@@ -1071,6 +1071,9 @@ static void update_mouse_grab()
 		SDL_SetRelativeMouseMode(SDL_TRUE);
 	} else {
 		SDL_SetRelativeMouseMode(SDL_FALSE);
+		if (sdl_window && display_type != DISPLAY_SCREEN) {
+			SDL_SetWindowGrab(sdl_window, SDL_FALSE);
+		}
 	}
 }
 
@@ -1493,7 +1496,9 @@ static void do_toggle_fullscreen(void)
 			const VIDEO_MODE &mode = drv->mode;
 			float m = get_mag_rate();
 			SDL_SetWindowSize(sdl_window, m * VIDEO_MODE_X, m * VIDEO_MODE_Y);
-			SDL_SetWindowGrab(sdl_window, SDL_FALSE);
+			if (!mouse_grabbed) {
+				SDL_SetWindowGrab(sdl_window, SDL_FALSE);
+			}
 #ifndef __MACOSX__
 			SDL_SetWindowPosition(sdl_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 #endif
@@ -1519,6 +1524,9 @@ static void do_toggle_fullscreen(void)
 
 	// while SetVideoMode is happening, control key up may be missed
 	ADBKeyUp(0x36);
+	if (mouse_grabbed) {
+		update_mouse_grab();
+	}
 	
 	toggle_fullscreen = false;
 #ifdef SDL_REDRAW_THREAD
@@ -2152,6 +2160,9 @@ static int SDLCALL on_sdl_event_generated(void *userdata, SDL_Event * event)
 				case SDL_WINDOWEVENT_ENTER:
 					if (drv && sdl_window && event->window.windowID == SDL_GetWindowID(sdl_window)) {
 						sync_cursor_visibility();
+						if (event->window.event == SDL_WINDOWEVENT_FOCUS_GAINED && mouse_grabbed) {
+							update_mouse_grab();
+						}
 					}
 					break;
 				case SDL_WINDOWEVENT_RESIZED: {

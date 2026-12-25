@@ -1155,7 +1155,9 @@ void driver_base::toggle_mouse_grab(void)
 
 static void update_mouse_grab()
 {
-	SDL_SetWindowRelativeMouseMode(sdl_window, mouse_grabbed);
+	if (sdl_window) {
+		SDL_SetWindowRelativeMouseMode(sdl_window, mouse_grabbed);
+	}
 }
 
 // Grab mouse, switch to relative mouse mode
@@ -1593,6 +1595,9 @@ static void do_toggle_fullscreen(void)
 
 	// while SetVideoMode is happening, control key up may be missed
 	ADBKeyUp(0x36);
+	if (mouse_grabbed) {
+		update_mouse_grab();
+	}
 	
 	toggle_fullscreen = false;
 #ifdef SDL_REDRAW_THREAD
@@ -2189,6 +2194,9 @@ static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event)
 		case SDL_EVENT_WINDOW_MOUSE_ENTER:
 			if (drv && sdl_window && event->window.windowID == SDL_GetWindowID(sdl_window)) {
 				sync_cursor_visibility();
+				if (event->type == SDL_EVENT_WINDOW_FOCUS_GAINED && mouse_grabbed) {
+					update_mouse_grab();
+				}
 			}
 			break;
 	}
