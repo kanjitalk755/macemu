@@ -187,6 +187,7 @@ private:
 	std::string new_redir_input_;
 	std::string new_host_domain_input_;
 	bool custom_ether_mode_ = false;
+	bool custom_serial_mode_[2] = {false, false};
 
 	// Zap PRAM confirmation feedback
 	double zap_pram_feedback_until_ = 0.0;

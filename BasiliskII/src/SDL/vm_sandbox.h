@@ -21,6 +21,8 @@ struct VmSandboxConfig {
 	std::vector<std::string> ro_paths;
 	// Allow host networking (SLiRP / Ethernet / UDP tunnel).
 	bool allow_network = true;
+	// Optional private print spool directory brokered by the unsandboxed launcher.
+	std::string print_spool_dir;
 };
 
 #ifdef ENABLE_SANDBOX

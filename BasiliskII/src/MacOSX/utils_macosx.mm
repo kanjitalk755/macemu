@@ -133,3 +133,225 @@ void set_current_directory()
 	chdir([[[[NSBundle mainBundle] bundlePath] stringByDeletingLastPathComponent] UTF8String]);
 	[pool release];
 }
+
+#ifdef NSINTEGER_DEFINED
+typedef NSInteger IWPageIndex;
+#else
+typedef int IWPageIndex;
+#endif
+
+@interface ImageWriterPDFPrintView : NSView {
+	CGPDFDocumentRef doc_;
+	size_t pageCount_;
+	NSString *jobTitle_;
+}
+- (id)initWithPDFDocument:(CGPDFDocumentRef)doc jobTitle:(NSString *)title;
+@end
+
+@implementation ImageWriterPDFPrintView
+
+- (id)initWithPDFDocument:(CGPDFDocumentRef)doc jobTitle:(NSString *)title
+{
+	NSRect initialFrame = NSMakeRect(0, 0, 612, 792);
+	size_t count = (doc != NULL) ? CGPDFDocumentGetNumberOfPages(doc) : 0;
+	if (count > 0) {
+		double maxW = 0.0;
+		double maxH = 0.0;
+		for (size_t i = 1; i <= count; i++) {
+			CGPDFPageRef p = CGPDFDocumentGetPage(doc, i);
+			if (p != NULL) {
+				CGRect box = CGPDFPageGetBoxRect(p, kCGPDFMediaBox);
+				if (box.size.width > maxW) {
+					maxW = box.size.width;
+				}
+				if (box.size.height > maxH) {
+					maxH = box.size.height;
+				}
+			}
+		}
+		if (maxW > 0.0 && maxH > 0.0) {
+			initialFrame = NSMakeRect(0, 0, maxW, maxH);
+		}
+	}
+	self = [super initWithFrame:initialFrame];
+	if (self != nil) {
+		doc_ = CGPDFDocumentRetain(doc);
+		pageCount_ = count;
+		jobTitle_ = [title copy];
+	}
+	return self;
+}
+
+- (void)dealloc
+{
+	if (doc_ != NULL) {
+		CGPDFDocumentRelease(doc_);
+		doc_ = NULL;
+	}
+	[jobTitle_ release];
+	[super dealloc];
+}
+
+- (NSString *)printJobTitle
+{
+	return (jobTitle_ != nil) ? jobTitle_ : @"ImageWriter II Document";
+}
+
+- (BOOL)knowsPageRange:(NSRangePointer)range
+{
+	range->location = 1;
+	range->length = pageCount_;
+	return (pageCount_ > 0) ? YES : NO;
+}
+
+- (NSRect)rectForPage:(IWPageIndex)page
+{
+	if (doc_ == NULL || page < 1 || (size_t)page > pageCount_) {
+		return [self bounds];
+	}
+	CGPDFPageRef pdfPage = CGPDFDocumentGetPage(doc_, (size_t)page);
+	if (pdfPage == NULL) {
+		return [self bounds];
+	}
+	CGRect box = CGPDFPageGetBoxRect(pdfPage, kCGPDFMediaBox);
+	return NSMakeRect(0, 0, box.size.width, box.size.height);
+}
+
+- (void)drawRect:(NSRect)dirtyRect
+{
+	(void)dirtyRect;
+	if (doc_ == NULL) {
+		return;
+	}
+	IWPageIndex page = [[NSPrintOperation currentOperation] currentPage];
+	if (page < 1 || (size_t)page > pageCount_) {
+		return;
+	}
+	CGPDFPageRef pdfPage = CGPDFDocumentGetPage(doc_, (size_t)page);
+	if (pdfPage == NULL) {
+		return;
+	}
+	NSGraphicsContext *nsCtx = [NSGraphicsContext currentContext];
+	if (nsCtx == nil) {
+		return;
+	}
+#if defined(MAC_OS_X_VERSION_10_10) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_10
+	CGContextRef ctx = [nsCtx CGContext];
+#else
+	CGContextRef ctx = (CGContextRef)[nsCtx graphicsPort];
+#endif
+	if (ctx == NULL) {
+		return;
+	}
+	CGRect box = CGPDFPageGetBoxRect(pdfPage, kCGPDFMediaBox);
+	CGContextSaveGState(ctx);
+	CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
+	CGContextFillRect(ctx, CGRectMake(0, 0, box.size.width, box.size.height));
+	CGContextDrawPDFPage(ctx, pdfPage);
+	CGContextRestoreGState(ctx);
+}
+
+@end
+
+@interface ImageWriterPrintRunner : NSObject {
+	NSData *pdfData_;
+	NSString *jobTitle_;
+}
+- (id)initWithPDFData:(NSData *)data jobTitle:(NSString *)title;
+- (void)runPrintJob;
+@end
+
+@implementation ImageWriterPrintRunner
+
+- (id)initWithPDFData:(NSData *)data jobTitle:(NSString *)title
+{
+	self = [super init];
+	if (self != nil) {
+		pdfData_ = [data retain];
+		jobTitle_ = [title copy];
+	}
+	return self;
+}
+
+- (void)dealloc
+{
+	[pdfData_ release];
+	[jobTitle_ release];
+	[super dealloc];
+}
+
+- (void)runPrintJob
+{
+	if (pdfData_ == nil || [pdfData_ length] == 0) {
+		return;
+	}
+	CGDataProviderRef provider = CGDataProviderCreateWithCFData((CFDataRef)pdfData_);
+	if (provider == NULL) {
+		return;
+	}
+	CGPDFDocumentRef doc = CGPDFDocumentCreateWithProvider(provider);
+	if (doc == NULL || CGPDFDocumentGetNumberOfPages(doc) == 0) {
+		if (doc != NULL) {
+			CGPDFDocumentRelease(doc);
+		}
+		CGDataProviderRelease(provider);
+		return;
+	}
+
+	NSPrintInfo *printInfo = [[[NSPrintInfo sharedPrintInfo] copy] autorelease];
+	CGPDFPageRef firstPage = CGPDFDocumentGetPage(doc, 1);
+	if (firstPage != NULL) {
+		CGRect firstBox = CGPDFPageGetBoxRect(firstPage, kCGPDFMediaBox);
+		if (firstBox.size.width > 0.0 && firstBox.size.height > 0.0) {
+			[printInfo setPaperSize:NSMakeSize(firstBox.size.width, firstBox.size.height)];
+		}
+	}
+	[printInfo setLeftMargin:0.0];
+	[printInfo setRightMargin:0.0];
+	[printInfo setTopMargin:0.0];
+	[printInfo setBottomMargin:0.0];
+#if defined(MAC_OS_X_VERSION_10_14) && MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_14
+	[printInfo setHorizontalPagination:NSPrintingPaginationModeFit];
+	[printInfo setVerticalPagination:NSPrintingPaginationModeFit];
+#else
+	[printInfo setHorizontalPagination:NSFitPagination];
+	[printInfo setVerticalPagination:NSFitPagination];
+#endif
+
+	ImageWriterPDFPrintView *view = [[[ImageWriterPDFPrintView alloc] initWithPDFDocument:doc jobTitle:jobTitle_] autorelease];
+	NSPrintOperation *op = [NSPrintOperation printOperationWithView:view printInfo:printInfo];
+	[op setShowsPrintPanel:YES];
+	[op setShowsProgressPanel:YES];
+	[NSApp activateIgnoringOtherApps:YES];
+	[op runOperation];
+
+	CGPDFDocumentRelease(doc);
+	CGDataProviderRelease(provider);
+}
+
+@end
+
+bool MacOSXPrintPDFData(const uint8 *pdf_data, size_t pdf_len, const char *job_title)
+{
+	if (pdf_data == NULL || pdf_len == 0) {
+		return false;
+	}
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	NSData *data = [[NSData alloc] initWithBytes:pdf_data length:pdf_len];
+	NSString *title = (job_title != NULL && job_title[0] != '\0')
+		? [NSString stringWithUTF8String:job_title]
+		: @"ImageWriter II Document";
+	ImageWriterPrintRunner *runner = [[ImageWriterPrintRunner alloc] initWithPDFData:data jobTitle:title];
+	[data release];
+	if (runner == nil) {
+		[pool release];
+		return false;
+	}
+	[runner performSelectorOnMainThread:@selector(runPrintJob)
+	                         withObject:nil
+	                      waitUntilDone:NO
+	                              modes:[NSArray arrayWithObject:NSDefaultRunLoopMode]];
+	[runner release];
+	[pool release];
+	return true;
+}

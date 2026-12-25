@@ -15,6 +15,7 @@
 namespace vm_sandbox_internal {
 
 inline constexpr char kSandboxEnvVar[] = "MACEMU_SANDBOXED";
+inline constexpr char kPrintSpoolEnvVar[] = "CHAMELEON_PRINT_SPOOL_DIR";
 inline constexpr char kSkippedRootWarning[] = "skipped rw path '/' — set extfs to a subfolder";
 
 bool IsProcessSandboxed();
@@ -30,7 +31,8 @@ void AddPathVariants(const std::string &raw,
 std::string GetRunnerSiblingDir(const std::string &runner_exe, const std::string &home);
 void BuildPosixEnvWithSandbox(bool set_sandboxed,
                               std::vector<std::string> &storage,
-                              std::vector<char *> &envp);
+                              std::vector<char *> &envp,
+                              const std::string &print_spool_dir = std::string());
 VmSandboxConfig BuildSelfSandboxConfig(const std::string &orig_cwd,
                                        const char *vmdir,
                                        const char *config_path,

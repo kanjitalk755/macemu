@@ -47,6 +47,7 @@
 #include "prefs.h"
 #include "serial.h"
 #include "serial_defs.h"
+#include "imagewriter.h"
 
 extern "C" {
 #include "sshpty.h"
@@ -145,8 +146,10 @@ private:
 void SerialInit(void)
 {
 	// Read serial preferences and create structs for both ports
-	the_serd_port[0] = new XSERDPort(PrefsFindString("seriala"));
-	the_serd_port[1] = new XSERDPort(PrefsFindString("serialb"));
+	const char *a = PrefsFindString("seriala");
+	const char *b = PrefsFindString("serialb");
+	the_serd_port[0] = IsImageWriterSerialSpec(a) ? CreateImageWriterSERDPort() : new XSERDPort(a);
+	the_serd_port[1] = IsImageWriterSerialSpec(b) ? CreateImageWriterSERDPort() : new XSERDPort(b);
 }
 
 
@@ -156,8 +159,10 @@ void SerialInit(void)
 
 void SerialExit(void)
 {
-	delete (XSERDPort *)the_serd_port[0];
-	delete (XSERDPort *)the_serd_port[1];
+	delete the_serd_port[0];
+	delete the_serd_port[1];
+	the_serd_port[0] = NULL;
+	the_serd_port[1] = NULL;
 }
 
 

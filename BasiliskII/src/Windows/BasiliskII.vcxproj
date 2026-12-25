@@ -141,6 +141,7 @@
     <ClCompile Include="router\tcp.cpp" />
     <ClCompile Include="router\udp.cpp" />
     <ClCompile Include="serial_windows.cpp" />
+    <ClCompile Include="..\imagewriter.cpp" />
     <ClCompile Include="sys_windows.cpp" />
     <ClCompile Include="timer_windows.cpp" />
     <ClCompile Include="user_strings_windows.cpp" />
@@ -181,6 +182,7 @@
     <ClInclude Include="..\include\rsrc_patches.h" />
     <ClInclude Include="..\include\scsi.h" />
     <ClInclude Include="..\include\serial.h" />
+    <ClInclude Include="..\include\imagewriter.h" />
     <ClInclude Include="..\include\serial_defs.h" />
     <ClInclude Include="..\include\slot_rom.h" />
     <ClInclude Include="..\include\sony.h" />

@@ -60,7 +60,7 @@ ROUTERSRCS =  router/arp.cpp router/dump.cpp router/dynsockets.cpp router/ftp.cp
 SRCS = ../main.cpp main_windows.cpp ../prefs.cpp ../prefs_items.cpp ../vm_bundle.cpp prefs_windows.cpp \
     sys_windows.cpp ../rom_patches.cpp ../slot_rom.cpp ../rsrc_patches.cpp \
     ../emul_op.cpp ../macos_util.cpp ../xpram.cpp xpram_windows.cpp ../timer.cpp \
-    timer_windows.cpp ../adb.cpp ../serial.cpp serial_windows.cpp \
+    timer_windows.cpp ../adb.cpp ../serial.cpp ../imagewriter.cpp serial_windows.cpp \
     ../ether.cpp ether_windows.cpp ../sony.cpp ../disk.cpp ../cdrom.cpp \
     ../scsi.cpp ../dummy/scsi_dummy.cpp ../video.cpp \
     ../SDL/video_sdl.cpp ../SDL/video_sdl2.cpp ../SDL/video_sdl3.cpp \

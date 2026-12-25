@@ -338,20 +338,27 @@ std::string GetRunnerSiblingDir(const std::string &runner_exe, const std::string
 
 void BuildPosixEnvWithSandbox(bool set_sandboxed,
                               std::vector<std::string> &storage,
-                              std::vector<char *> &envp)
+                              std::vector<char *> &envp,
+                              const std::string &print_spool_dir)
 {
 	storage.clear();
 	envp.clear();
-	const std::string prefix = std::string(kSandboxEnvVar) + "=";
+	const std::string sb_prefix = std::string(kSandboxEnvVar) + "=";
+	const std::string spool_prefix = std::string(kPrintSpoolEnvVar) + "=";
 	if (environ) {
 		for (char **ep = environ; *ep != nullptr; ++ep) {
-			if (std::strncmp(*ep, prefix.c_str(), prefix.size()) != 0) {
+			if (std::strncmp(*ep, sb_prefix.c_str(), sb_prefix.size()) != 0 &&
+			    std::strncmp(*ep, spool_prefix.c_str(), spool_prefix.size()) != 0) {
 				storage.emplace_back(*ep);
 			}
 		}
 	}
+	if (!print_spool_dir.empty()) {
+		storage.emplace_back(spool_prefix + print_spool_dir);
+	}
+	// Keep MACEMU_SANDBOXED=1 last so ExecInChild() can strip it if post-fork sandboxing fails.
 	if (set_sandboxed) {
-		storage.emplace_back(prefix + "1");
+		storage.emplace_back(sb_prefix + "1");
 	}
 	envp.reserve(storage.size() + 1);
 	for (auto &s : storage) {
@@ -477,11 +484,13 @@ void PosixSandboxSpawnSession::Prepare(const std::vector<std::string> &args,
 
 	impl_->argv = BuildPosixArgv(impl_->exec_args);
 #if defined(__APPLE__) || defined(__linux__)
+	const std::string spool_dir = (sandbox != nullptr) ? sandbox->print_spool_dir : std::string();
 	const bool parent_had_sandbox_env = (std::getenv(vm_sandbox_internal::kSandboxEnvVar) != nullptr);
-	if (impl_->mark_sandboxed_env || parent_had_sandbox_env) {
+	const bool parent_had_spool_env = (std::getenv(vm_sandbox_internal::kPrintSpoolEnvVar) != nullptr);
+	if (impl_->mark_sandboxed_env || parent_had_sandbox_env || !spool_dir.empty() || parent_had_spool_env) {
 		impl_->resolved_exec_path = vm_sandbox_internal::ResolveExecutableOnPath(impl_->exec_args[0]);
 		vm_sandbox_internal::BuildPosixEnvWithSandbox(
-			impl_->mark_sandboxed_env, impl_->env_storage, impl_->envp);
+			impl_->mark_sandboxed_env, impl_->env_storage, impl_->envp, spool_dir);
 	}
 #endif
 }

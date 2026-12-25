@@ -203,7 +203,14 @@ static void BeginTransparentChild(const char *id, ImVec2 size)
 }
 
 LauncherApp::LauncherApp() = default;
-LauncherApp::~LauncherApp() = default;
+LauncherApp::~LauncherApp()
+{
+	for (auto &vm : vms_) {
+		if (!vm.process.IsRunning()) {
+			vm.print_spool.Cleanup();
+		}
+	}
+}
 
 std::string LauncherApp::GetConfigPath() const
 {
@@ -839,6 +846,7 @@ void LauncherApp::LaunchVm(VmEntry &vm)
 	vm.output_log = std::string("# Core: Chameleon (") + (vm.arch == VmArch::PPC ? "PowerPC / SheepShaver" : "68k / Basilisk II") + ")\n";
 
 	VmSandboxConfig sandbox_cfg = BuildVmSandboxConfig(vm);
+	vm.print_spool.StartForSandbox(sandbox_cfg);
 	std::vector<std::string> launch_args = {
 		self_exe_path_,
 		"--nogui",
@@ -859,6 +867,7 @@ void LauncherApp::LaunchVm(VmEntry &vm)
 
 	std::string sandbox_note;
 	if (!vm.process.Spawn(launch_args, &err, &sandbox_cfg, &sandbox_note)) {
+		vm.print_spool.Cleanup();
 		vm.last_exit_error = true;
 		AppendVmLog(vm.output_log, "Failed to spawn process: " + err + "\n");
 		SetStatus("Failed to launch " + vm.display_name + ": " + err, true);
@@ -886,9 +895,12 @@ void LauncherApp::PollRunningProcesses()
 			continue;
 		}
 		AppendVmLog(vm.output_log, vm.process.ReadOutput());
+		vm.print_spool.Poll(vm.display_name, false);
 		int exit_code = 0;
 		std::string final_out;
 		if (vm.process.PollExited(&exit_code, &final_out)) {
+			vm.print_spool.Poll(vm.display_name, true);
+			vm.print_spool.Cleanup();
 			AppendVmLog(vm.output_log, final_out);
 			if (!vm.output_log.empty() && vm.output_log.back() != '\n') {
 				vm.output_log.push_back('\n');

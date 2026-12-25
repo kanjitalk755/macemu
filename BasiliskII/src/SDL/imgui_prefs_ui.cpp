@@ -17,6 +17,7 @@
  */
 
 #include "imgui_prefs_ui.h"
+#include "imagewriter.h"
 #include "imgui_file_dialog.h"
 #include "imgui_style.h"
 #include "vm_process.h"
@@ -301,6 +302,17 @@ static ImVec4 ColorSuccess() { return macemu_ui::GetSemanticColors().success; }
 // PrefsDocument
 // ============================================================================
 
+#ifdef _WIN32
+static constexpr const char *kSerialDisabledValue = "";
+static constexpr const char *kSerialCustomDefaults[2] = {"COM1", "COM2"};
+#elif defined(__APPLE__)
+static constexpr const char *kSerialDisabledValue = "/dev/null";
+static constexpr const char *kSerialCustomDefaults[2] = {"/dev/null", "/dev/null"};
+#else
+static constexpr const char *kSerialDisabledValue = "/dev/null";
+static constexpr const char *kSerialCustomDefaults[2] = {"/dev/ttyS0", "/dev/ttyS1"};
+#endif
+
 void PrefsDocument::Clear()
 {
 	entries_.clear();
@@ -367,6 +379,9 @@ void PrefsDocument::PopulateDefaults(VmArch arch)
 		SetBool("hardcursor", false);
 		SetInt("cpuclock", 0);
 	}
+
+	SetString("seriala", kSerialDisabledValue);
+	SetString("serialb", kSerialDisabledValue);
 
 	dirty_ = false;
 }
@@ -1172,6 +1187,8 @@ void ImGuiPrefsPanel::ResetTransientState()
 	new_redir_input_.clear();
 	new_host_domain_input_.clear();
 	custom_ether_mode_ = false;
+	custom_serial_mode_[0] = false;
+	custom_serial_mode_[1] = false;
 	zap_pram_feedback_until_ = 0.0;
 	if (dialog_guard_) {
 		++dialog_guard_->generation;
@@ -2214,8 +2231,62 @@ void ImGuiPrefsPanel::DrawNetworkSerialTab(const DrawContext &ctx)
 	ImGui::EndDisabled();
 
 	SectionHeader("Serial Ports");
-	PrefStringInput(doc, "Modem Port (Serial A)", "seriala", 260.0f, /*remove_if_empty=*/false);
-	PrefStringInput(doc, "Printer Port (Serial B)", "serialb", 260.0f, /*remove_if_empty=*/false);
+	const float serial_ui_s = ImGui::GetFontSize() / 15.0f;
+	auto draw_serial_port = [&](int idx, const char *label, const char *key,
+	                            const char *port_hint, const char *custom_label) {
+		std::string val = doc.GetString(key);
+		const bool is_iw = IsImageWriterSerialSpec(val.c_str());
+		const bool is_none = val.empty() || val == "/dev/null";
+		if (!is_iw && !is_none) {
+			custom_serial_mode_[idx] = true;
+		}
+
+		int mode = 0; // 0=None, 1=Virtual ImageWriter II, 2=Custom
+		if (custom_serial_mode_[idx]) {
+			mode = 2;
+		} else if (is_iw) {
+			mode = 1;
+		}
+
+		const char *mode_labels[] = {"None", "Virtual ImageWriter II Printer", "Custom Device..."};
+		ImGui::SetNextItemWidth(240.0f * serial_ui_s);
+		if (ImGui::Combo(label, &mode, mode_labels, IM_ARRAYSIZE(mode_labels))) {
+			if (mode == 0) {
+				custom_serial_mode_[idx] = false;
+				doc.SetString(key, kSerialDisabledValue);
+			} else if (mode == 1) {
+				custom_serial_mode_[idx] = false;
+				doc.SetString(key, "imagewriter");
+			} else {
+				custom_serial_mode_[idx] = true;
+				if (is_iw) {
+					doc.SetString(key, kSerialCustomDefaults[idx]);
+				}
+			}
+		}
+		if (idx == 1) {
+			HelpMarker("Select 'Virtual ImageWriter II Printer' to print from Classic Mac OS via the host Print dialog, or 'Custom Device...' for a host TTY/COM port.\n\n"
+			           "Guest setup:\n"
+			           "1. Open the Apple menu -> Chooser.\n"
+			           "2. Select ImageWriter (or ImageWriter GX) and choose the matching port.\n"
+			           "3. For QuickDraw GX, click Create and set the new Desktop Printer as default.\n\n"
+			           "Note: Mac OS 9 does not install the ImageWriter driver by default; copy it from Mac OS 9 CD Extras or System 7/8 Extensions.");
+		}
+		if (mode == 1) {
+			ImGui::Indent();
+			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+			ImGui::TextWrapped("In Mac OS: open Chooser -> ImageWriter (or ImageWriter GX) -> %s. (On Mac OS 9, install the ImageWriter extension from CD Extras.)", port_hint);
+			ImGui::PopStyleColor();
+			ImGui::Unindent();
+		} else if (custom_serial_mode_[idx]) {
+			ImGui::Indent();
+			PrefStringInput(doc, custom_label, key, 260.0f * serial_ui_s, /*remove_if_empty=*/false);
+			ImGui::Unindent();
+		}
+	};
+
+	draw_serial_port(0, "Modem Port (Serial A)", "seriala", "Modem Port", "Serial A Device");
+	draw_serial_port(1, "Printer Port (Serial B)", "serialb", "Printer Port", "Serial B Device");
 }
 
 void ImGuiPrefsPanel::DrawJitMiscTab(const DrawContext &ctx)
