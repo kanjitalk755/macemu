@@ -25,7 +25,9 @@
  */
 
 #import <errno.h>
+#import <pthread.h>
 #import <sys/param.h>
+#import <sys/time.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/IOBSD.h>
 #import <IOKit/serial/IOSerialKeys.h>
@@ -47,9 +49,20 @@
 #import "debug.h"
 
 
-// Global variables
-static volatile CFRunLoopRef media_poll_loop = NULL;
-static bool media_thread_active = false;
+// Per-thread state shared between DarwinSysInit/DarwinSysExit and media_poll_func.
+// Heap-allocated and reference-counted (main + worker) so a timed-out detached
+// worker can never touch a subsequent DarwinSysInit()'s state.
+struct media_poll_state {
+	pthread_mutex_t mutex;
+	pthread_cond_t cond;
+	CFRunLoopRef loop;
+	CFRunLoopSourceRef stop_source;
+	bool stop_requested;
+	bool exited;
+	int refcount;
+};
+
+static media_poll_state *media_poll_current = NULL;
 static pthread_t media_thread;
 
 // Prototypes
@@ -59,6 +72,29 @@ static void *media_poll_func(void *);
 extern void SysMediaArrived(const char *path, int type);
 extern void SysMediaRemoved(const char *path, int type);
 
+static void media_poll_state_release(media_poll_state *state)
+{
+	pthread_mutex_lock(&state->mutex);
+	int refs = --state->refcount;
+	pthread_mutex_unlock(&state->mutex);
+	if (refs == 0) {
+		if (state->stop_source) {
+			CFRelease(state->stop_source);
+		}
+		if (state->loop) {
+			CFRelease(state->loop);
+		}
+		pthread_cond_destroy(&state->cond);
+		pthread_mutex_destroy(&state->mutex);
+		delete state;
+	}
+}
+
+static void media_poll_stop_cb(void *)
+{
+	CFRunLoopStop(CFRunLoopGetCurrent());
+}
+
 
 /*
  *  Initialization
@@ -66,9 +102,26 @@ extern void SysMediaRemoved(const char *path, int type);
 
 void DarwinSysInit(void)
 {
-	if (!PrefsFindBool("nocdrom")) {
-		media_thread_active = (pthread_create(&media_thread, NULL, media_poll_func, NULL) == 0);
-		D(bug("Media poll thread installed (%ld)\n", media_thread));
+	if (media_poll_current != NULL || PrefsFindBool("nocdrom")) {
+		return;
+	}
+
+	media_poll_state *state = new media_poll_state;
+	pthread_mutex_init(&state->mutex, NULL);
+	pthread_cond_init(&state->cond, NULL);
+	state->loop = NULL;
+	state->stop_source = NULL;
+	state->stop_requested = false;
+	state->exited = false;
+	state->refcount = 2;	// main + worker
+
+	if (pthread_create(&media_thread, NULL, media_poll_func, state) == 0) {
+		media_poll_current = state;
+		D(bug("Media poll thread installed (%ld)\n", (long)media_thread));
+	} else {
+		pthread_cond_destroy(&state->cond);
+		pthread_mutex_destroy(&state->mutex);
+		delete state;
 	}
 }
 
@@ -80,14 +133,41 @@ void DarwinSysInit(void)
 void DarwinSysExit(void)
 {
 	// Stop media poll thread
-	if (media_thread_active) {
-		while (media_poll_loop == NULL || !CFRunLoopIsWaiting(media_poll_loop))
-			usleep(0);
-		CFRunLoopStop(media_poll_loop);
-		pthread_join(media_thread, NULL);
-		media_poll_loop = NULL;
-		media_thread_active = false;
+	if (media_poll_current == NULL) {
+		return;
 	}
+
+	media_poll_state *state = media_poll_current;
+	media_poll_current = NULL;
+
+	struct timeval tv;
+	gettimeofday(&tv, NULL);
+	struct timespec deadline;
+	deadline.tv_sec = tv.tv_sec + 3;
+	deadline.tv_nsec = tv.tv_usec * 1000;
+
+	pthread_mutex_lock(&state->mutex);
+	state->stop_requested = true;
+	if (state->stop_source && state->loop) {
+		CFRunLoopSourceSignal(state->stop_source);
+		CFRunLoopWakeUp(state->loop);
+	}
+	while (!state->exited) {
+		int rc = pthread_cond_timedwait(&state->cond, &state->mutex, &deadline);
+		if (rc != 0 && rc != EINTR) {
+			break;
+		}
+	}
+	bool exited = state->exited;
+	pthread_mutex_unlock(&state->mutex);
+
+	if (exited) {
+		pthread_join(media_thread, NULL);
+	} else {
+		pthread_detach(media_thread);
+	}
+
+	media_poll_state_release(state);
 }
 
 
@@ -160,62 +240,90 @@ static void media_removed(int type, io_iterator_t iterator)
 
 /*
  *  Media poll function
- *
- *  NOTE: to facilitate orderly thread termination, media_poll_func MUST end up waiting in CFRunLoopRun.
- *  Early returns must be avoided, even if there is nothing useful to be done here. See DarwinSysExit.
  */
 
-static void dummy(void *) { };	// stub for dummy runloop source
-
-static void *media_poll_func(void *)
+static void *media_poll_func(void *arg)
 {
-	media_poll_loop = CFRunLoopGetCurrent();
+	media_poll_state *state = (media_poll_state *)arg;
+	CFRunLoopRef loop = CFRunLoopGetCurrent();
+
+	CFRunLoopSourceContext stop_ctx = { 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, media_poll_stop_cb };
+	CFRunLoopSourceRef stop_source = CFRunLoopSourceCreate(NULL, 0, &stop_ctx);
+	if (stop_source != NULL) {
+		CFRunLoopAddSource(loop, stop_source, kCFRunLoopDefaultMode);
+	}
 
 	kern_return_t kernResult;
 	CFMutableDictionaryRef matchingDictionary;
-	CFRunLoopSourceRef loopSource = NULL;
-	CFRunLoopSourceRef dummySource = NULL;
+	IONotificationPortRef notificationPort = NULL;
+	io_iterator_t mediaArrivedIterator = 0;
+	io_iterator_t mediaRemovedIterator = 0;
 
-	if ((matchingDictionary = IOServiceMatching(kIOCDMediaClass)) == NULL)
+	if ((matchingDictionary = IOServiceMatching(kIOCDMediaClass)) == NULL) {
 		fprintf(stderr, "IOServiceMatching() returned a NULL dictionary\n");
-	else {
+	} else if ((notificationPort = IONotificationPortCreate(MACH_PORT_NULL)) == NULL) {
+		CFRelease(matchingDictionary);
+		fprintf(stderr, "IONotificationPortCreate() returned NULL\n");
+	} else {
 		matchingDictionary = (CFMutableDictionaryRef)CFRetain(matchingDictionary);
-		IONotificationPortRef notificationPort = IONotificationPortCreate(MACH_PORT_NULL);
-		loopSource = IONotificationPortGetRunLoopSource(notificationPort);
-		CFRunLoopAddSource(media_poll_loop, loopSource, kCFRunLoopDefaultMode);
+		CFRunLoopSourceRef loopSource = IONotificationPortGetRunLoopSource(notificationPort);
+		CFRunLoopAddSource(loop, loopSource, kCFRunLoopDefaultMode);
 
-		io_iterator_t mediaArrivedIterator;
 		kernResult = IOServiceAddMatchingNotification(notificationPort,
 			kIOMatchedNotification,
 			matchingDictionary,
 			(IOServiceMatchingCallback)media_arrived,
 			(void *)MEDIA_CD, &mediaArrivedIterator);
-		if (kernResult != KERN_SUCCESS)
+		if (kernResult != KERN_SUCCESS) {
 			fprintf(stderr, "IOServiceAddMatchingNotification() returned %d\n", kernResult);
-		media_arrived(MEDIA_CD, mediaArrivedIterator);
+		} else {
+			media_arrived(MEDIA_CD, mediaArrivedIterator);
+		}
 
-		io_iterator_t mediaRemovedIterator;
 		kernResult = IOServiceAddMatchingNotification(notificationPort,
 			kIOTerminatedNotification,
 			matchingDictionary,
 			(IOServiceMatchingCallback)media_removed,
 			(void *)MEDIA_CD, &mediaRemovedIterator);
-		if (kernResult != KERN_SUCCESS)
+		if (kernResult != KERN_SUCCESS) {
 			fprintf(stderr, "IOServiceAddMatchingNotification() returned %d\n", kernResult);
-		media_removed(MEDIA_CD, mediaRemovedIterator);
+		} else {
+			media_removed(MEDIA_CD, mediaRemovedIterator);
+		}
 	}
 
-	if (loopSource == NULL) {
-		// add a dummy runloop source to prevent premature return from CFRunLoopRun
-		CFRunLoopSourceContext context = { 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, dummy };
-		dummySource = CFRunLoopSourceCreate(NULL, 0, &context);
-		CFRunLoopAddSource(media_poll_loop, dummySource, kCFRunLoopDefaultMode);
+	pthread_mutex_lock(&state->mutex);
+	bool should_run = !state->stop_requested && stop_source != NULL;
+	if (should_run) {
+		state->loop = (CFRunLoopRef)CFRetain(loop);
+		state->stop_source = (CFRunLoopSourceRef)CFRetain(stop_source);
+	}
+	pthread_mutex_unlock(&state->mutex);
+
+	if (should_run) {
+		CFRunLoopRun();
 	}
 
-	CFRunLoopRun();
+	if (mediaArrivedIterator) {
+		IOObjectRelease(mediaArrivedIterator);
+	}
+	if (mediaRemovedIterator) {
+		IOObjectRelease(mediaRemovedIterator);
+	}
+	if (notificationPort) {
+		IONotificationPortDestroy(notificationPort);
+	}
+	if (stop_source != NULL) {
+		CFRunLoopRemoveSource(loop, stop_source, kCFRunLoopDefaultMode);
+		CFRelease(stop_source);
+	}
 
-	if (dummySource != NULL)
-		CFRelease(dummySource);
+	pthread_mutex_lock(&state->mutex);
+	state->exited = true;
+	pthread_cond_broadcast(&state->cond);
+	pthread_mutex_unlock(&state->mutex);
+
+	media_poll_state_release(state);
 	return NULL;
 }
 

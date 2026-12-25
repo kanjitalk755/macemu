@@ -321,6 +321,14 @@ void CDROMInit(void)
 	int index = 0;
 	const char *str;
 	while ((str = PrefsFindString("cdrom", index++)) != NULL) {
+		// Older prefs files can list the same drive multiple times; open each once.
+		bool seen = false;
+		for (int i = 0; i < index - 1 && !seen; i++) {
+			seen = strcmp(PrefsFindString("cdrom", i), str) == 0;
+		}
+		if (seen) {
+			continue;
+		}
 		void *fh = Sys_open(str, true, true);
 		if (fh)
 			drives.push_back(cdrom_drive_info(fh));
