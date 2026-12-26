@@ -208,7 +208,10 @@ const uintptr VMBaseDiff = NATMEM_OFFSET;
 static inline uint8 * vm_do_get_real_address(vm_addr_t addr)
 {
 	uintptr a = vm_wrap_address(addr);
-#if defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK)
+#ifdef USE_BSS_LOWMEM
+	extern uint8 gZeroPage[0x3000];
+	if (a < 0x3000) return &gZeroPage[a];
+#elif defined(__APPLE__) && defined(__x86_64__) || defined(MEM_BULK)
 	extern uint8 gZeroPage[0x3000], gKernelData[0x2000];
 #ifndef MEM_BULK
 	if (a < 0x3000) return &gZeroPage[a];
