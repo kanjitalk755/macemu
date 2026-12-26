@@ -76,6 +76,7 @@
 #include "video_sdl_dynamic.h"
 #include "vm_alloc.h"
 #include "cdrom.h"
+#include "sdl_hot_insert.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -1186,6 +1187,9 @@ bool VideoInit(bool classic)
 	// Init keycode translation
 	keycode_init();
 
+	// Init hot-insert floppy / CD-ROM support
+	hot_insert_init();
+
 	// Read prefs
 	frame_skip = PrefsFindInt32("frameskip");
 	mouse_wheel_mode = PrefsFindInt32("mousewheelmode");
@@ -1415,6 +1419,8 @@ void VideoExit(void)
 	for (i = VideoMonitors.begin(); i != end; ++i)
 		dynamic_cast<SDL_monitor_desc *>(*i)->video_close();
 
+	hot_insert_exit();
+
 	// Destroy SDL video window and compositor
 	shutdown_sdl_video();
 	gfxaccel_sdl_free_fb_aperture();
@@ -1580,6 +1586,7 @@ void VideoVBL(void)
 	// Temporarily give up frame buffer lock (this is the point where
 	// we are suspended when the user presses Ctrl-Tab)
 	UNLOCK_FRAME_BUFFER;
+	hot_insert_poll(sdl_window, VideoQuitFullScreen);
 	LOCK_FRAME_BUFFER;
 
 	// Execute video VBL
@@ -1619,6 +1626,7 @@ void VideoInterrupt(void)
 	// Temporarily give up frame buffer lock (this is the point where
 	// we are suspended when the user presses Ctrl-Tab)
 	UNLOCK_FRAME_BUFFER;
+	hot_insert_poll(sdl_window, VideoQuitFullScreen);
 	LOCK_FRAME_BUFFER;
 }
 #endif
@@ -1976,7 +1984,14 @@ static int kc_decode(SDL_Keysym const & ks, bool key_down)
 	case SDLK_l: return 0x25;
 	case SDLK_m: return 0x2e;
 	case SDLK_n: return 0x2d;
-	case SDLK_o: return 0x1f;
+	case SDLK_o:
+		if (is_hotkey_down(ks)) {
+			if (!key_down) {
+				hot_insert_request_dialog();
+			}
+			return CODE_HOTKEY;
+		}
+		return 0x1f;
 	case SDLK_p: return 0x23;
 	case SDLK_q: return 0x0c;
 	case SDLK_r: return 0x0f;
@@ -2149,7 +2164,7 @@ static int SDLCALL on_sdl_event_generated(void *userdata, SDL_Event * event)
 		} break;
 			
 		case SDL_DROPFILE:
-			CDROMDrop(event->drop.file);
+			hot_insert_path(event->drop.file);
 			SDL_free(event->drop.file);
 			return EVENT_DROP_FROM_QUEUE;
 			break;
@@ -2293,10 +2308,13 @@ static void handle_events(void)
 			}
 			case SDL_KEYUP: {
 				int code = CODE_INVALID;
-				if (use_keycodes && event2keycode(event.key, false) != CODE_HOTKEY)
+				int ev_code = event2keycode(event.key, false);
+				if (use_keycodes && ev_code != CODE_HOTKEY) {
 					code = keycode_table[event.key.keysym.scancode & 0xff];
-				if (code == CODE_INVALID)
-					code = event2keycode(event.key, false);
+				}
+				if (code == CODE_INVALID) {
+					code = ev_code;
+				}
 				if (code >= 0) {
 					code = modify_opt_cmd(code);
 					if (code != 0x39)

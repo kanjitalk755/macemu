@@ -38,6 +38,17 @@ extern void SonyRearmPeriodicAction(void);
 
 extern bool SonyMountVolume(void *fh);
 
+// Insert a floppy disk image while running (thread-safe).
+// SonyInsertHandle takes ownership of fh only when returning SONY_INSERT_OK.
+enum {
+	SONY_INSERT_OK = 0,
+	SONY_INSERT_NOT_FLOPPY,
+	SONY_INSERT_NO_DRIVE,
+	SONY_INSERT_OPEN_FAILED
+};
+extern int SonyInsertImage(const char *path);
+extern int SonyInsertHandle(void *fh);
+
 extern int16 SonyOpen(uint32 pb, uint32 dce);
 extern int16 SonyPrime(uint32 pb, uint32 dce);
 extern int16 SonyControl(uint32 pb, uint32 dce);

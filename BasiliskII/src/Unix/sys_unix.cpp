@@ -798,6 +798,39 @@ void *Sys_open(const char *name, bool read_only, bool is_cdrom)
 
 
 /*
+ *  Wrap an already-open regular file descriptor into a file handle (for hot-inserted images).
+ *  Takes ownership of fd on success; caller retains ownership on NULL return.
+ */
+
+void *Sys_open_fd(int fd, bool read_only, bool is_cdrom)
+{
+	if (fd < 0) {
+		return NULL;
+	}
+	loff_t size = lseek(fd, 0, SEEK_END);
+	if (size < 0) {
+		return NULL;
+	}
+	uint8 data[256];
+	memset(data, 0, sizeof(data));
+	lseek(fd, 0, SEEK_SET);
+	if (read(fd, data, sizeof(data)) < 0) {
+	}
+
+	mac_file_handle *fh = open_filehandle("(inserted)");
+	fh->fd = fd;
+	fh->is_file = true;
+	fh->read_only = read_only;
+	fh->is_floppy = false;
+	fh->is_cdrom = is_cdrom;
+	fh->is_media_present = true;
+	FileDiskLayout(size, data, fh->start_byte, fh->file_size);
+	sys_add_mac_file_handle(fh);
+	return fh;
+}
+
+
+/*
  *  Close file/device, delete file handle
  */
 

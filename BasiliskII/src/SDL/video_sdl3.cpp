@@ -74,6 +74,7 @@
 #include "video_sdl_dynamic.h"
 #include "vm_alloc.h"
 #include "cdrom.h"
+#include "sdl_hot_insert.h"
 
 #define DEBUG 0
 #include "debug.h"
@@ -1269,6 +1270,9 @@ bool VideoInit(bool classic)
 	// Init keycode translation
 	keycode_init();
 
+	// Init hot-insert floppy / CD-ROM support
+	hot_insert_init();
+
 	// Read prefs
 	frame_skip = PrefsFindInt32("frameskip");
 	mouse_wheel_mode = PrefsFindInt32("mousewheelmode");
@@ -1503,6 +1507,8 @@ void VideoExit(void)
 	for (i = VideoMonitors.begin(); i != end; ++i)
 		dynamic_cast<SDL_monitor_desc *>(*i)->video_close();
 
+	hot_insert_exit();
+
 	// Destroy SDL video window
 	delete_sdl_video_window();
 
@@ -1657,6 +1663,7 @@ void VideoVBL(void)
 	// Temporarily give up frame buffer lock (this is the point where
 	// we are suspended when the user presses Ctrl-Tab)
 	UNLOCK_FRAME_BUFFER;
+	hot_insert_poll(sdl_window, VideoQuitFullScreen);
 	LOCK_FRAME_BUFFER;
 
 	// Execute video VBL
@@ -1704,6 +1711,7 @@ void VideoInterrupt(void)
 	// Temporarily give up frame buffer lock (this is the point where
 	// we are suspended when the user presses Ctrl-Tab)
 	UNLOCK_FRAME_BUFFER;
+	hot_insert_poll(sdl_window, VideoQuitFullScreen);
 	LOCK_FRAME_BUFFER;
 }
 #endif
@@ -2014,7 +2022,14 @@ static int event2keycode(SDL_KeyboardEvent const &key, bool key_down)
 	case SDLK_L: return 0x25;
 	case SDLK_M: return 0x2e;
 	case SDLK_N: return 0x2d;
-	case SDLK_O: return 0x1f;
+	case SDLK_O:
+		if (is_hotkey_down(key)) {
+			if (!key_down) {
+				hot_insert_request_dialog();
+			}
+			return CODE_HOTKEY;
+		}
+		return 0x1f;
 	case SDLK_P: return 0x23;
 	case SDLK_Q: return 0x0c;
 	case SDLK_R: return 0x0f;
@@ -2186,7 +2201,7 @@ static bool SDLCALL on_sdl_event_generated(void *userdata, SDL_Event *event)
 		} break;
 
 		case SDL_EVENT_DROP_FILE:
-			CDROMDrop(event->drop.data);
+			hot_insert_path(event->drop.data);
 			return EVENT_DROP_FROM_QUEUE;
 			break;
 
@@ -2307,10 +2322,13 @@ static void handle_events(void)
 			}
 			case SDL_EVENT_KEY_UP: {
 				int code = CODE_INVALID;
-				if (use_keycodes && event2keycode(event.key, false) != CODE_HOTKEY)
+				int ev_code = event2keycode(event.key, false);
+				if (use_keycodes && ev_code != CODE_HOTKEY) {
 					code = keycode_table[event.key.scancode & 0xff];
-				if (code == CODE_INVALID)
-					code = event2keycode(event.key, false);
+				}
+				if (code == CODE_INVALID) {
+					code = ev_code;
+				}
 				if (code >= 0) {
 					code = modify_opt_cmd(code);
 					if (code == 0x39)

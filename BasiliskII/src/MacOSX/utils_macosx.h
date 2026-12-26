@@ -30,6 +30,8 @@ bool is_fullscreen_osx(SDL_Window * window);
 
 void set_menu_bar_visible_osx(bool visible);
 
+void add_insert_disk_menu_osx(void (*action)(void));
+
 void set_current_directory();
 
 bool MetalIsAvailable();

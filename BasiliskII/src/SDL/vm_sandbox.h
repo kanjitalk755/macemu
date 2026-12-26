@@ -23,6 +23,8 @@ struct VmSandboxConfig {
 	bool allow_network = true;
 	// Optional private print spool directory brokered by the unsandboxed launcher.
 	std::string print_spool_dir;
+	// Optional inherited AF_UNIX socket fd for launcher-brokered hot disk insertion (POSIX).
+	int insert_disk_fd = -1;
 };
 
 #ifdef ENABLE_SANDBOX

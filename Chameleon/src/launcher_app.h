@@ -7,6 +7,7 @@
 #include "imgui_backend.h"
 #include "imgui_file_dialog.h"
 #include "imgui_prefs_ui.h"
+#include "launcher_disk_broker.h"
 #include "launcher_print_spool.h"
 #include "vm_bundle.h"
 #include "vm_process.h"
@@ -27,6 +28,7 @@ struct VmEntry {
 	bool last_exit_error = false;
 	bool stop_requested = false;
 	LauncherPrintSpool print_spool;
+	LauncherDiskBroker disk_broker;
 };
 
 class LauncherApp {
@@ -48,6 +50,7 @@ private:
 	bool SaveVmPrefs(VmEntry &vm);
 	void LaunchVm(VmEntry &vm);
 	void StopVm(VmEntry &vm);
+	void OpenInsertDiskDialogForVm(size_t vm_index);
 	void PollRunningProcesses();
 	void RevealInFileManager(const std::string &path);
 

@@ -55,6 +55,7 @@ struct NativeFileDialog::DialogRequest {
 	                             Callback on_selected,
 	                             const std::vector<NativeFileFilter> &filters = {})
 	{
+		state->open_count.fetch_add(1);
 		auto *req = new DialogRequest();
 		req->state = state;
 		req->callback = std::move(on_selected);
@@ -69,7 +70,11 @@ struct NativeFileDialog::DialogRequest {
 	static void SDLCALL OnComplete(void *userdata, const char *const *filelist, int /*filter*/)
 	{
 		std::unique_ptr<DialogRequest> req(static_cast<DialogRequest *>(userdata));
-		if (!req || !filelist || !filelist[0] || !filelist[0][0]) {
+		if (!req) {
+			return;
+		}
+		req->state->open_count.fetch_sub(1);
+		if (!filelist || !filelist[0] || !filelist[0][0]) {
 			return;
 		}
 		req->Complete(std::string(filelist[0]));

@@ -127,6 +127,56 @@ void set_menu_bar_visible_osx(bool visible)
 	[NSMenu setMenuBarVisible:(visible ? YES : NO)];
 }
 
+@interface InsertDiskMenuTarget : NSObject {
+@public
+	void (*action_)(void);
+}
+- (void)insertDisk:(id)sender;
+@end
+
+@implementation InsertDiskMenuTarget
+- (void)insertDisk:(id)sender
+{
+	(void)sender;
+	if (action_ != NULL) {
+		action_();
+	}
+}
+@end
+
+void add_insert_disk_menu_osx(void (*action)(void))
+{
+	static InsertDiskMenuTarget *target = nil;
+	NSMenu *main_menu = [NSApp mainMenu];
+	if (target != nil || main_menu == nil) {
+		return;
+	}
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	target = [[InsertDiskMenuTarget alloc] init];
+	target->action_ = action;
+	NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Insert Disk Image..."
+	                                              action:@selector(insertDisk:)
+	                                       keyEquivalent:@""];
+	[item setTarget:target];
+	NSMenuItem *file_item = [main_menu itemWithTitle:@"File"];
+	if (file_item != nil && [file_item submenu] != nil) {
+		[[file_item submenu] addItem:item];
+	} else {
+		NSMenu *menu = [[NSMenu alloc] initWithTitle:@"File"];
+		[menu addItem:item];
+		NSMenuItem *menu_item = [[NSMenuItem alloc] initWithTitle:@"File"
+		                                                   action:nil
+		                                            keyEquivalent:@""];
+		[menu_item setSubmenu:menu];
+		[menu release];
+		int idx = ([main_menu numberOfItems] > 0) ? 1 : 0;
+		[main_menu insertItem:menu_item atIndex:idx];
+		[menu_item release];
+	}
+	[item release];
+	[pool release];
+}
+
 void set_current_directory()
 {
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];

@@ -42,7 +42,15 @@ extern int16 CDROMStatus(uint32 pb, uint32 dce);
 
 extern void CDROMOpenDone(void); // Called by CDROMOpen() once drives have been to the drive queue
 
-void CDROMDrop(const char *path);
+// Insert a CD-ROM image while running (thread-safe).
+// CDROMDropHandle takes ownership of fh only when returning CDROM_INSERT_OK.
+enum {
+	CDROM_INSERT_OK = 0,
+	CDROM_INSERT_NO_DRIVE,
+	CDROM_INSERT_OPEN_FAILED
+};
+extern int CDROMDrop(const char *path);
+extern int CDROMDropHandle(void *fh);
 void CDROMRemount();
 
 #endif

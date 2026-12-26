@@ -31,6 +31,7 @@
 #include "sysdeps.h"
 
 #include <string.h>
+#include <atomic>
 #include <vector>
 #include <map>
 
@@ -125,13 +126,14 @@ static const uint8 bcd2bin[256] = {
 
 // Struct for each drive
 struct cdrom_drive_info {
-	cdrom_drive_info() : num(0), fh(NULL), start_byte(0), status(0), drop(false), init_null(false), driver_reference_number(0) {}
-	cdrom_drive_info(void *fh_) : num(0), fh(fh_), start_byte(0), status(0), drop(false), init_null(false), driver_reference_number(0) {}
+	cdrom_drive_info() : num(0), fh(NULL), saved_fh(NULL), start_byte(0), status(0), drop(false), init_null(false), driver_reference_number(0) {}
+	cdrom_drive_info(void *fh_) : num(0), fh(fh_), saved_fh(NULL), start_byte(0), status(0), drop(false), init_null(false), driver_reference_number(0) {}
 	
-	void close_fh(void) { SysAllowRemoval(fh); Sys_close(fh); }
+	void close_fh(void) { SysAllowRemoval(fh); Sys_close(fh); fh = NULL; Sys_close(saved_fh); saved_fh = NULL; }
 	
 	int num;			// Drive number
 	void *fh;			// File handle
+	void *saved_fh;		// Original handle preserved while a hot-inserted CD is mounted
 	int block_size;		// CD-ROM block size
 	int twok_offset;	// Offset of beginning of 2K block to last Prime position
 	loff_t start_byte;	// Start of HFS partition on disk
@@ -342,15 +344,63 @@ void CDROMInit(void)
 
 }
 
-void CDROMDrop(const char *path) {
-	if (!drives.empty()) {
-		cdrom_drive_info &info = drives.back();
-		if (!info.drop) {
-			info.fh = Sys_open(path, true, true);
-			if (info.fh)
-				info.drop = true;
+static std::atomic<void *> pending_cdrom_drop(nullptr);
+
+static bool is_free_cdrom_drive(const cdrom_drive_info &info)
+{
+	return info.status != 0 && !info.drop && ReadMacInt8(info.status + dsDiskInPlace) == 0;
+}
+
+int CDROMDropHandle(void *fh)
+{
+	if (fh == NULL) {
+		return CDROM_INSERT_OPEN_FAILED;
+	}
+	bool free_drive = false;
+	for (drive_vec::const_reverse_iterator info = drives.rbegin(), end = drives.rend(); info != end; ++info) {
+		if (is_free_cdrom_drive(*info)) {
+			free_drive = true;
+			break;
 		}
 	}
+	if (!free_drive) {
+		return CDROM_INSERT_NO_DRIVE;
+	}
+	void *old = pending_cdrom_drop.exchange(fh);
+	if (old) {
+		Sys_close(old);
+	}
+	return CDROM_INSERT_OK;
+}
+
+int CDROMDrop(const char *path)
+{
+	void *fh = Sys_open(path, true, true);
+	if (fh == NULL) {
+		return CDROM_INSERT_OPEN_FAILED;
+	}
+	int res = CDROMDropHandle(fh);
+	if (res != CDROM_INSERT_OK) {
+		Sys_close(fh);
+	}
+	return res;
+}
+
+static void insert_pending_cdrom(void)
+{
+	void *fh = pending_cdrom_drop.exchange(nullptr);
+	if (fh == NULL) {
+		return;
+	}
+	for (drive_vec::reverse_iterator info = drives.rbegin(), end = drives.rend(); info != end; ++info) {
+		if (is_free_cdrom_drive(*info)) {
+			info->saved_fh = info->fh;
+			info->fh = fh;
+			info->drop = true;
+			return;
+		}
+	}
+	Sys_close(fh);
 }
 
 /*
@@ -359,6 +409,10 @@ void CDROMDrop(const char *path) {
 
 void CDROMExit(void)
 {
+	void *pending = pending_cdrom_drop.exchange(nullptr);
+	if (pending) {
+		Sys_close(pending);
+	}
 	CDROMRemount(); // just to put the handles moved to the remount collection back so they get cleaned up
 
 	drive_vec::iterator info, end = drives.end();
@@ -393,12 +447,19 @@ bool CDROMMountVolume(void *fh)
 }
 
 void CDROMRemount() {
-	for (std::map<int, void *>::iterator i = remount_map.begin(); i != remount_map.end(); ++i)
-		for (drive_vec::iterator info = drives.begin(); info != drives.end(); ++info)
+	for (std::map<int, void *>::iterator i = remount_map.begin(); i != remount_map.end(); ++i) {
+		for (drive_vec::iterator info = drives.begin(); info != drives.end(); ++info) {
 			if (info->num == i->first) {
+				if (info->drop) {
+					SysAllowRemoval(info->fh);
+					Sys_close(info->fh);
+					info->drop = false;
+				}
 				info->fh = i->second;
 				break;
 			}
+		}
+	}
 	remount_map.clear();
 }
 
@@ -410,6 +471,8 @@ void CDROMRemount() {
 
 static void mount_mountable_volumes(void)
 {
+	insert_pending_cdrom();
+
 	drive_vec::iterator info, end = drives.end();
 	for (info = drives.begin(); info != end; ++info) {
 		
@@ -687,9 +750,10 @@ int16 CDROMControl(uint32 pb, uint32 dce)
 					SysEject(info->fh);
 					info->twok_offset = -1;
 					if (info->drop) {
-						info->close_fh();
+						Sys_close(info->fh);
 						info->drop = false;
-						info->fh = NULL;
+						info->fh = info->saved_fh;
+						info->saved_fh = NULL;
 					}
 				}
 				else {

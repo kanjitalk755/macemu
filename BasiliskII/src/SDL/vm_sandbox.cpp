@@ -339,22 +339,28 @@ std::string GetRunnerSiblingDir(const std::string &runner_exe, const std::string
 void BuildPosixEnvWithSandbox(bool set_sandboxed,
                               std::vector<std::string> &storage,
                               std::vector<char *> &envp,
-                              const std::string &print_spool_dir)
+                              const std::string &print_spool_dir,
+                              int insert_disk_fd)
 {
 	storage.clear();
 	envp.clear();
 	const std::string sb_prefix = std::string(kSandboxEnvVar) + "=";
 	const std::string spool_prefix = std::string(kPrintSpoolEnvVar) + "=";
+	const std::string insert_prefix = std::string(kInsertDiskEnvVar) + "=";
 	if (environ) {
 		for (char **ep = environ; *ep != nullptr; ++ep) {
 			if (std::strncmp(*ep, sb_prefix.c_str(), sb_prefix.size()) != 0 &&
-			    std::strncmp(*ep, spool_prefix.c_str(), spool_prefix.size()) != 0) {
+			    std::strncmp(*ep, spool_prefix.c_str(), spool_prefix.size()) != 0 &&
+			    std::strncmp(*ep, insert_prefix.c_str(), insert_prefix.size()) != 0) {
 				storage.emplace_back(*ep);
 			}
 		}
 	}
 	if (!print_spool_dir.empty()) {
 		storage.emplace_back(spool_prefix + print_spool_dir);
+	}
+	if (insert_disk_fd >= 0) {
+		storage.emplace_back(insert_prefix + std::to_string(insert_disk_fd));
 	}
 	// Keep MACEMU_SANDBOXED=1 last so ExecInChild() can strip it if post-fork sandboxing fails.
 	if (set_sandboxed) {
@@ -444,6 +450,7 @@ struct PosixSandboxSpawnSession::Impl {
 	std::vector<char *> argv;
 #if defined(__APPLE__) || defined(__linux__)
 	bool mark_sandboxed_env = false;
+	int insert_disk_fd = -1;
 	std::string resolved_exec_path;
 	std::vector<std::string> env_storage;
 	std::vector<char *> envp;
@@ -485,12 +492,17 @@ void PosixSandboxSpawnSession::Prepare(const std::vector<std::string> &args,
 	impl_->argv = BuildPosixArgv(impl_->exec_args);
 #if defined(__APPLE__) || defined(__linux__)
 	const std::string spool_dir = (sandbox != nullptr) ? sandbox->print_spool_dir : std::string();
+	const int insert_fd = (sandbox != nullptr) ? sandbox->insert_disk_fd : -1;
+	impl_->insert_disk_fd = insert_fd;
 	const bool parent_had_sandbox_env = (std::getenv(vm_sandbox_internal::kSandboxEnvVar) != nullptr);
 	const bool parent_had_spool_env = (std::getenv(vm_sandbox_internal::kPrintSpoolEnvVar) != nullptr);
-	if (impl_->mark_sandboxed_env || parent_had_sandbox_env || !spool_dir.empty() || parent_had_spool_env) {
+	const bool parent_had_insert_env = (std::getenv(vm_sandbox_internal::kInsertDiskEnvVar) != nullptr);
+	if (impl_->mark_sandboxed_env || parent_had_sandbox_env ||
+	    !spool_dir.empty() || parent_had_spool_env ||
+	    insert_fd >= 0 || parent_had_insert_env) {
 		impl_->resolved_exec_path = vm_sandbox_internal::ResolveExecutableOnPath(impl_->exec_args[0]);
 		vm_sandbox_internal::BuildPosixEnvWithSandbox(
-			impl_->mark_sandboxed_env, impl_->env_storage, impl_->envp, spool_dir);
+			impl_->mark_sandboxed_env, impl_->env_storage, impl_->envp, spool_dir, insert_fd);
 	}
 #endif
 }
@@ -510,6 +522,13 @@ void PosixSandboxSpawnSession::Prepare(const std::vector<std::string> &args,
 	if (!sandbox_applied && impl_->mark_sandboxed_env && impl_->envp.size() >= 2) {
 		// Strip trailing MACEMU_SANDBOXED=1 entry if post-fork sandboxing failed (async-signal-safe)
 		impl_->envp[impl_->envp.size() - 2] = nullptr;
+	}
+	if (impl_->insert_disk_fd >= 0) {
+		// Clear FD_CLOEXEC only in the child after fork() so other threads never inherit it.
+		int fdflags = fcntl(impl_->insert_disk_fd, F_GETFD, 0);
+		if (fdflags >= 0) {
+			fcntl(impl_->insert_disk_fd, F_SETFD, fdflags & ~FD_CLOEXEC);
+		}
 	}
 	if (!impl_->resolved_exec_path.empty() && !impl_->envp.empty()) {
 		execve(impl_->resolved_exec_path.c_str(), impl_->argv.data(), impl_->envp.data());

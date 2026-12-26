@@ -19,6 +19,7 @@
 #ifndef IMGUI_FILE_DIALOG_H
 #define IMGUI_FILE_DIALOG_H
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -57,6 +58,9 @@ public:
 	// Must be called once per frame on the main UI thread.
 	void PumpCallbacks();
 
+	// Returns true while at least one native file/folder dialog is currently open.
+	bool IsOpen() const { return state_->open_count.load() > 0; }
+
 private:
 	struct DialogRequest;
 	struct PendingResult {
@@ -67,6 +71,7 @@ private:
 	struct SharedState {
 		std::mutex mutex;
 		std::vector<PendingResult> completed;
+		std::atomic<int> open_count{0};
 		bool alive = true;
 	};
 
