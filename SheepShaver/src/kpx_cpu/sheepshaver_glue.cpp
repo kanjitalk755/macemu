@@ -256,8 +256,10 @@ void sheepshaver_cpu::execute_sheep(uint32 opcode)
 	assert((((opcode >> 26) & 0x3f) == 6) && OP_MAX <= 64 + 3);
 
 	switch (opcode & 0x3f) {
-	case 0:		// EMUL_RETURN
-		QuitEmulator();
+	case 0:        // EMUL_RETURN
+        if (getenv("SS_EXITTRACE")) fprintf(stderr,"EXITTRACE guest EMUL_RETURN pc=%08x opcode=%08x r1=%08x r24=%08x\n",
+                unsigned(pc()),unsigned(opcode),unsigned(gpr(1)),unsigned(gpr(24)));
+        QuitEmulator();
 		break;
 
 	case 1:		// EXEC_RETURN

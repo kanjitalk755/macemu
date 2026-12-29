@@ -1745,7 +1745,7 @@ static int kc_decode(SDL_keysym const & ks, bool key_down)
 	case SDLK_LEFT: return 0x3b;
 	case SDLK_RIGHT: return 0x3c;
 
-	case SDLK_ESCAPE: if (is_hotkey_down(ks)) {if (!key_down) { quit_full_screen = true; emerg_quit = true; } return -2;} else return 0x35;
+	case SDLK_ESCAPE: if (is_hotkey_down(ks)) {if (!key_down) { quit_full_screen = true; if (getenv("SS_EXITTRACE")) fprintf(stderr,"EXITTRACE emergency quit hotkey\n"); emerg_quit = true; } return -2;} else return 0x35;
 
 	case SDLK_F1: if (is_hotkey_down(ks)) {if (!key_down) SysMountFirstFloppy(); return -2;} else return 0x7a;
 	case SDLK_F2: return 0x78;
@@ -1938,6 +1938,7 @@ static void handle_events(void)
 
 			// Window "close" widget clicked
 			case SDL_QUIT:
+                if (getenv("SS_EXITTRACE")) fprintf(stderr,"EXITTRACE SDL_QUIT power key\n");
 				ADBKeyDown(0x7f);	// Power key
 				ADBKeyUp(0x7f);
 				break;
