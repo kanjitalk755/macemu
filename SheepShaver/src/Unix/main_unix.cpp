@@ -817,8 +817,39 @@ static void gui_activate (GtkApplication *app)
 #endif
 #endif
 
+
+#ifdef __APPLE__
+#include <execinfo.h>
+#include <mach-o/dyld.h>
+#include <unistd.h>
+static bool traced_quit;
+__attribute__((noinline)) static void trace_exit_path(const char *reason) {
+    void *frames[64];
+    int count=backtrace(frames,64);
+    fprintf(stderr,"EXITTRACE reason=%s base=%p frames=%d main_thread=%d\n",
+            reason,(const void *)_dyld_get_image_header(0),count,pthread_main_np());
+    fflush(stderr);
+    backtrace_symbols_fd(frames,count,STDERR_FILENO);
+    fprintf(stderr,"EXITTRACE end\n");
+    fflush(stderr);
+}
+static void trace_process_exit() {
+    if(!traced_quit) trace_exit_path("exit outside Quit");
+    else fprintf(stderr,"EXITTRACE cleanup reached atexit\n");
+}
+#endif
 int main(int argc, char **argv)
 {
+#ifdef __APPLE__
+    if (getenv("SS_EXITTRACE")) {
+    atexit(trace_process_exit);
+    fprintf(stderr,"EXITTRACE armed base=%p\n",(const void *)_dyld_get_image_header(0));
+    if(getenv("SS_EXITTRACE_SELFTEST")) {
+        trace_exit_path("selftest");
+        exit(0);
+    }
+    }
+#endif
 #ifdef ENABLE_GTK3
 	GtkApplication *app = NULL;
 	int ret;
@@ -1242,6 +1273,7 @@ int main(int argc, char **argv)
 	emul_thread = pthread_self();
 	D(bug("MacOS thread is %ld\n", emul_thread));
 	emul_func(NULL);
+    if (getenv("SS_EXITTRACE")) fprintf(stderr,"EXITTRACE emul_func returned\n");
 
 quit:
 	Quit();
@@ -1272,6 +1304,12 @@ static void sigstp_handler(int sig)
 
 static void Quit(void)
 {
+#ifdef __APPLE__
+    if (getenv("SS_EXITTRACE")) {
+        traced_quit=true;
+        trace_exit_path("Quit before cleanup");
+    }
+#endif
 #if EMULATED_PPC
 	// Exit PowerPC emulation
 	exit_emul_ppc();
@@ -1487,6 +1525,7 @@ void Execute68kTrap(uint16 trap, M68kRegisters *r)
 
 void QuitEmulator(void)
 {
+    if (getenv("SS_EXITTRACE")) fprintf(stderr,"EXITTRACE QuitEmulator\n");
 #if EMULATED_PPC
 	Quit();
 #else

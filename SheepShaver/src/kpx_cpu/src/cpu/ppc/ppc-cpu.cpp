@@ -509,6 +509,8 @@ void powerpc_registers::interrupt_copy(powerpc_registers &oregs, powerpc_registe
 bool powerpc_cpu::check_spcflags()
 {
 	if (spcflags().test(SPCFLAG_CPU_EXEC_RETURN)) {
+        if (execute_depth == 1)
+            if (getenv("SS_EXITTRACE")) fprintf(stderr,"EXITTRACE outer EXEC_RETURN pc=%08x flags=%x\n", unsigned(pc()),unsigned(spcflags().get()));
 		spcflags().clear(SPCFLAG_CPU_EXEC_RETURN);
 		return false;
 	}
