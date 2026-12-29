@@ -87,7 +87,12 @@ tcp_init()
 	/* tcp_rcvspace = our Window we advertise to the remote */
 	tcp_rcvspace = TCP_RCVSPACE;
 	tcp_sndspace = TCP_SNDSPACE;
+	/* Optional and independent of the polling experiment. */
+	if (getenv("SS_SLIRP_BIG"))
+		tcp_rcvspace = tcp_sndspace = 65536;
 	
+	if (getenv("SS_SLIRP_DEEP")) tcp_sndspace = 262144;
+
 	/* Make sure tcp_sndspace is at least 2*MSS */
 	if (tcp_sndspace < 2*(min(if_mtu, if_mru) - sizeof(struct tcpiphdr)))
 		tcp_sndspace = 2*(min(if_mtu, if_mru) - sizeof(struct tcpiphdr));
@@ -198,7 +203,7 @@ tcp_respond(tp, ti, m, ack, seq, flags)
 	ti->ti_off = sizeof (struct tcphdr) >> 2;
 	ti->ti_flags = flags;
 	if (tp)
-		ti->ti_win = htons((u_int16_t) (win >> tp->rcv_scale));
+		ti->ti_win = htons((u_int16_t) min((win >> tp->rcv_scale), TCP_MAXWIN));
 	else
 		ti->ti_win = htons((u_int16_t)win);
 	ti->ti_urp = 0;

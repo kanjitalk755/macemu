@@ -131,8 +131,25 @@ void slirp_cleanup(void)
 }
 #endif
 
+#include <stdlib.h>
+static int ss_real_ticks;
+static unsigned ss_last_tick;
+unsigned ss_ticks;
+int ss_tick_due(unsigned now, int active)
+{
+    if (!ss_real_ticks) return active;
+    if (!active) { ss_last_tick=now; return 0; }
+    if (now-ss_last_tick < 1000U/PR_SLOWHZ) return 0;
+    ss_last_tick=now;
+    return 1;
+}
+
 int slirp_init(void)
 {
+    ss_real_ticks=getenv("SS_SLIRP_TIMER")!=NULL;
+    ss_last_tick=0;
+    ss_ticks=0;
+    if(ss_real_ticks) fprintf(stderr,"SLiRP TCP slow tick=%u ms\n",1000U/PR_SLOWHZ);
     //    debug_init("/tmp/slirp.log", DEBUG_DEFAULT);
 
 	load_host_domains();
@@ -194,6 +211,15 @@ static void updtime(void)
 }
 #endif
 
+extern unsigned ss_tcp_track;
+unsigned ss_gate, ss_flight, ss_high, ss_reads, ss_largest, ss_occupancy;
+unsigned long long ss_readbytes;
+unsigned long ss_retx, ss_rto;
+unsigned ss_limit(unsigned capacity)
+{
+    return ss_high ? capacity * 7U / 8U : capacity / 2U;
+}
+
 int slirp_select_fill(int *pnfds, 
 					  fd_set *readfds, fd_set *writefds, fd_set *xfds)
 {
@@ -201,6 +227,11 @@ int slirp_select_fill(int *pnfds,
     int nfds;
     int timeout, tmp_time;
 
+    if (ss_tcp_track) {
+        ss_gate=ss_flight=0;
+        ss_retx=tcpstat.tcps_sndrexmitpack;
+        ss_rto=tcpstat.tcps_rexmttimeo;
+    }
     /* fail safe */
     global_readfds = NULL;
     global_writefds = NULL;
@@ -266,7 +297,13 @@ int slirp_select_fill(int *pnfds,
 			 * Set for reading (and urgent data) if we are connected, can
 			 * receive more, and we have room for it XXX /2 ?
 			 */
-			if (CONN_CANFRCV(so) && (so->so_snd.sb_cc < (so->so_snd.sb_datalen/2))) {
+			if (ss_tcp_track) {
+                if (so->so_tcpcb->snd_una != so->so_tcpcb->snd_max) ss_flight=1;
+                if (so->so_snd.sb_cc > ss_occupancy) ss_occupancy=so->so_snd.sb_cc;
+                if (CONN_CANFRCV(so) && so->so_snd.sb_cc >= ss_limit(so->so_snd.sb_datalen))
+                    ss_gate=1;
+            }
+            if (CONN_CANFRCV(so) && so->so_snd.sb_cc < ss_limit(so->so_snd.sb_datalen)) {
 				FD_SET(so->s, readfds);
 				FD_SET(so->s, xfds);
 				UPD_NFDS(so->s);
@@ -370,9 +407,10 @@ void slirp_select_poll(fd_set *readfds, fd_set *writefds, fd_set *xfds)
 			tcp_fasttimo();
 			time_fasttimo = 0;
 		}
+		if (!do_slowtimo) ss_tick_due(curtime,0);
 		if (do_slowtimo && ((curtime - last_slowtimo) >= SLOW_TIMO)) {
 			ip_slowtimo();
-			tcp_slowtimo();
+			if (ss_tick_due(curtime,1)) { ++ss_ticks; tcp_slowtimo(); }
 			last_slowtimo = curtime;
 		}
 	}
@@ -413,6 +451,12 @@ void slirp_select_poll(fd_set *readfds, fd_set *writefds, fd_set *xfds)
 					continue;
 				} /* else */
 				ret = soread(so);
+                if (ss_tcp_track && ret>0) {
+                    ++ss_reads;
+                    ss_readbytes += ret;
+                    if ((unsigned)ret>ss_largest) ss_largest=ret;
+                    if (so->so_snd.sb_cc > ss_occupancy) ss_occupancy=so->so_snd.sb_cc;
+                }
 				
 				/* Output it if we read something */
 				if (ret > 0)

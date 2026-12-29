@@ -66,6 +66,9 @@
 #include <pthread.h>
 #include <semaphore.h>
 #include <errno.h>
+#include <sys/time.h>
+#include <stdlib.h>
+#include <string.h>
 #include <stdio.h>
 #include <signal.h>
 #include <map>
@@ -150,6 +153,101 @@ static const char *net_if_script = NULL;	// Network config script
 static pthread_t slirp_thread;				// Slirp reception thread
 static bool slirp_thread_active = false;	// Flag: Slirp reception threadinstalled
 static int slirp_output_fd = -1;			// fd of slirp output pipe
+// Single SLiRP producer and one guest IRQ consumer. Each pipe byte
+// authorizes one complete frame. A full ring cannot block the TCP worker.
+static bool ss_rx, ss_stats;
+static bool ss_early, ss_profile;
+static unsigned long long ss_enter, ss_leave, ss_wait_us, ss_work_us, ss_resume_us;
+static unsigned ss_samples, ss_late, ss_over10;
+#ifdef HAVE_SLIRP
+static unsigned long long ss_time_us();
+#else
+static unsigned long long ss_time_us() { return 0; }
+#endif
+static unsigned long long ss_ack_us;
+static unsigned ss_ack_count;
+static unsigned ss_head, ss_tail, ss_peak, ss_drops, ss_irq, ss_taken, ss_sent;
+static unsigned long long ss_rxbytes;
+static struct { unsigned len; uint8 data[1514]; } ss_slots[256];
+#define SS_LOAD(x) __atomic_load_n(&(x), __ATOMIC_ACQUIRE)
+#define SS_STORE(x,v) __atomic_store_n(&(x),(v),__ATOMIC_RELEASE)
+#define SS_INC(x) __atomic_fetch_add(&(x),1,__ATOMIC_RELAXED)
+#define SS_RESET(x) __atomic_exchange_n(&(x),0,__ATOMIC_RELAXED)
+static void ss_push(const uint8 *p, int n) {
+    unsigned h=SS_LOAD(ss_head), depth=h-SS_LOAD(ss_tail);
+    if (depth>=256 || n<14 || n>1514) { ++ss_drops; return; }
+    memcpy(ss_slots[h%256].data,p,n);
+    ss_slots[h%256].len=n;
+    SS_STORE(ss_head,h+1);
+    uint8 token=1;
+    ssize_t k;
+    do { k=write(slirp_output_fd,&token,1); } while(k<0 && errno==EINTR);
+    if(k!=1) { SS_STORE(ss_head,h); ++ss_drops; return; }
+    if(ss_peak<depth+1) ss_peak=depth+1;
+}
+static int ss_pop(int in, void *p) {
+    uint8 token;
+    ssize_t k;
+    do { k=read(in,&token,1); } while(k<0 && errno==EINTR);
+    if(k!=1) return -1;
+    unsigned t=SS_LOAD(ss_tail);
+    if(t==SS_LOAD(ss_head)) return -1;
+    unsigned n=ss_slots[t%256].len;
+    memcpy(p,ss_slots[t%256].data,n);
+    SS_STORE(ss_tail,t+1);
+    return n;
+}
+// One request in flight. Duplicate notifications cannot run the handler twice.
+static unsigned ss_pending; // 0 idle, 1 requested, 2 running
+static bool ss_watch;
+static unsigned ss_early_count, ss_retry_us=1000;
+static bool ss_claim()
+{
+    unsigned expected=1;
+    return __atomic_compare_exchange_n(&ss_pending,&expected,2,false,
+                                       __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+}
+#if defined(__APPLE__) && defined(__MACH__) && defined(SHEEPSHAVER)
+static int ss_wait_irq(bool early)
+{
+    unsigned ticks=0;
+    for (;;) {
+        mach_timespec_t delay={0,100000000};
+        if(early) delay.tv_nsec=ss_retry_us*1000;
+        int rc=semaphore_timedwait(int_ack,delay);
+        if(rc==KERN_SUCCESS) {
+            if(ticks) fprintf(stderr,"WAKE ack after %u expired waits\n",ticks);
+            return rc;
+        }
+        pthread_testcancel();
+        if(rc==KERN_ABORTED) continue;
+        if(rc!=KERN_OPERATION_TIMED_OUT) {
+            fprintf(stderr,"WAKE semaphore error=%d\n",rc);
+            return rc;
+        }
+        // At most one additional notification. Never claim or dispatch here.
+        if(early) {
+            early=false;
+            if(SS_LOAD(ss_pending)==1) {
+                __atomic_fetch_add(&ss_early_count,1,__ATOMIC_RELAXED);
+                TriggerInterrupt();
+            }
+            continue;
+        }
+        ++ticks;
+        unsigned state=SS_LOAD(ss_pending);
+        if(ticks==1 || ticks%10==0)
+            fprintf(stderr,"WAKE waits=%u state=%u depth=%u\n",ticks,state,
+                    SS_LOAD(ss_head)-SS_LOAD(ss_tail));
+        if(state==1) {
+            SetInterruptFlag(INTFLAG_ETHER);
+            TriggerInterrupt();
+        }
+    }
+}
+#endif
+// End WAKE
+// End RX helpers
 static int slirp_input_fds[2] = { -1, -1 };	// fds of slirp input pipe
 #ifdef HAVE_LIBVDEPLUG
 static VDECONN *vde_conn;
@@ -356,6 +454,20 @@ bool ether_init(void)
 			return false;
 		fd = fds[0];
 		slirp_output_fd = fds[1];
+        ss_rx = getenv("SS_SLIRP_RX") != NULL;
+        #if defined(__APPLE__) && defined(__MACH__) && defined(SHEEPSHAVER)
+        ss_watch=ss_rx && getenv("SS_SLIRP_WAKE")!=NULL;
+        SS_STORE(ss_pending,0);
+        if(ss_watch) fprintf(stderr,"WAKE enabled 100ms\n");
+#endif
+        ss_stats = getenv("SS_SLIRP_STATS") != NULL;
+        ss_early = ss_watch && getenv("SS_SLIRP_EARLY");
+        ss_retry_us = getenv("SS_SLIRP_250") ? 250 : getenv("SS_SLIRP_500") ? 500 : 1000;
+        ss_profile=ss_watch && ss_stats && getenv("SS_SLIRP_PROFILE");
+        if(ss_profile || ss_early) fprintf(stderr,"IRQ profile=%d early=%d retry_us=%u\n",int(ss_profile),int(ss_early),ss_retry_us);
+        ss_head=ss_tail=ss_drops=ss_peak=ss_sent=ss_taken=ss_irq=0;
+        ss_rxbytes=0;
+        if (ss_rx || ss_stats) fprintf(stderr,"SLiRP RX=%s stats=%d\n",ss_rx?"ring":"pipe",int(ss_stats));
 
 		// Open slirp input pipe
 		if (pipe(slirp_input_fds) < 0)
@@ -698,7 +810,9 @@ static inline int ether_arg_to_buffer(uint32 mp, uint8 *p)
 void EtherIRQ(void)
 {
 	D(bug("EtherIRQ\n"));
-	num_ether_irq++;
+	if(ss_watch && !ss_claim()) return;
+    if(ss_profile) SS_STORE(ss_enter,ss_time_us());
+    num_ether_irq++;
 
 	OTEnterInterrupt();
 	ether_do_interrupt();
@@ -706,7 +820,9 @@ void EtherIRQ(void)
 
 	// Acknowledge interrupt to reception thread
 	D(bug(" EtherIRQ done\n"));
-	sem_post(&int_ack);
+	if(ss_profile) SS_STORE(ss_leave,ss_time_us());
+    if(ss_watch) SS_STORE(ss_pending,0);
+    sem_post(&int_ack);
 }
 #else
 // Add multicast address
@@ -977,12 +1093,140 @@ int slirp_can_output(void)
 
 void slirp_output(const uint8 *packet, int len)
 {
-	write(slirp_output_fd, packet, len);
+	if(ss_stats) { ++ss_sent; ss_rxbytes+=len; }
+    if(ss_rx) ss_push(packet,len);
+    else if(write(slirp_output_fd, packet, len)!=len) ++ss_drops;
+}
+
+// The guest writes a native int length and then an Ethernet frame. A pipe
+// read can return a split length, a partial payload, or several frames.
+extern "C" { // RX counters
+    extern unsigned ss_ticks, ss_gate, ss_flight, ss_high, ss_reads, ss_largest, ss_occupancy;
+    extern unsigned long long ss_readbytes;
+    extern unsigned long ss_retx, ss_rto;
+    unsigned ss_limit(unsigned);
+    extern unsigned ss_tcp_samples, ss_tcp_zero, ss_tcp_cwnd, ss_tcp_peer, ss_tcp_track;
+}
+static unsigned long long ss_time_us()
+{
+	struct timeval t;
+	gettimeofday(&t, NULL);
+	return (unsigned long long)t.tv_sec * 1000000ULL + t.tv_usec;
+}
+
+static void *ss_batch_loop(int guest)
+{
+	if (guest < 0 || guest >= FD_SETSIZE) {
+		fprintf(stderr, "SLiRP: invalid guest descriptor %d\n", guest);
+		return NULL;
+	}
+	// Limit bytes per pass so busy guest traffic cannot starve host timers.
+	uint8 input[16384 + sizeof(int) + 1516];
+	size_t have = 0;
+	const bool log = getenv("SS_SLIRP_STATS") != NULL;
+	ss_tcp_track=log;
+    ss_high=getenv("SS_SLIRP_HIGH")!=NULL;
+    fprintf(stderr,"SLiRP host-to-guest base=%u threshold=%s\n",
+        getenv("SS_SLIRP_DEEP")?262144U:(getenv("SS_SLIRP_BIG")?65536U:8192U),
+        ss_high?"87.5%":"50%");
+    unsigned long long gated=0, flight=0;
+    unsigned long prev_retx=0, prev_rto=0;
+	unsigned long long then = log ? ss_time_us() : 0, waited = 0;
+	unsigned long frames = 0, bytes = 0, wakeups = 0, calls = 0, peak = 0;
+	for (;;) {
+		fd_set r,w,x;
+		FD_ZERO(&r); FD_ZERO(&w); FD_ZERO(&x);
+		int top = -1;
+		int us = slirp_select_fill(&top,&r,&w,&x);
+		if (top < guest) top = guest;
+		FD_SET(guest,&r);
+		if (us < 0) us = 10000;
+		struct timeval tv;
+		tv.tv_sec = us / 1000000;
+		tv.tv_usec = us % 1000000;
+		const unsigned long long before = log ? ss_time_us() : 0;
+		int result = select(top+1,&r,&w,&x,&tv);
+		if (result < 0) {
+			if (errno == EINTR) continue;
+			perror("SLiRP select"); return NULL;
+		}
+		const bool readable = FD_ISSET(guest,&r);
+		FD_CLR(guest,&r);
+		if (log) {
+			unsigned long long now = ss_time_us();
+			if (now >= before) {
+                waited += now-before;
+                if(ss_gate) gated+=now-before;
+                if(ss_flight) flight+=now-before;
+            }
+			++calls;
+			if (now < then || now-then >= 1000000ULL) {
+				if (frames || wakeups)
+					fprintf(stderr, "SLiRP interval_us=%llu guest_frames=%lu bytes=%lu reads=%lu max_batch=%lu selects=%lu wait_us=%llu\n",
+						now >= then ? now-then : 0ULL,frames,bytes,wakeups,peak,calls,waited);
+				if(ss_sent || ss_drops || SS_LOAD(ss_irq))
+                    fprintf(stderr,"RX offered=%u bytes=%llu dispatched=%u irq=%u drops=%u depth=%u peak=%u tcp_samples=%u zero_win=%u cwnd_limited=%u peer_limited=%u\n",
+                        ss_sent,ss_rxbytes,SS_RESET(ss_taken),SS_RESET(ss_irq),ss_drops,
+                        SS_LOAD(ss_head)-SS_LOAD(ss_tail),ss_peak,ss_tcp_samples,ss_tcp_zero,ss_tcp_cwnd,ss_tcp_peer);
+                ss_tcp_samples=ss_tcp_zero=ss_tcp_cwnd=ss_tcp_peer=0;
+                ss_sent=ss_peak=ss_drops=0; ss_rxbytes=0;
+                if(frames || ss_reads || flight || gated || ss_retx!=prev_retx || ss_rto!=prev_rto)
+                    fprintf(stderr,"TCP gated_us=%llu unacked_us=%llu reads=%u read_bytes=%llu max_read=%u peak_buffer=%u retrans=%lu timeouts=%lu irq_ack_us=%llu irq_acks=%u slow_ticks=%u\n",
+                        gated,flight,ss_reads,ss_readbytes,ss_largest,ss_occupancy,
+                        ss_retx-prev_retx,ss_rto-prev_rto,SS_RESET(ss_ack_us),SS_RESET(ss_ack_count),ss_ticks);
+                if(ss_profile && SS_LOAD(ss_samples))
+                    fprintf(stderr,"IRQ samples=%u wait_us=%llu work_us=%llu resume_us=%llu late=%u over10ms=%u retries=%u\n",
+                        SS_RESET(ss_samples),SS_RESET(ss_wait_us),SS_RESET(ss_work_us),SS_RESET(ss_resume_us),
+                        SS_RESET(ss_late),SS_RESET(ss_over10),SS_RESET(ss_early_count));
+                ss_ticks=0;
+                prev_retx=ss_retx; prev_rto=ss_rto;
+                gated=flight=ss_readbytes=0;
+                ss_reads=ss_largest=ss_occupancy=0;
+                then=now; frames=bytes=wakeups=peak=calls=0; waited=0;
+			}
+		}
+		// Service the exact host socket set that was polled before a guest
+		// packet can add/remove sockets or cause descriptor reuse.
+		slirp_select_poll(&r,&w,&x);
+		if (readable) {
+			ssize_t n = read(guest,input+have,16384);
+			if (n<0 && (errno==EINTR || errno==EAGAIN)) continue;
+			if (n<=0) return NULL;
+			have += (size_t)n;
+			size_t used=0;
+			unsigned long batch=0;
+			while (have-used >= sizeof(int)) {
+				int len;
+				memcpy(&len,input+used,sizeof len);
+				if (len<14 || len>1516) {
+					fprintf(stderr,"SLiRP invalid guest frame length %d\n",len);
+					return NULL;
+				}
+				if (have-used < sizeof len+(size_t)len) break;
+				uint8 frame[1516];
+				memcpy(frame,input+used+sizeof len,len);
+				slirp_input(frame,len);
+				used += sizeof len + len;
+				++batch; bytes += len;
+			}
+			++wakeups; frames += batch;
+			if (peak<batch) peak=batch;
+			have -= used;
+			if (have && used) memmove(input,input+used,have);
+		}
+#ifdef HAVE_PTHREAD_TESTCANCEL
+		pthread_testcancel();
+#endif
+	}
 }
 
 void *slirp_receive_func(void *arg)
 {
 	const int slirp_input_fd = slirp_input_fds[0];
+	const bool stock = !getenv("SS_SLIRP_BATCH") || getenv("SS_SLIRP_STOCK");
+	if (!stock) fprintf(stderr,"SLiRP test: loop=%s buffers=%s\n", stock?"original":"batch",
+		getenv("SS_SLIRP_BIG")?"64KiB":"8KiB");
+	if (!stock) return ss_batch_loop(slirp_input_fd);
 
 	for (;;) {
 		// Wait for packets to arrive
@@ -1073,8 +1317,10 @@ static void *receive_func(void *arg)
 		if (res == 0 || (res == -1 && errno == EINTR))
 			continue;
 #endif
-		if (res <= 0)
-			break;
+		if (res <= 0) {
+            if(ss_watch) fprintf(stderr,"WAKE receiver exit res=%d errno=%d\n",res,errno);
+            break;
+        }
 
 #ifdef ENABLE_MACOSX_ETHERHELPER
 		if (net_if_type == NET_IF_ETHERHELPER) {
@@ -1086,11 +1332,49 @@ static void *receive_func(void *arg)
 		if (ether_driver_opened) {
 			// Trigger Ethernet interrupt
 			D(bug(" packet received, triggering Ethernet interrupt\n"));
-			SetInterruptFlag(INTFLAG_ETHER);
+#ifdef HAVE_SLIRP
+            const unsigned long long irq_start=ss_stats?ss_time_us():0;
+#endif
+            // Only this receiver can publish a new request. No consumer
+            // can advance the tail until we publish pending=1.
+            bool early=false;
+            if(ss_early) {
+                unsigned t=SS_LOAD(ss_tail);
+                early=t!=SS_LOAD(ss_head) && ss_slots[t%256].len>=1000;
+            }
+            if(ss_watch) SS_STORE(ss_pending,1);
+            SetInterruptFlag(INTFLAG_ETHER);
 			TriggerInterrupt();
 
 			// Wait for interrupt acknowledge by EtherInterrupt()
-			sem_wait(&int_ack);
+			int ack_result;
+#if defined(__APPLE__) && defined(__MACH__) && defined(SHEEPSHAVER)
+            if(ss_watch) {
+                ack_result=ss_wait_irq(early);
+                if(ack_result!=KERN_SUCCESS) break;
+            } else
+#endif
+            do { ack_result=sem_wait(&int_ack); } while(ack_result<0 && errno==EINTR);
+#ifdef HAVE_SLIRP
+            if(ss_stats && ack_result==0) {
+                unsigned long long end=ss_time_us();
+                if(end>=irq_start) {
+                    __atomic_fetch_add(&ss_ack_us,end-irq_start,__ATOMIC_RELAXED);
+                    SS_INC(ss_ack_count);
+                    if(ss_profile) {
+                        unsigned long long a=SS_LOAD(ss_enter), b=SS_LOAD(ss_leave);
+                        if(irq_start<=a && a<=b && b<=end) {
+                            __atomic_fetch_add(&ss_wait_us,a-irq_start,__ATOMIC_RELAXED);
+                            __atomic_fetch_add(&ss_work_us,b-a,__ATOMIC_RELAXED);
+                            __atomic_fetch_add(&ss_resume_us,end-b,__ATOMIC_RELAXED);
+                            if(a-irq_start>=1000) SS_INC(ss_late);
+                            if(a-irq_start>=10000) SS_INC(ss_over10);
+                            SS_INC(ss_samples);
+                        }
+                    }
+                }
+            }
+#endif
 		} else
 			Delay_usec(20000);
 	}
@@ -1124,7 +1408,10 @@ void ether_do_interrupt(void)
 	// Read packets from the Ethernet device
 	if (fd < 0)
 		return;
+	unsigned budget = 64;
+	if (ss_stats) SS_INC(ss_irq);
 	for (;;) {
+		if (ss_rx && budget-- == 0) break;
 
 #ifdef ENABLE_MACOSX_ETHERHELPER
 		if (net_if_type == NET_IF_ETHERHELPER) {
@@ -1145,7 +1432,9 @@ void ether_do_interrupt(void)
 			} else
 #endif
 			{
-				// Read packet from sheep_net device
+				if(ss_rx) length=ss_pop(fd,Mac2HostAddr(packet));
+                else
+                // Read packet from sheep_net device
 #if defined(__linux__)
 				length = read(fd, Mac2HostAddr(packet), net_if_type == NET_IF_ETHERTAP ? 1516 : 1514);
 #else
@@ -1174,6 +1463,7 @@ void ether_do_interrupt(void)
 #endif
 
 			// Dispatch packet
+            if(ss_stats) SS_INC(ss_taken);
 			ether_dispatch_packet(p, length);
 		}
 	}

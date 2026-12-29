@@ -38,6 +38,7 @@
  * terms and conditions of the copyright.
  */
 
+unsigned ss_tcp_samples, ss_tcp_zero, ss_tcp_cwnd, ss_tcp_peer, ss_tcp_track;
 #include <slirp.h>
 
 /*
@@ -97,6 +98,14 @@ again:
 	sendalot = 0;
 	off = tp->snd_nxt - tp->snd_una;
 	win = min(tp->snd_wnd, tp->snd_cwnd);
+    if (ss_tcp_track && so->so_snd.sb_cc > off) {
+        ++ss_tcp_samples;
+        if (!tp->snd_wnd) ++ss_tcp_zero;
+        if (off >= win) {
+            if (tp->snd_wnd <= tp->snd_cwnd) ++ss_tcp_peer;
+            else ++ss_tcp_cwnd;
+        }
+    }
 
 	flags = tcp_outflags[tp->t_state];
 	
